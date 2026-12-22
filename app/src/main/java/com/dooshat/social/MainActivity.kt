@@ -246,45 +246,101 @@ class MainActivity : Activity() {
     }
 
     private fun loginScreen() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(24), dp(28), dp(24), dp(24))
-            setBackgroundColor(C.bg)
-        }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(24), dp(28), dp(24), dp(24)); setBackgroundColor(C.bg) }
         root.addView(OrbitLogoView(this), LinearLayout.LayoutParams(dp(116), dp(116)))
-        root.addView(txt("أهلاً بيك في DOOSHAT", 23f, C.white, true).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, dp(8), 0, dp(8))
-        })
-        root.addView(txt("سجّل برقم موبايلك عشان تبدأ", 14f, C.silver).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(24))
-        })
-        val phone = EditText(this).apply {
-            hint = "رقم الهاتف بصيغة دولية مثال +201xxxxxxxxx"
-            textSize = 14f
-            setSingleLine(true)
-            inputType = android.text.InputType.TYPE_CLASS_PHONE
-            setTextColor(C.white)
-            setHintTextColor(C.muted)
-            background = shape(C.panel, 0xFFD6EEE0.toInt(), 1)
-            setPadding(dp(14), 0, dp(14), 0)
+        root.addView(txt("أهلاً بيك في DOOSHAT", 23f, C.white, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(8)) })
+        root.addView(txt("سجّل دخولك للمتابعة", 14f, C.silver).apply { gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(22)) })
+        val identity = EditText(this).apply { hint = "اسم المستخدم أو البريد الإلكتروني"; textSize = 14f; setSingleLine(true); inputType = android.text.InputType.TYPE_CLASS_TEXT; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(14), 0, dp(14), 0) }
+        val password = EditText(this).apply { hint = "كلمة المرور"; textSize = 14f; setSingleLine(true); inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(14), 0, dp(14), 0) }
+        root.addView(identity, LinearLayout.LayoutParams(-1, dp(54)))
+        root.addView(password, LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(10) })
+        root.addView(action("تسجيل الدخول") {
+            val id = identity.text.toString().trim(); val pass = password.text.toString()
+            if (id.isBlank() || pass.isBlank()) toast("اكتب اسم المستخدم أو البريد وكلمة المرور") else signInWithIdentity(id, pass)
+        }, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(14) })
+        root.addView(txt("إنشاء حساب جديد", 14f, C.blue, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(20), 0, dp(12)); setOnClickListener { createAccountChoiceScreen() } })
+        root.addView(action("الدخول بالحساب القديم عن طريق الهاتف") { phoneLoginScreen() }, LinearLayout.LayoutParams(-1, dp(46)))
+        showScreen(root, false)
+    }
+
+    private fun showAuthLoading(message: String) {
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(24), dp(24), dp(24), dp(24)); setBackgroundColor(C.bg) }
+        root.addView(OrbitLogoView(this), LinearLayout.LayoutParams(dp(104), dp(104)))
+        root.addView(txt(message, 17f, C.white, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(18), 0, dp(16)) })
+        root.addView(ProgressBar(this).apply { indeterminateTintList = android.content.res.ColorStateList.valueOf(C.blue) }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        showScreen(root, false)
+    }
+
+    private fun signInWithIdentity(identity: String, password: String) {
+        showAuthLoading("جاري تسجيل الدخول...")
+        fun attempt(email: String) {
+            auth.signInWithEmailAndPassword(email, password).addOnCompleteListener(this) { task ->
+                if (task.isSuccessful) handler.postDelayed({ checkProfile() }, 500)
+                else { loginScreen(); toast("تعذر تسجيل الدخول. راجع البيانات وتفعيل Email/Password في Firebase") }
+            }
         }
+        if (identity.contains("@")) attempt(identity)
+        else {
+            val handle = identity.removePrefix("@").lowercase()
+            db.collection("usernames").document(handle).get().addOnSuccessListener { doc ->
+                val uid = doc.getString("uid")
+                if (uid.isNullOrBlank()) { loginScreen(); toast("اسم المستخدم غير موجود"); return@addOnSuccessListener }
+                db.collection("users").document(uid).get().addOnSuccessListener { profile ->
+                    val email = profile.getString("email")
+                    if (email.isNullOrBlank()) { loginScreen(); toast("هذا حساب قديم برقم الهاتف؛ استخدم الدخول بالهاتف") } else attempt(email)
+                }.addOnFailureListener { loginScreen(); toast("تعذر قراءة الحساب") }
+            }.addOnFailureListener { loginScreen(); toast("تعذر البحث عن اسم المستخدم") }
+        }
+    }
+
+    private fun createAccountChoiceScreen() {
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(24), dp(32), dp(24), dp(24)); setBackgroundColor(C.bg) }
+        root.addView(txt("إنشاء حساب DOOSHAT", 24f, C.white, true).apply { gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(24)) })
+        root.addView(action("إنشاء حساب برقم الهاتف") { phoneLoginScreen() }, LinearLayout.LayoutParams(-1, dp(54)).apply { bottomMargin = dp(12) })
+        root.addView(action("إنشاء حساب بالبريد الإلكتروني") { emailRegistrationScreen() }, LinearLayout.LayoutParams(-1, dp(54)))
+        root.addView(txt("رجوع لتسجيل الدخول", 14f, C.blue).apply { gravity = Gravity.CENTER; setPadding(0, dp(24), 0, 0); setOnClickListener { loginScreen() } })
+        showScreen(root)
+    }
+
+    private fun emailRegistrationScreen() {
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(22), dp(28), dp(22), dp(22)); setBackgroundColor(C.bg) }
+        root.addView(txt("إنشاء حساب بالبريد", 23f, C.white, true))
+        fun field(h: String, type: Int) = EditText(this).apply { hint = h; inputType = type; setSingleLine(true); textSize = 14f; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), 0, dp(12), 0) }
+        val email = field("البريد الإلكتروني", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+        val pass = field("كلمة المرور (6 أحرف على الأقل)", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        val confirm = field("تأكيد كلمة المرور", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        listOf(email, pass, confirm).forEach { root.addView(it, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(10) }) }
+        root.addView(action("متابعة") {
+            val mail = email.text.toString().trim(); val p = pass.text.toString()
+            if (!android.util.Patterns.EMAIL_ADDRESS.matcher(mail).matches()) toast("اكتب بريدًا صحيحًا")
+            else if (p.length < 6) toast("كلمة المرور لازم تكون 6 أحرف على الأقل")
+            else if (p != confirm.text.toString()) toast("كلمتا المرور غير متطابقتين")
+            else {
+                showAuthLoading("جاري إنشاء الحساب...")
+                auth.createUserWithEmailAndPassword(mail, p).addOnCompleteListener(this) { task ->
+                    if (task.isSuccessful) {
+                        db.collection("users").document(auth.currentUser!!.uid).set(hashMapOf("uid" to auth.currentUser!!.uid, "email" to mail, "profileComplete" to false))
+                            .addOnSuccessListener { profileScreen() }.addOnFailureListener { profileScreen() }
+                    } else { loginScreen(); toast("تعذر إنشاء الحساب؛ فعّل Email/Password في Firebase") }
+                }
+            }
+        }, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(16) })
+        root.addView(action("رجوع") { createAccountChoiceScreen() }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+        showScreen(root)
+    }
+
+    private fun phoneLoginScreen() {
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(24), dp(28), dp(24), dp(24)); setBackgroundColor(C.bg) }
+        root.addView(OrbitLogoView(this), LinearLayout.LayoutParams(dp(116), dp(116)))
+        root.addView(txt("الدخول أو التسجيل برقم الهاتف", 21f, C.white, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(20)) })
+        val phone = EditText(this).apply { hint = "رقم الهاتف بصيغة دولية مثال +201xxxxxxxxx"; textSize = 14f; setSingleLine(true); inputType = android.text.InputType.TYPE_CLASS_PHONE; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(14), 0, dp(14), 0) }
         root.addView(phone, LinearLayout.LayoutParams(-1, dp(54)))
         root.addView(action("إرسال كود التحقق") {
             val value = phone.text.toString().trim().replace(" ", "")
-            if (!value.matches(Regex("^\\+[1-9][0-9]{7,14}$"))) {
-                toast("اكتب الرقم بالصيغة الدولية، مثال +201xxxxxxxxx")
-            } else {
-                phoneNumber = value
-                sendPhoneCode(value, null)
-            }
+            if (!value.matches(Regex("^\\+[1-9][0-9]{7,14}$"))) toast("اكتب الرقم بالصيغة الدولية، مثال +201xxxxxxxxx")
+            else { phoneNumber = value; sendPhoneCode(value, null) }
         }, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(14) })
-        root.addView(txt("باستخدامك للتطبيق، أنت توافق على شروط الاستخدام وسياسة الخصوصية.", 11f, C.muted).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, dp(18), 0, 0)
-        })
+        root.addView(txt("رجوع", 14f, C.blue).apply { gravity = Gravity.CENTER; setPadding(0, dp(20), 0, 0); setOnClickListener { loginScreen() } })
         showScreen(root)
     }
 
@@ -445,7 +501,7 @@ class MainActivity : Activity() {
         db.runTransaction { tx ->
             if (tx.get(handleRef).exists()) throw IllegalStateException("USERNAME_TAKEN")
             tx.set(handleRef, hashMapOf("uid" to user.uid, "username" to handle, "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
-            tx.set(userRef, hashMapOf("uid" to user.uid, "phoneNumber" to (user.phoneNumber ?: ""), "displayName" to name, "username" to handle, "birthDate" to birthday, "bio" to about, "photoUrl" to "", "profileComplete" to true, "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(), "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+            tx.set(userRef, hashMapOf("uid" to user.uid, "phoneNumber" to (user.phoneNumber ?: ""), "email" to (user.email ?: ""), "displayName" to name, "username" to handle, "birthDate" to birthday, "bio" to about, "photoUrl" to "", "profileComplete" to true, "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(), "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
             null
         }.addOnSuccessListener { toast("تم إنشاء حسابك بنجاح"); home() }
          .addOnFailureListener { e -> if (e.message?.contains("USERNAME_TAKEN") == true) toast("اسم المستخدم محجوز") else toast("تعذر حفظ الحساب") }
@@ -985,7 +1041,13 @@ class MainActivity : Activity() {
         root.addView(action("عرض ملفي الشخصي") { profileScreen(user.uid) }, LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(10) })
         root.addView(action("الإعدادات والخصوصية") { settingsScreen() }, LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(10) })
         db.collection("admins").document(user.uid).get().addOnSuccessListener { doc -> if (doc.exists()) root.addView(action("لوحة تحكم الأدمن") { adminScreen() }, LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(10) }) }
-        root.addView(action("تسجيل الخروج") { auth.signOut(); loginScreen() }, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(12) }); showScreen(root)
+        root.addView(action("تسجيل الخروج") {
+            android.app.AlertDialog.Builder(this).setTitle("تسجيل الخروج")
+                .setMessage("هل أنت متأكد أنك تريد تسجيل الخروج؟")
+                .setNegativeButton("لا", null)
+                .setPositiveButton("نعم") { _, _ -> auth.signOut(); screenStack.clear(); loginScreen(); toast("تم تسجيل الخروج") }
+                .show()
+        }, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(12) }); showScreen(root)
     }
 
     private fun settingsScreen() {
