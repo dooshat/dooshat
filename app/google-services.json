@@ -12,7 +12,20 @@
           "package_name": "com.dooshat.social"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "372793964198-ihi0vuon0sf02jnapejn9gg86ss4tvs8.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.dooshat.social",
+            "certificate_hash": "8b306c1e68d080fd0bd092ac01e7ce0e0b1f97e2"
+          }
+        },
+        {
+          "client_id": "372793964198-nc1s3aokjs46ffbpfi65nehbcv54c23b.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyAzWd-gGRn100MJnlvRFO-KsHlfCNCwfLE"
@@ -20,7 +33,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "372793964198-nc1s3aokjs46ffbpfi65nehbcv54c23b.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
