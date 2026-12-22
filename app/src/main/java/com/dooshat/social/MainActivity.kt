@@ -371,8 +371,8 @@ class MainActivity : Activity() {
                     output.reset()
                     bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, quality, output)
                     quality -= 8
-                } while (output.size() > 420_000 && quality >= 38)
-                if (output.size() > 480_000) throw IllegalStateException("حجم الصورة كبير، اختار صورة أصغر")
+                } while (output.size() > 240_000 && quality >= 38)
+                if (output.size() > 260_000) throw IllegalStateException("حجم الصورة كبير، اختار صورة أصغر")
                 val encoded = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
                 val user = auth.currentUser ?: return
                 db.collection("users").document(user.uid).update(field, encoded, "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
