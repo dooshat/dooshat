@@ -1649,17 +1649,20 @@ class MainActivity : Activity() {
                     "text" to message,
                     "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
                 )
-                db.collection("chats").document(chatId).collection("messages").add(data)
+                val chatRef = db.collection("chats").document(chatId)
+                // تأكد من وجود مستند المحادثة وتحديث آخر رسالة قبل إضافة الرسالة الفرعية.
+                chatRef.set(mapOf(
+                    "participantUids" to listOf(current.uid, otherUid).sorted(),
+                    "lastMessage" to message,
+                    "lastMessageAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+                    "lastSenderUid" to current.uid
+                ), com.google.firebase.firestore.SetOptions.merge())
                     .addOnSuccessListener {
-                        input.setText("")
-                        db.collection("chats").document(chatId).set(mapOf(
-                            "participantUids" to listOf(current.uid, otherUid).sorted(),
-                            "lastMessage" to message,
-                            "lastMessageAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
-                            "lastSenderUid" to current.uid
-                        ), com.google.firebase.firestore.SetOptions.merge())
+                        chatRef.collection("messages").add(data)
+                            .addOnSuccessListener { input.setText("") }
+                            .addOnFailureListener { e -> toast("تعذر حفظ الرسالة: ${e.localizedMessage ?: "تحقق من صلاحيات المحادثة"}") }
                     }
-                    .addOnFailureListener { e -> toast("تعذر إرسال الرسالة: ${e.localizedMessage ?: "تحقق من قواعد Firestore"}") }
+                    .addOnFailureListener { e -> toast("تعذر تحديث المحادثة: ${e.localizedMessage ?: "تحقق من قواعد Firestore"}") }
             }
         }, LinearLayout.LayoutParams(dp(78), dp(48)).apply { marginStart = dp(8) })
         root.addView(composer, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(8) })
