@@ -29,9 +29,9 @@ import kotlin.math.sin
 private object C {
     const val bg = 0xFFFFFFFF.toInt()
     const val panel = 0xFFF1F5F9.toInt()
-    const val blue = 0xFF247FD1.toInt()
-    const val silver = 0xFF536477.toInt()
-    const val muted = 0xFF718096.toInt()
+    const val blue = 0xFF72D3A0.toInt()
+    const val silver = 0xFF527564.toInt()
+    const val muted = 0xFF71877A.toInt()
     const val white = 0xFF172B42.toInt()
 }
 
@@ -112,7 +112,7 @@ class MainActivity : Activity() {
             inputType = android.text.InputType.TYPE_CLASS_PHONE
             setTextColor(C.white)
             setHintTextColor(C.muted)
-            background = shape(C.panel, 0xFF294663.toInt(), 1)
+            background = shape(C.panel, 0xFFD6EEE0.toInt(), 1)
             setPadding(dp(14), 0, dp(14), 0)
         }
         root.addView(phone, LinearLayout.LayoutParams(-1, dp(54)))
@@ -179,7 +179,7 @@ class MainActivity : Activity() {
             setSingleLine(true)
             setTextColor(C.white)
             setHintTextColor(C.muted)
-            background = shape(C.panel, 0xFF294663.toInt(), 1)
+            background = shape(C.panel, 0xFFD6EEE0.toInt(), 1)
         }
         root.addView(code, LinearLayout.LayoutParams(-1, dp(56)))
         root.addView(action("تأكيد ودخول") {
@@ -216,7 +216,7 @@ class MainActivity : Activity() {
         root.addView(txt("D", 64f, C.blue, true).apply { gravity = Gravity.CENTER })
         root.addView(txt("إضافة صورة شخصية", 13f, C.silver).apply { gravity = Gravity.CENTER })
         root.addView(txt("إنشاء ملفك الشخصي", 23f, C.white, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(16), 0, dp(18)) })
-        fun field(label: String): EditText = EditText(this).apply { hint = label; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFF294663.toInt(), 1); setPadding(dp(12), 0, dp(12), 0); textSize = 14f }
+        fun field(label: String): EditText = EditText(this).apply { hint = label; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), 0, dp(12), 0); textSize = 14f }
         val name = field("اسمك الظاهر")
         val handle = field("اسم المستخدم بالإنجليزية")
         val birthday = field("تاريخ الميلاد اختياري YYYY-MM-DD")
@@ -332,7 +332,7 @@ class MainActivity : Activity() {
                 setTextColor(C.white)
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(14), 0, dp(14), 0)
-                background = shape(C.panel, 0xFFE2E8F0.toInt(), 1)
+                background = shape(C.panel, 0xFFDDEFE4.toInt(), 1)
                 setOnClickListener {
                     when (label) {
                         "حسابي" -> accountScreen()
@@ -347,7 +347,7 @@ class MainActivity : Activity() {
         val versionName = try {
             packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0.1"
         } catch (_: Exception) { "1.0.1" }
-        panel.addView(View(this).apply { setBackgroundColor(0xFFE2E8F0.toInt()) },
+        panel.addView(View(this).apply { setBackgroundColor(0xFFDDEFE4.toInt()) },
             LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(10); bottomMargin = dp(12) })
         panel.addView(txt("DOOSHAT", 13f, C.blue, true).apply { gravity = Gravity.CENTER })
         panel.addView(txt("الإصدار $versionName", 12f, C.muted).apply {
@@ -374,7 +374,7 @@ class MainActivity : Activity() {
                 textSize = 22f
                 gravity = Gravity.CENTER
                 setTextColor(C.white)
-                background = shape(if (index == 0) 0xFF1A3658.toInt() else C.bg, C.blue, 2)
+                background = shape(if (index == 0) 0xFFD9F3E3.toInt() else C.bg, C.blue, 2)
             }
             item.addView(circle, LinearLayout.LayoutParams(dp(54), dp(54)))
             item.addView(txt(name, 11f, C.silver).apply {
@@ -402,7 +402,7 @@ class MainActivity : Activity() {
             textSize = 14f
             setTextColor(C.white)
             setHintTextColor(C.muted)
-            background = shape(C.bg, 0xFF263D5A.toInt(), 1)
+            background = shape(C.bg, 0xFFD6EEE0.toInt(), 1)
             setPadding(dp(12), 0, dp(12), 0)
             isSingleLine = true
         }
@@ -469,7 +469,7 @@ class MainActivity : Activity() {
         card.orientation = LinearLayout.VERTICAL
         card.setPadding(dp(14), dp(14), dp(14), dp(12))
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val avatar = TextView(this).apply { text = "D"; gravity = Gravity.CENTER; textSize = 18f; setTextColor(C.white); background = shape(0xFFE4EFFA.toInt(), C.blue, 2) }
+        val avatar = TextView(this).apply { text = "D"; gravity = Gravity.CENTER; textSize = 18f; setTextColor(C.white); background = shape(0xFFE5F7EC.toInt(), C.blue, 2) }
         head.addView(avatar, LinearLayout.LayoutParams(dp(42), dp(42)))
         val names = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, 0, 0) }
         names.addView(txt(author, 14f, C.white, true))
@@ -477,7 +477,7 @@ class MainActivity : Activity() {
         head.addView(names)
         card.addView(head)
         card.addView(txt(message, 14f, C.silver).apply { setPadding(0, dp(14), 0, dp(14)) })
-        card.addView(View(this).apply { setBackgroundColor(0xFFE0E7EF.toInt()) }, LinearLayout.LayoutParams(-1, dp(1)))
+        card.addView(View(this).apply { setBackgroundColor(0xFFDDEFE4.toInt()) }, LinearLayout.LayoutParams(-1, dp(1)))
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         val likeButton = TextView(this).apply { text = "♡ إعجاب"; textSize = 12f; gravity = Gravity.CENTER; setTextColor(C.muted) }
         val likeRef = db.collection("posts").document(postId).collection("likes").document(auth.currentUser?.uid ?: "_")
@@ -560,7 +560,7 @@ class MainActivity : Activity() {
     private fun createPostScreen() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(24), dp(20), dp(20)); setBackgroundColor(C.bg) }
         root.addView(txt("إنشاء منشور", 23f, C.white, true))
-        val input = EditText(this).apply { hint = "بتفكر في إيه؟"; minLines = 4; gravity = Gravity.TOP; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFF294663.toInt(), 1); setPadding(dp(12), dp(12), dp(12), dp(12)) }
+        val input = EditText(this).apply { hint = "بتفكر في إيه؟"; minLines = 4; gravity = Gravity.TOP; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), dp(12), dp(12), dp(12)) }
         root.addView(input, LinearLayout.LayoutParams(-1, dp(150)).apply { topMargin = dp(16) })
         root.addView(action("نشر") {
             val message = input.text.toString().trim()
@@ -588,7 +588,7 @@ class MainActivity : Activity() {
     private fun action(text: String, click: () -> Unit): View =
         TextView(this).apply {
             this.text = text; textSize = 14f; typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER; setTextColor(0xFF174B34.toInt())
             background = shape(C.blue, C.blue, 0); setOnClickListener { click() }
         }
 
@@ -674,9 +674,9 @@ private class OrbitLogoView(activity: Activity) : View(activity) {
         super.onDraw(canvas)
         val cx = width / 2f; val cy = height / 2f
         val radius = width.coerceAtMost(height) * 0.34f
-        paint.style = Paint.Style.STROKE; paint.strokeWidth = 2.5f; paint.color = 0x5538A8FF
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = 2.5f; paint.color = 0x5572D3A0
         canvas.drawCircle(cx, cy, radius + 15f, paint)
-        paint.strokeWidth = 1.5f; paint.color = 0x668FAAC8
+        paint.strokeWidth = 1.5f; paint.color = 0x6688BDA0
         canvas.drawCircle(cx, cy, radius - 12f, paint)
         paint.style = Paint.Style.FILL; paint.textAlign = Paint.Align.CENTER
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
@@ -687,7 +687,7 @@ private class OrbitLogoView(activity: Activity) : View(activity) {
             val orbit = radius + 15f
             val x = cx + cos(a).toFloat() * orbit
             val y = cy + sin(a).toFloat() * orbit
-            paint.color = if (i % 2 == 0) 0xFF38A8FF.toInt() else 0xFFD2DFED.toInt()
+            paint.color = if (i % 2 == 0) 0xFF72D3A0.toInt() else 0xFFD5EBDD.toInt()
             canvas.drawCircle(x, y, if (i % 2 == 0) 5.5f else 3.5f, paint)
         }
     }
