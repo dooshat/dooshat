@@ -65,6 +65,7 @@ class MainActivity : Activity() {
     private val screenStack = java.util.ArrayDeque<View>()
     private var pendingProfileImageField: String? = null
     private var pendingPostImageData: String? = null
+    private var pendingPostText: String = ""
     private val profileImageRequest = 4107
     private val postImageRequest = 4108
     private val googleSignInRequest = 4109
@@ -1750,16 +1751,45 @@ class MainActivity : Activity() {
     }
 
     private fun createPostScreen() {
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(24), dp(20), dp(20)); setBackgroundColor(C.bg) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(18), dp(20), dp(16)); setBackgroundColor(C.bg) }
+        root.addView(homeShortcut())
         root.addView(txt("إنشاء منشور", 23f, C.white, true))
-        val input = EditText(this).apply { hint = "بتفكر في إيه؟"; minLines = 4; gravity = Gravity.TOP; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), dp(12), dp(12), dp(12)) }
-        root.addView(input, LinearLayout.LayoutParams(-1, dp(150)).apply { topMargin = dp(16) })
-        root.addView(action(if (pendingPostImageData == null) "إضافة صورة من الجهاز" else "✓ صورة مرفقة - تغيير الصورة") { choosePostImage() }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+        val input = EditText(this).apply {
+            hint = "بتفكر في إيه؟"
+            minLines = 4
+            gravity = Gravity.TOP
+            setTextColor(C.white); setHintTextColor(C.muted)
+            background = shape(C.panel, C.panel, 0)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setText(pendingPostText)
+        }
+        root.addView(input, LinearLayout.LayoutParams(-1, dp(140)).apply { topMargin = dp(14) })
+        if (!pendingPostImageData.isNullOrBlank()) {
+            decodeProfileImage(pendingPostImageData)?.let { bitmap ->
+                val preview = ImageView(this).apply {
+                    setImageBitmap(bitmap)
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    setOnClickListener { showImageViewer(bitmap) }
+                }
+                root.addView(preview, LinearLayout.LayoutParams(-1, dp(190)).apply { topMargin = dp(10) })
+                root.addView(txt("تم تجهيز الصورة للنشر", 12f, C.silver).apply { setPadding(0, dp(5), 0, 0) })
+            }
+            root.addView(action("إزالة الصورة") { pendingPostImageData = null; createPostScreen() },
+                LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(6) })
+        }
+        root.addView(action(if (pendingPostImageData == null) "اختيار صورة وتعديلها" else "تغيير الصورة وتعديلها") {
+            pendingPostText = input.text.toString()
+            choosePostImage()
+        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
         root.addView(action("نشر") {
             val message = input.text.toString().trim()
             val image = pendingPostImageData
             if (message.isBlank() && image.isNullOrBlank()) toast("اكتب محتوى أو أرفق صورة")
-            else publishPost(message, image) { pendingPostImageData = null; home() }
+            else publishPost(message, image) {
+                pendingPostImageData = null
+                pendingPostText = ""
+                home()
+            }
         }, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(12) })
         showScreen(root)
     }
