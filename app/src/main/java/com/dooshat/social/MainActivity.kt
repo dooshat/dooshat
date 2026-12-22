@@ -253,11 +253,28 @@ class MainActivity : Activity() {
         handler.postDelayed({ routeAfterSplash() }, 2300)
     }
 
+    private fun isEmailVerificationExempt(user: com.google.firebase.auth.FirebaseUser, callback: (Boolean) -> Unit) {
+        val exemptPhones = setOf("201000000000", "201234567890", "201234567800")
+        fun matches(phone: String?): Boolean =
+            !phone.isNullOrBlank() && phone.filter { it.isDigit() } in exemptPhones
+
+        if (matches(user.phoneNumber)) {
+            callback(true)
+            return
+        }
+        db.collection("users").document(user.uid).get()
+            .addOnSuccessListener { profile -> callback(matches(profile.getString("phoneNumber"))) }
+            .addOnFailureListener { callback(false) }
+    }
+
     private fun routeAfterSplash() {
         screenStack.clear()
         val current = auth.currentUser
-        if (current != null && current.email != null && !current.isEmailVerified) emailVerificationScreen(current.email!!)
-        else if (current != null) checkProfile() else loginScreen()
+        if (current != null && current.email != null && !current.isEmailVerified) {
+            isEmailVerificationExempt(current) { exempt ->
+                if (exempt) checkProfile() else emailVerificationScreen(current.email!!)
+            }
+        } else if (current != null) checkProfile() else loginScreen()
     }
 
     private fun checkProfile() {
@@ -311,11 +328,16 @@ class MainActivity : Activity() {
                 if (task.isSuccessful) {
                     getSharedPreferences("dooshat_settings", MODE_PRIVATE).edit().putBoolean("remember_me", remember).apply()
                     val user = auth.currentUser
-                    if (user != null && !user.isEmailVerified) {
-                        // لا تعِد إرسال رسالة التحقق تلقائيًا عند كل محاولة دخول؛
-                        // الإرسال المتكرر قد يفعّل حدود Firebase المؤقتة.
-                        emailVerificationScreen(email)
-                        toast("افتح رسالة التأكيد الموجودة في بريدك، أو اطلب إعادة الإرسال يدويًا")
+                    if (user != null) {
+                        isEmailVerificationExempt(user) { exempt ->
+                            if (exempt) {
+                                handler.postDelayed({ checkProfile() }, 500)
+                            } else if (!user.isEmailVerified) {
+                                // لا تعِد إرسال رسالة التحقق تلقائيًا عند كل محاولة دخول.
+                                emailVerificationScreen(email)
+                                toast("افتح رسالة التأكيد الموجودة في بريدك، أو اطلب إعادة الإرسال يدويًا")
+                            } else handler.postDelayed({ checkProfile() }, 500)
+                        }
                     } else handler.postDelayed({ checkProfile() }, 500)
                 } else { loginScreen(); toast("تعذر تسجيل الدخول. راجع البيانات وتفعيل Email/Password في Firebase") }
             }
