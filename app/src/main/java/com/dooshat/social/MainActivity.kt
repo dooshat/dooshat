@@ -536,7 +536,7 @@ class MainActivity : Activity() {
         top.addView(txt("DOOSHAT", 23f, C.white, true).apply { letterSpacing = 0.10f },
             LinearLayout.LayoutParams(0, dp(48), 1f))
         top.addView(topIcon("⌕") { toast("البحث هيتفعل في المرحلة القادمة") })
-        top.addView(topIcon("♧") { toast("الإشعارات هتتربط قريبًا") })
+        top.addView(topIcon("♧") { notificationsScreen() })
         top.addView(topIcon("⚙") { root.performDrawerSwipe(true) })
         content.addView(top)
 
@@ -958,6 +958,69 @@ class MainActivity : Activity() {
         return row
     }
 
+    private fun blockedUsersScreen() {
+        val current = auth.currentUser ?: run { loginScreen(); return }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(22), dp(18), dp(18)); setBackgroundColor(C.bg) }
+        root.addView(txt("المستخدمون المحظورون", 23f, C.white, true))
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val scroll = ScrollView(this).apply { addView(list) }
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(action("رجوع للإعدادات") { settingsScreen() }, LinearLayout.LayoutParams(-1, dp(46)))
+        showScreen(root)
+        db.collection("blocks").whereEqualTo("blockerUid", current.uid).get()
+            .addOnSuccessListener { docs ->
+                if (docs.isEmpty) list.addView(txt("لا يوجد مستخدمون محظورون.", 14f, C.muted))
+                docs.documents.forEach { block ->
+                    val target = block.getString("blockedUid") ?: return@forEach
+                    db.collection("users").document(target).get().addOnSuccessListener { profile ->
+                        val name = profile.getString("displayName") ?: "مستخدم"
+                        list.addView(action("إلغاء حظر $name") {
+                            block.reference.delete().addOnSuccessListener { toast("تم إلغاء الحظر"); blockedUsersScreen() }
+                                .addOnFailureListener { toast("تعذر إلغاء الحظر؛ راجع قواعد Firestore") }
+                        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+                    }
+                }
+            }.addOnFailureListener { list.addView(txt("تعذر تحميل القائمة؛ تحقق من قواعد Firestore.", 13f, C.muted)) }
+    }
+
+    private fun notificationsScreen() {
+        val current = auth.currentUser ?: run { loginScreen(); return }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(22), dp(18), dp(18)); setBackgroundColor(C.bg) }
+        root.addView(txt("الإشعارات", 23f, C.white, true))
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val scroll = ScrollView(this).apply { addView(list) }
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(action("رجوع للرئيسية") { home() }, LinearLayout.LayoutParams(-1, dp(46)))
+        showScreen(root)
+        db.collection("friendRequests").whereEqualTo("recipientUid", current.uid).limit(50).get()
+            .addOnSuccessListener { requests ->
+                if (requests.isEmpty) list.addView(txt("لا توجد إشعارات طلبات صداقة حتى الآن.", 14f, C.muted))
+                requests.documents.sortedByDescending { it.getTimestamp("createdAt")?.seconds ?: 0L }.forEach { request ->
+                    val senderUid = request.getString("senderUid") ?: return@forEach
+                    val status = request.getString("status") ?: "pending"
+                    db.collection("users").document(senderUid).get().addOnSuccessListener { profile ->
+                        val name = profile.getString("displayName") ?: "مستخدم"
+                        val message = if (status == "accepted") "$name أصبح صديقك" else "$name أرسل لك طلب صداقة"
+                        list.addView(txt(message, 14f, C.white).apply { setPadding(dp(12), dp(14), dp(12), dp(14)) })
+                    }
+                }
+            }.addOnFailureListener { list.addView(txt("تعذر تحميل الإشعارات؛ تحقق من قواعد Firestore.", 13f, C.muted)) }
+    }
+
+    private fun confirmBlockUser(targetUid: String, targetName: String) {
+        val current = auth.currentUser ?: return
+        android.app.AlertDialog.Builder(this).setTitle("حظر المستخدم")
+            .setMessage("هل تريد حظر $targetName؟")
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("حظر") { _, _ ->
+                db.collection("blocks").document("${current.uid}_$targetUid")
+                    .set(hashMapOf("blockerUid" to current.uid, "blockedUid" to targetUid,
+                        "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+                    .addOnSuccessListener { toast("تم حظر المستخدم"); friendsScreen() }
+                    .addOnFailureListener { toast("تعذر الحظر؛ تحقق من قواعد Firestore") }
+            }.show()
+    }
+
     private fun simpleSection(title: String, message: String) {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(24), dp(20), dp(20)); setBackgroundColor(C.bg) }
         root.addView(txt(title, 24f, C.white, true)); root.addView(txt(message, 14f, C.silver).apply { setPadding(0, dp(12), 0, dp(20)) })
@@ -993,6 +1056,7 @@ class MainActivity : Activity() {
                 body.addView(action("تعديل الملف الشخصي") { editProfileScreen(uid) }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(14) })
             } else {
                 body.addView(action("إضافة صديق") { sendFriendRequest(uid) }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(14) })
+                body.addView(action("حظر هذا المستخدم") { confirmBlockUser(uid, name) }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
             }
             body.addView(txt("المنشورات", 17f, C.white, true).apply { setPadding(0, dp(20), 0, dp(10)) })
             val posts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -1053,7 +1117,16 @@ class MainActivity : Activity() {
     private fun settingsScreen() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(24), dp(20), dp(20)); setBackgroundColor(C.bg) }
         root.addView(txt("الإعدادات والخصوصية", 23f, C.white, true))
-        listOf("تعديل الملف الشخصي", "الخصوصية", "الأمان وتسجيل الدخول", "الإشعارات", "حظر المستخدمين", "المساعدة والإبلاغ", "حول DOOSHAT").forEach { item -> root.addView(action(item) { simpleSection(item, "تفاصيل وإعدادات القسم سيتم ربطها وحفظها في قاعدة البيانات.") }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(9) }) }
+        listOf("تعديل الملف الشخصي", "الخصوصية", "الأمان وتسجيل الدخول", "الإشعارات", "حظر المستخدمين", "المساعدة والإبلاغ", "حول DOOSHAT").forEach { item ->
+            root.addView(action(item) {
+                when (item) {
+                    "الإشعارات" -> notificationsScreen()
+                    "حظر المستخدمين" -> blockedUsersScreen()
+                    "تعديل الملف الشخصي" -> auth.currentUser?.uid?.let { editProfileScreen(it) }
+                    else -> simpleSection(item, "هذا القسم يحتاج إعدادات إضافية.")
+                }
+            }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(9) })
+        }
         root.addView(action("رجوع") { accountScreen() }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(16) }); showScreen(root)
     }
 
