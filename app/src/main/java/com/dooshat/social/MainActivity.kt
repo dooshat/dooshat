@@ -62,6 +62,8 @@ class MainActivity : Activity() {
     private var phoneNumber: String = ""
     private val updateExecutor = Executors.newSingleThreadExecutor()
     private var pendingUpdateFile: File? = null
+    private var presenceRunnable: Runnable? = null
+    private var presenceUid: String? = null
     private val screenStack = java.util.ArrayDeque<View>()
     private var pendingProfileImageField: String? = null
     private var pendingPostImageData: String? = null
@@ -92,6 +94,16 @@ class MainActivity : Activity() {
     }
 
     private fun authOrNull(): FirebaseAuth? = if (::auth.isInitialized) auth else null
+    override fun onResume() {
+        super.onResume()
+        if (::auth.isInitialized && auth.currentUser != null) startPresence()
+    }
+
+    override fun onPause() {
+        stopPresence()
+        super.onPause()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = C.bg
@@ -883,6 +895,7 @@ class MainActivity : Activity() {
         drawer.translationX = dp(310).toFloat()
         root.addView(drawer, FrameLayout.LayoutParams(dp(300), -1, Gravity.RIGHT))
         showScreen(root)
+        startPresence()
     }
 
     private fun settingsDrawer(): View {
@@ -1286,7 +1299,8 @@ class MainActivity : Activity() {
                             person.getString("displayName") ?: "مستخدم DOOSHAT",
                             person.getString("username") ?: "",
                             label,
-                            if (status == null) ({ sendFriendRequest(uid) }) else null
+                            if (status == null) ({ sendFriendRequest(uid) }) else null,
+                            uid
                         ))
                     }
                 }
@@ -1386,6 +1400,112 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun startPresence() {
+        val uid = auth.currentUser?.uid ?: return
+        if (presenceUid == uid && presenceRunnable != null) return
+        stopPresence()
+        presenceUid = uid
+        fun beat() {
+            if (auth.currentUser?.uid != uid) return
+            db.collection("users").document(uid).update(mapOf(
+                "isOnline" to true,
+                "presenceUpdatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+            ))
+            presenceRunnable = Runnable { beat() }.also { handler.postDelayed(it, 45000L) }
+        }
+        beat()
+    }
+
+    private fun stopPresence() {
+        presenceRunnable?.let { handler.removeCallbacks(it) }
+        presenceRunnable = null
+        val uid = presenceUid ?: authOrNull()?.currentUser?.uid
+        presenceUid = null
+        if (!uid.isNullOrBlank() && ::db.isInitialized) db.collection("users").document(uid).update(mapOf(
+            "isOnline" to false,
+            "lastSeen" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+        ))
+    }
+
+    private fun isRecentlyOnline(profile: com.google.firebase.firestore.DocumentSnapshot): Boolean {
+        if (profile.getBoolean("isOnline") != true) return false
+        val updated = profile.getTimestamp("presenceUpdatedAt")?.toDate()?.time ?: return false
+        return System.currentTimeMillis() - updated < 120000L
+    }
+
+    private fun presenceLabel(profile: com.google.firebase.firestore.DocumentSnapshot): String {
+        if (isRecentlyOnline(profile)) return "متصل الآن"
+        val lastSeen = profile.getTimestamp("lastSeen")
+        return if (lastSeen == null) "غير متصل" else "آخر ظهور ${formatChatTime(lastSeen)}"
+    }
+
+    private fun formatChatTime(timestamp: com.google.firebase.Timestamp?): String {
+        if (timestamp == null) return ""
+        val date = timestamp.toDate()
+        val today = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale("ar", "EG"))
+        val clock = java.text.SimpleDateFormat("hh:mm a", java.util.Locale("ar", "EG"))
+        return if (today.format(date) == today.format(java.util.Date())) clock.format(date)
+        else java.text.SimpleDateFormat("dd/MM", java.util.Locale("ar", "EG")).format(date)
+    }
+
+    private fun privateMessagesScreen() {
+        val current = auth.currentUser ?: run { loginScreen(); return }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            setBackgroundColor(C.bg)
+        }
+        root.addView(homeShortcut())
+        root.addView(txt("المحادثات", 23f, C.white, true).apply { setPadding(0, dp(6), 0, dp(10)) })
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val scroll = ScrollView(this).apply { addView(list) }
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        showScreen(root)
+        db.collection("chats").whereArrayContains("participantUids", current.uid).limit(100)
+            .addSnapshotListener { snapshot, error ->
+                list.removeAllViews()
+                if (error != null) {
+                    list.addView(txt("تعذر تحميل المحادثات: ${error.localizedMessage ?: "راجع قواعد Firestore"}", 13f, C.muted))
+                    return@addSnapshotListener
+                }
+                val chats = snapshot?.documents.orEmpty().sortedByDescending { it.getTimestamp("lastMessageAt")?.seconds ?: 0L }
+                if (chats.isEmpty()) list.addView(txt("لسه مفيش محادثات. افتح بروفايل صديق وابدأ مراسلته.", 14f, C.muted)
+                    .apply { setPadding(dp(8), dp(24), dp(8), dp(24)) })
+                chats.forEach { chat ->
+                    val participants = chat.get("participantUids") as? List<*> ?: emptyList<Any>()
+                    val otherUid = participants.filterIsInstance<String>().firstOrNull { it != current.uid } ?: return@forEach
+                    db.collection("users").document(otherUid).get().addOnSuccessListener { profile ->
+                        if (!profile.exists()) return@addOnSuccessListener
+                        val row = LinearLayout(this).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            setPadding(dp(12), dp(11), dp(12), dp(11))
+                            background = shape(C.panel, C.panel, 0)
+                            isClickable = true
+                            setOnClickListener { openChat(otherUid) }
+                        }
+                        val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                        info.addView(txt(profile.getString("displayName") ?: "مستخدم DOOSHAT", 15f, C.white, true))
+                        info.addView(txt(chat.getString("lastMessage").orEmpty().ifBlank { "ابدأ المحادثة برسالة" }, 13f, C.muted).apply {
+                            maxLines = 1
+                            ellipsize = android.text.TextUtils.TruncateAt.END
+                        })
+                        row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+                        val meta = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
+                        val dot = txt("●", 12f, if (isRecentlyOnline(profile)) 0xFF20C76A.toInt() else 0xFF9AA4AE.toInt())
+                        meta.addView(dot)
+                        meta.addView(txt(formatChatTime(chat.getTimestamp("lastMessageAt")), 11f, C.muted))
+                        row.addView(meta)
+                        list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
+                        db.collection("users").document(otherUid).addSnapshotListener { updated, _ ->
+                            if (updated != null && dot.parent != null)
+                                dot.setTextColor(if (isRecentlyOnline(updated)) 0xFF20C76A.toInt() else 0xFF9AA4AE.toInt())
+                        }
+                    }
+                }
+            }
+    }
+
     private fun openChat(otherUid: String) {
         val current = auth.currentUser ?: run { loginScreen(); return }
         if (current.uid == otherUid) { toast("لا يمكنك مراسلة نفسك"); return }
@@ -1395,7 +1515,27 @@ class MainActivity : Activity() {
             setPadding(dp(14), dp(16), dp(14), dp(12))
             setBackgroundColor(C.bg)
         }
-        root.addView(txt("المراسلة", 22f, C.white, true))
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(7), dp(8), dp(7))
+            background = shape(C.panel, C.panel, 0)
+        }
+        header.addView(topIcon("‹") { privateMessagesScreen() })
+        val headerInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val otherName = txt("مستخدم DOOSHAT", 16f, C.white, true)
+        val otherStatus = txt("غير متصل", 11f, C.muted)
+        headerInfo.addView(otherName)
+        headerInfo.addView(otherStatus)
+        header.addView(headerInfo, LinearLayout.LayoutParams(0, -2, 1f))
+        root.addView(header)
+        db.collection("users").document(otherUid).addSnapshotListener { profile, _ ->
+            if (profile != null && profile.exists()) {
+                otherName.text = profile.getString("displayName") ?: "مستخدم DOOSHAT"
+                otherStatus.text = presenceLabel(profile)
+                otherStatus.setTextColor(if (isRecentlyOnline(profile)) 0xFF20C76A.toInt() else C.muted)
+            }
+        }
         val messages = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this).apply { addView(messages) }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(12) })
@@ -1417,7 +1557,15 @@ class MainActivity : Activity() {
                     "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
                 )
                 db.collection("chats").document(chatId).collection("messages").add(data)
-                    .addOnSuccessListener { input.setText("") }
+                    .addOnSuccessListener {
+                        input.setText("")
+                        db.collection("chats").document(chatId).set(mapOf(
+                            "participantUids" to listOf(current.uid, otherUid),
+                            "lastMessage" to message,
+                            "lastMessageAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+                            "lastSenderUid" to current.uid
+                        ), com.google.firebase.firestore.SetOptions.merge())
+                    }
                     .addOnFailureListener { e -> toast("تعذر إرسال الرسالة: ${e.localizedMessage ?: "تحقق من قواعد Firestore"}") }
             }
         }, LinearLayout.LayoutParams(dp(78), dp(48)).apply { marginStart = dp(8) })
@@ -1425,6 +1573,13 @@ class MainActivity : Activity() {
         root.addView(action("رجوع للبروفايل") { profileScreen(otherUid) },
             LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
         showScreen(root)
+        db.collection("chats").document(chatId).get().addOnSuccessListener { chatDoc ->
+            if (!chatDoc.exists()) db.collection("chats").document(chatId).set(mapOf(
+                "participantUids" to listOf(current.uid, otherUid),
+                "lastMessage" to "",
+                "lastMessageAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+            ))
+        }
         db.collection("chats").document(chatId).collection("messages")
             .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.ASCENDING)
             .limit(200).addSnapshotListener { snapshot, error ->
@@ -1438,9 +1593,16 @@ class MainActivity : Activity() {
                 } else {
                     snapshot.documents.forEach { item ->
                         val mine = item.getString("senderUid") == current.uid
-                        val bubble = panel().apply {
-                            setPadding(dp(12), dp(9), dp(12), dp(9))
-                            addView(txt(item.getString("text") ?: "", 14f, C.white))
+                        val bubble = LinearLayout(this).apply {
+                            orientation = LinearLayout.VERTICAL
+                            setPadding(dp(12), dp(9), dp(12), dp(7))
+                            background = shape(if (mine) 0xFFD9FDD3.toInt() else 0xFFFFFFFF.toInt(),
+                                if (mine) 0xFFD9FDD3.toInt() else 0xFFE5E7EB.toInt(), 1)
+                            addView(txt(item.getString("text") ?: "", 14f, 0xFF172B42.toInt()))
+                            addView(txt(formatChatTime(item.getTimestamp("createdAt")), 10f, 0xFF718096.toInt()).apply {
+                                gravity = Gravity.END
+                                setPadding(0, dp(4), 0, 0)
+                            })
                         }
                         val params = LinearLayout.LayoutParams(-1, -2).apply {
                             bottomMargin = dp(7)
@@ -1513,9 +1675,9 @@ class MainActivity : Activity() {
                                         request.reference.update("status", "accepted", "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
                                             .addOnSuccessListener { toast("تم قبول طلب الصداقة"); loadFriendRequests(uid, results, mode) }
                                             .addOnFailureListener { toast("تعذر قبول الطلب. راجع قواعد Firestore") }
-                                    })
-                                    "outgoing" -> results.addView(friendUserRow(name, username, "طلب مُرسل", null))
-                                    else -> results.addView(friendUserRow(name, username, "صديق", null))
+                                    }, otherUid))
+                                    "outgoing" -> results.addView(friendUserRow(name, username, "طلب مُرسل", null, otherUid))
+                                    else -> results.addView(friendUserRow(name, username, "صديق", null, otherUid))
                                 }
                             }
                         }
@@ -1527,7 +1689,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun friendUserRow(name: String, username: String, buttonText: String, click: (() -> Unit)?): View {
+    private fun friendUserRow(name: String, username: String, buttonText: String, click: (() -> Unit)?, uid: String = ""): View {
         val row = panel().apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -1536,6 +1698,15 @@ class MainActivity : Activity() {
         val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         details.addView(txt(name, 14f, C.white, true))
         details.addView(txt(if (username.isBlank()) "" else "@$username", 12f, C.muted))
+        val onlineLine = txt("● غير متصل", 11f, 0xFFE05252.toInt())
+        details.addView(onlineLine)
+        if (uid.isNotBlank()) db.collection("users").document(uid).addSnapshotListener { profile, _ ->
+            if (profile != null && profile.exists()) {
+                val online = isRecentlyOnline(profile)
+                onlineLine.text = if (online) "● متصل الآن" else "● ${presenceLabel(profile)}"
+                onlineLine.setTextColor(if (online) 0xFF20C76A.toInt() else 0xFFE05252.toInt())
+            }
+        }
         details.setOnClickListener {
             db.collection("users").whereEqualTo("username", username).limit(1).get()
                 .addOnSuccessListener { result -> result.documents.firstOrNull()?.let { profileScreen(it.id) } }
@@ -1814,7 +1985,7 @@ class MainActivity : Activity() {
                     0 -> { screenStack.clear(); home() }
                     1 -> friendsScreen()
                     2 -> createPostScreen()
-                    3 -> simpleSection("الرسائل", "افتح محادثة من بروفايل صديقك.")
+                    3 -> privateMessagesScreen()
                     4 -> accountScreen()
                 } }
             }, LinearLayout.LayoutParams(0, dp(48), 1f))
