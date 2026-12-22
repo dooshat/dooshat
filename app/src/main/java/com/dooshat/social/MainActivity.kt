@@ -1088,6 +1088,18 @@ class MainActivity : Activity() {
         loadFriendUids(user.uid) { ids -> friendCount.text = "عدد أصدقائك: ${ids.size}" }
         root.addView(action("＋ إنشاء مجموعة") { createGroupScreen(user.uid) },
             LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(4) })
+        root.addView(txt("مجموعاتي", 16f, C.white, true).apply { setPadding(0, dp(12), 0, dp(6)) })
+        val groupsList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(groupsList)
+        db.collection("groups").whereArrayContains("memberUids", user.uid).limit(30).get()
+            .addOnSuccessListener { groups ->
+                if (groups.isEmpty) groupsList.addView(txt("لم تنضم لأي مجموعة بعد.", 12f, C.muted))
+                groups.documents.forEach { group ->
+                    groupsList.addView(action("👥  ${group.getString("name") ?: "مجموعة"}") {
+                        openGroupChat(group.id, group.getString("name") ?: "مجموعة")
+                    }, LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(6) })
+                }
+            }.addOnFailureListener { groupsList.addView(txt("تعذر تحميل المجموعات؛ راجع قواعد Firestore.", 12f, C.muted)) }
         val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val searchRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val search = EditText(this).apply {
@@ -1117,6 +1129,51 @@ class MainActivity : Activity() {
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         showScreen(root)
         loadFriendRequests(user.uid, results, "friends")
+    }
+
+    private fun openGroupChat(groupId: String, groupName: String) {
+        val current = auth.currentUser ?: run { loginScreen(); return }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12)); setBackgroundColor(C.bg) }
+        root.addView(homeShortcut())
+        root.addView(txt("👥  $groupName", 21f, C.white, true))
+        val messages = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val scroll = ScrollView(this).apply { addView(messages) }
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(10) })
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val input = EditText(this).apply {
+            hint = "اكتب رسالة للمجموعة"; setTextColor(C.white); setHintTextColor(C.muted)
+            background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(10), 0, dp(10), 0)
+        }
+        row.addView(input, LinearLayout.LayoutParams(0, dp(48), 1f))
+        row.addView(action("إرسال") {
+            val value = input.text.toString().trim()
+            if (value.isNotEmpty()) db.collection("groups").document(groupId).collection("messages").add(hashMapOf(
+                "senderUid" to current.uid, "text" to value,
+                "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+            )).addOnSuccessListener { input.setText("") }
+                .addOnFailureListener { e -> toast("تعذر إرسال رسالة المجموعة: ${e.localizedMessage ?: "راجع قواعد Firestore"}") }
+        }, LinearLayout.LayoutParams(dp(76), dp(48)).apply { marginStart = dp(8) })
+        root.addView(row, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(8) })
+        root.addView(action("العودة للأصدقاء") { friendsScreen() }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+        showScreen(root)
+        db.collection("groups").document(groupId).collection("messages")
+            .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.ASCENDING).limit(200)
+            .addSnapshotListener { snapshot, error ->
+                messages.removeAllViews()
+                if (error != null) {
+                    messages.addView(txt("تعذر تحميل رسائل المجموعة؛ راجع قواعد Firestore.", 13f, C.muted))
+                    return@addSnapshotListener
+                }
+                if (snapshot == null || snapshot.isEmpty) messages.addView(txt("ابدأوا المحادثة برسالة للمجموعة.", 13f, C.muted))
+                else snapshot.documents.forEach { item ->
+                    val mine = item.getString("senderUid") == current.uid
+                    val bubble = panel().apply { setPadding(dp(12), dp(9), dp(12), dp(9)); addView(txt(item.getString("text") ?: "", 14f, C.white)) }
+                    messages.addView(bubble, LinearLayout.LayoutParams(-1, -2).apply {
+                        bottomMargin = dp(7); marginStart = if (mine) dp(34) else 0; marginEnd = if (mine) 0 else dp(34)
+                    })
+                }
+                scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+            }
     }
 
     private fun createGroupScreen(currentUid: String) {
