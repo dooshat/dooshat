@@ -1488,14 +1488,14 @@ class MainActivity : Activity() {
                         })
                         row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
                         val meta = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
-                        val dot = txt("●", 12f, if (isRecentlyOnline(profile)) 0xFF20C76A.toInt() else 0xFF9AA4AE.toInt())
+                        val dot = txt("●", 12f, if (isRecentlyOnline(profile)) 0xFF20C76A.toInt() else 0xFFE05252.toInt())
                         meta.addView(dot)
                         meta.addView(txt(formatChatTime(chat.getTimestamp("lastMessageAt")), 11f, C.muted))
                         row.addView(meta)
                         list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
                         db.collection("users").document(otherUid).addSnapshotListener { updated, _ ->
                             if (updated != null && dot.parent != null)
-                                dot.setTextColor(if (isRecentlyOnline(updated)) 0xFF20C76A.toInt() else 0xFF9AA4AE.toInt())
+                                dot.setTextColor(if (isRecentlyOnline(updated)) 0xFF20C76A.toInt() else 0xFFE05252.toInt())
                         }
                     }
                 }
@@ -1528,8 +1528,8 @@ class MainActivity : Activity() {
         db.collection("users").document(otherUid).addSnapshotListener { profile, _ ->
             if (profile != null && profile.exists()) {
                 otherName.text = profile.getString("displayName") ?: "مستخدم DOOSHAT"
-                otherStatus.text = presenceLabel(profile)
-                otherStatus.setTextColor(if (isRecentlyOnline(profile)) 0xFF20C76A.toInt() else C.muted)
+                otherStatus.text = "● " + presenceLabel(profile)
+                otherStatus.setTextColor(if (isRecentlyOnline(profile)) 0xFF20C76A.toInt() else 0xFFE05252.toInt())
             }
         }
         val messages = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
