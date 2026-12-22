@@ -96,7 +96,7 @@ class MainActivity : Activity() {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     android.app.AlertDialog.Builder(this)
                         .setTitle("تحديث جديد من DOOSHAT")
-                        .setMessage("الإصدار الحالي: $current\\nالإصدار الجديد: $tag\\n\\nهل تريد تنزيل التحديث الآن؟")
+                        .setMessage("الإصدار الحالي: $current\nالإصدار الجديد: $tag\n\nهل تريد تنزيل التحديث الآن؟")
                         .setNegativeButton("لاحقًا", null)
                         .setPositiveButton("تحديث الآن") { _, _ -> downloadAndInstallUpdate(apkUrl!!) }
                         .show()
@@ -695,7 +695,7 @@ class MainActivity : Activity() {
     }
     private fun bottomBar(): View {
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(dp(4), dp(8), dp(4), dp(8)); setBackgroundColor(C.panel) }
-        val labels = listOf("⌂\\nالرئيسية", "♧\\nالأصدقاء", "+\\nإضافة", "✉\\nالرسائل", "◉\\nحسابي")
+        val labels = listOf("⌂\nالرئيسية", "♧\nالأصدقاء", "+\nإضافة", "✉\nالرسائل", "◉\nحسابي")
         labels.forEachIndexed { index, title ->
             bar.addView(TextView(this).apply {
                 text = title; gravity = Gravity.CENTER; textSize = 11f; setTextColor(if (index == 0) C.blue else C.muted)
@@ -738,6 +738,7 @@ class MainActivity : Activity() {
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        updateExecutor.shutdownNow()
         super.onDestroy()
     }
 }
