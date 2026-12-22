@@ -1449,7 +1449,8 @@ class MainActivity : Activity() {
 
     private fun blockedUsersScreen() {
         val current = auth.currentUser ?: run { loginScreen(); return }
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(22), dp(18), dp(18)); setBackgroundColor(C.bg) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(12), dp(18), dp(18)); setBackgroundColor(C.bg) }
+        root.addView(homeShortcut())
         root.addView(txt("المستخدمون المحظورون", 23f, C.white, true))
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this).apply { addView(list) }
@@ -1474,7 +1475,8 @@ class MainActivity : Activity() {
 
     private fun notificationsScreen() {
         val current = auth.currentUser ?: run { loginScreen(); return }
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(22), dp(18), dp(18)); setBackgroundColor(C.bg) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(12), dp(18), dp(18)); setBackgroundColor(C.bg) }
+        root.addView(homeShortcut())
         root.addView(txt("الإشعارات", 23f, C.white, true))
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this).apply { addView(list) }
@@ -1511,7 +1513,8 @@ class MainActivity : Activity() {
     }
 
     private fun simpleSection(title: String, message: String) {
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(24), dp(20), dp(20)); setBackgroundColor(C.bg) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(12), dp(20), dp(20)); setBackgroundColor(C.bg) }
+        root.addView(homeShortcut())
         root.addView(txt(title, 24f, C.white, true)); root.addView(txt(message, 14f, C.silver).apply { setPadding(0, dp(12), 0, dp(20)) })
         root.addView(action("رجوع للرئيسية") { home() }, LinearLayout.LayoutParams(-1, dp(48))); showScreen(root)
     }
@@ -1576,7 +1579,8 @@ class MainActivity : Activity() {
 
     private fun editProfileScreen(uid: String) {
         db.collection("users").document(uid).get().addOnSuccessListener { doc ->
-            val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(22), dp(18), dp(18)); setBackgroundColor(C.bg) }
+            val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(12), dp(18), dp(18)); setBackgroundColor(C.bg) }
+            root.addView(homeShortcut())
             root.addView(txt("إعدادات الملف الشخصي", 23f, C.white, true))
             root.addView(txt("حدّث بياناتك وصورك بالشكل اللي يناسبك", 13f, C.silver).apply { setPadding(0, dp(5), 0, dp(8)) })
             val name = EditText(this).apply { setText(doc.getString("displayName") ?: ""); hint = "الاسم الظاهر"; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), 0, dp(12), 0) }
@@ -1614,7 +1618,8 @@ class MainActivity : Activity() {
 
     private fun accountScreen() {
         val user = auth.currentUser ?: run { loginScreen(); return }
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(24), dp(20), dp(20)); setBackgroundColor(C.bg) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(12), dp(20), dp(20)); setBackgroundColor(C.bg) }
+        root.addView(homeShortcut())
         root.addView(txt("حسابي", 24f, C.white, true))
         root.addView(txt(user.phoneNumber ?: "حساب DOOSHAT", 14f, C.silver).apply { setPadding(0, dp(8), 0, dp(18)) })
         root.addView(action("عرض ملفي الشخصي") { profileScreen(user.uid) }, LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(10) })
@@ -1630,7 +1635,8 @@ class MainActivity : Activity() {
     }
 
     private fun settingsScreen() {
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(24), dp(20), dp(20)); setBackgroundColor(C.bg) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(12), dp(20), dp(20)); setBackgroundColor(C.bg) }
+        root.addView(homeShortcut())
         root.addView(txt("الإعدادات والخصوصية", 23f, C.white, true))
         listOf("تعديل الملف الشخصي", "الخصوصية", "الأمان وتسجيل الدخول", "الإشعارات", "حظر المستخدمين", "المساعدة والإبلاغ", "حول DOOSHAT").forEach { item ->
             root.addView(action(item) {
