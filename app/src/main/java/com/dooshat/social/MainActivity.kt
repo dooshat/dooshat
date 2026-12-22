@@ -35,6 +35,10 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.PhoneAuthOptions
 import com.google.firebase.auth.PhoneAuthProvider
 import com.google.firebase.auth.PhoneAuthCredential
+import com.google.firebase.auth.GoogleAuthProvider
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.common.api.ApiException
 import com.google.firebase.firestore.FirebaseFirestore
 import java.util.concurrent.TimeUnit
 import kotlin.math.cos
@@ -63,6 +67,7 @@ class MainActivity : Activity() {
     private var pendingPostImageData: String? = null
     private val profileImageRequest = 4107
     private val postImageRequest = 4108
+    private val googleSignInRequest = 4109
 
     private fun showScreen(screen: View, rememberCurrent: Boolean = true) {
         val content = findViewById<FrameLayout>(android.R.id.content)
@@ -235,7 +240,9 @@ class MainActivity : Activity() {
 
     private fun routeAfterSplash() {
         screenStack.clear()
-        if (auth.currentUser != null) checkProfile() else loginScreen()
+        val current = auth.currentUser
+        if (current != null && current.email != null && !current.isEmailVerified) emailVerificationScreen(current.email!!)
+        else if (current != null) checkProfile() else loginScreen()
     }
 
     private fun checkProfile() {
@@ -277,8 +284,15 @@ class MainActivity : Activity() {
         showAuthLoading("جاري تسجيل الدخول...")
         fun attempt(email: String) {
             auth.signInWithEmailAndPassword(email, password).addOnCompleteListener(this) { task ->
-                if (task.isSuccessful) handler.postDelayed({ checkProfile() }, 500)
-                else { loginScreen(); toast("تعذر تسجيل الدخول. راجع البيانات وتفعيل Email/Password في Firebase") }
+                if (task.isSuccessful) {
+                    val user = auth.currentUser
+                    if (user != null && !user.isEmailVerified) {
+                        user.sendEmailVerification().addOnCompleteListener {
+                            emailVerificationScreen(email)
+                            toast("أكد بريدك الإلكتروني من الرسالة التي أرسلناها لك")
+                        }
+                    } else handler.postDelayed({ checkProfile() }, 500)
+                } else { loginScreen(); toast("تعذر تسجيل الدخول. راجع البيانات وتفعيل Email/Password في Firebase") }
             }
         }
         if (identity.contains("@")) attempt(identity)
@@ -299,7 +313,8 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(24), dp(32), dp(24), dp(24)); setBackgroundColor(C.bg) }
         root.addView(txt("إنشاء حساب DOOSHAT", 24f, C.white, true).apply { gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(24)) })
         root.addView(action("إنشاء حساب برقم الهاتف") { phoneLoginScreen() }, LinearLayout.LayoutParams(-1, dp(54)).apply { bottomMargin = dp(12) })
-        root.addView(action("إنشاء حساب بالبريد الإلكتروني") { emailRegistrationScreen() }, LinearLayout.LayoutParams(-1, dp(54)))
+        root.addView(action("إنشاء حساب بالبريد الإلكتروني") { emailRegistrationScreen() }, LinearLayout.LayoutParams(-1, dp(54)).apply { bottomMargin = dp(12) })
+        root.addView(googleButton { beginGoogleSignIn() }, LinearLayout.LayoutParams(-1, dp(54)))
         root.addView(txt("رجوع لتسجيل الدخول", 14f, C.blue).apply { gravity = Gravity.CENTER; setPadding(0, dp(24), 0, 0); setOnClickListener { loginScreen() } })
         showScreen(root)
     }
@@ -321,14 +336,128 @@ class MainActivity : Activity() {
                 showAuthLoading("جاري إنشاء الحساب...")
                 auth.createUserWithEmailAndPassword(mail, p).addOnCompleteListener(this) { task ->
                     if (task.isSuccessful) {
-                        db.collection("users").document(auth.currentUser!!.uid).set(hashMapOf("uid" to auth.currentUser!!.uid, "email" to mail, "profileComplete" to false))
-                            .addOnSuccessListener { profileScreen() }.addOnFailureListener { profileScreen() }
+                        val user = auth.currentUser!!
+                        user.sendEmailVerification().addOnCompleteListener(this) { verifyTask ->
+                            db.collection("users").document(user.uid).set(hashMapOf("uid" to user.uid, "email" to mail, "emailVerified" to false, "profileComplete" to false))
+                                .addOnCompleteListener {
+                                    if (verifyTask.isSuccessful) emailVerificationScreen(mail)
+                                    else { emailVerificationScreen(mail); toast("تم إنشاء الحساب لكن تعذر إرسال رسالة التأكيد. جرّب إعادة الإرسال") }
+                                }
+                        }
                     } else { loginScreen(); toast("تعذر إنشاء الحساب؛ فعّل Email/Password في Firebase") }
                 }
             }
         }, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(16) })
         root.addView(action("رجوع") { createAccountChoiceScreen() }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
         showScreen(root)
+    }
+
+
+    private fun googleButton(onClick: () -> Unit): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = shape(0xFFFFFFFF.toInt(), 0xFFD6EEE0.toInt(), 1)
+            setOnClickListener { onClick() }
+        }
+        row.addView(TextView(this).apply {
+            text = "G"; textSize = 25f; typeface = Typeface.DEFAULT_BOLD
+            setTextColor(0xFF4285F4.toInt()); gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(dp(34), -1))
+        row.addView(TextView(this).apply {
+            text = "المتابعة باستخدام Google"; textSize = 15f
+            setTextColor(0xFF202124.toInt()); gravity = Gravity.CENTER
+        })
+        return row
+    }
+
+    private fun beginGoogleSignIn() {
+        val webClientId = try { getString(R.string.default_web_client_id) } catch (_: Exception) { "" }
+        if (webClientId.isBlank() || webClientId.contains("YOUR_WEB_CLIENT_ID")) {
+            toast("يلزم تفعيل Google في Firebase وإضافة Web client ID أولًا")
+            return
+        }
+        try {
+            val options = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                .requestIdToken(webClientId)
+                .requestEmail()
+                .build()
+            startActivityForResult(GoogleSignIn.getClient(this, options).signInIntent, googleSignInRequest)
+        } catch (_: Exception) { toast("تعذر فتح تسجيل الدخول باستخدام Google") }
+    }
+
+    private fun handleGoogleSignIn(data: Intent?) {
+        try {
+            val account = GoogleSignIn.getSignedInAccountFromIntent(data)
+                .getResult(ApiException::class.java)
+            val idToken = account.idToken ?: throw IllegalStateException("لم يصل رمز Google")
+            showAuthLoading("جاري تسجيل الدخول باستخدام Google...")
+            auth.signInWithCredential(GoogleAuthProvider.getCredential(idToken, null))
+                .addOnCompleteListener(this) { task ->
+                    if (task.isSuccessful) {
+                        val user = auth.currentUser ?: return@addOnCompleteListener
+                        db.collection("users").document(user.uid).get().addOnSuccessListener { doc ->
+                            if (doc.exists()) checkProfile()
+                            else db.collection("users").document(user.uid).set(hashMapOf(
+                                "uid" to user.uid, "email" to (user.email ?: account.email.orEmpty()),
+                                "displayName" to (user.displayName ?: account.displayName.orEmpty()),
+                                "photoUrl" to (user.photoUrl?.toString() ?: account.photoUrl?.toString().orEmpty()),
+                                "emailVerified" to true, "profileComplete" to false
+                            )).addOnSuccessListener { profileScreen() }
+                                .addOnFailureListener { toast("تم تسجيل الدخول لكن تعذر حفظ الملف الشخصي") }
+                        }.addOnFailureListener { toast("تعذر تحميل بيانات حسابك") }
+                    } else {
+                        loginScreen()
+                        toast("فشل تسجيل الدخول بجوجل. تأكد من تفعيل Google في Firebase")
+                    }
+                }
+        } catch (_: ApiException) {
+            loginScreen()
+            toast("تم إلغاء تسجيل الدخول أو تعذر اختيار حساب Google")
+        } catch (e: Exception) {
+            loginScreen()
+            toast(e.localizedMessage ?: "تعذر تسجيل الدخول باستخدام Google")
+        }
+    }
+
+    private fun emailVerificationScreen(email: String) {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            setPadding(dp(24), dp(28), dp(24), dp(24)); setBackgroundColor(C.bg)
+        }
+        root.addView(OrbitLogoView(this), LinearLayout.LayoutParams(dp(108), dp(108)))
+        root.addView(txt("تأكيد البريد الإلكتروني", 23f, C.white, true).apply {
+            gravity = Gravity.CENTER; setPadding(0, dp(18), 0, dp(10))
+        })
+        root.addView(txt("أرسلنا رابط تأكيد إلى:", 14f, C.silver).apply { gravity = Gravity.CENTER })
+        root.addView(txt(email, 15f, C.blue, true).apply {
+            gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(18))
+        })
+        root.addView(txt("افتح رسالة DOOSHAT واضغط على رابط التأكيد، ثم ارجع واضغط تم التأكيد.", 14f, C.white).apply {
+            gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(18))
+        })
+        root.addView(action("تم التأكيد — متابعة") {
+            val user = auth.currentUser
+            if (user == null) { loginScreen(); return@action }
+            user.reload().addOnCompleteListener(this) {
+                val refreshed = auth.currentUser
+                if (refreshed?.isEmailVerified == true) {
+                    db.collection("users").document(refreshed.uid).update("emailVerified", true)
+                        .addOnCompleteListener { profileScreen() }
+                } else toast("لسه البريد مش متأكد. افتح رسالة Gmail واضغط رابط التأكيد.")
+            }
+        }, LinearLayout.LayoutParams(-1, dp(52)))
+        root.addView(action("إعادة إرسال رسالة التأكيد") {
+            val user = auth.currentUser
+            if (user == null) { loginScreen(); return@action }
+            user.sendEmailVerification().addOnSuccessListener { toast("تم إرسال رسالة تأكيد جديدة") }
+                .addOnFailureListener { toast("تعذر الإرسال الآن. حاول بعد قليل") }
+        }, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(10) })
+        root.addView(txt("تسجيل الخروج والعودة", 14f, C.blue).apply {
+            gravity = Gravity.CENTER; setPadding(0, dp(18), 0, 0)
+            setOnClickListener { auth.signOut(); loginScreen() }
+        })
+        showScreen(root, false)
     }
 
     private fun phoneLoginScreen() {
@@ -493,6 +622,10 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Android")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == googleSignInRequest) {
+            if (resultCode == RESULT_OK) handleGoogleSignIn(data) else loginScreen()
+            return
+        }
         if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         if (requestCode == postImageRequest) {
