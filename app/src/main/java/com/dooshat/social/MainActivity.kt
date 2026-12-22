@@ -380,7 +380,7 @@ class MainActivity : Activity() {
                     for (doc in snapshot.documents) {
                         val author = doc.getString("authorName") ?: "مستخدم DOOSHAT"
                         val content = doc.getString("content") ?: ""
-                        feed.addView(post(author, content))
+                        feed.addView(post(doc.id, author, content))
                     }
                 }
             }
@@ -389,35 +389,70 @@ class MainActivity : Activity() {
             }
     }
 
-    private fun post(author: String, message: String): View {
+    private fun post(postId: String, author: String, message: String): View {
         val card = panel()
         card.orientation = LinearLayout.VERTICAL
         card.setPadding(dp(14), dp(14), dp(14), dp(12))
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val avatar = TextView(this).apply {
-            text = "D"; gravity = Gravity.CENTER; textSize = 18f
-            setTextColor(C.white); background = shape(0xFF1A3658.toInt(), C.blue, 2)
-        }
+        val avatar = TextView(this).apply { text = "D"; gravity = Gravity.CENTER; textSize = 18f; setTextColor(C.white); background = shape(0xFFE4EFFA.toInt(), C.blue, 2) }
         head.addView(avatar, LinearLayout.LayoutParams(dp(42), dp(42)))
         val names = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, 0, 0) }
         names.addView(txt(author, 14f, C.white, true))
-        names.addView(txt("منذ لحظات · عام", 11f, C.muted))
+        names.addView(txt("منشور عام", 11f, C.muted))
         head.addView(names)
         card.addView(head)
         card.addView(txt(message, 14f, C.silver).apply { setPadding(0, dp(14), 0, dp(14)) })
-        card.addView(View(this).apply { setBackgroundColor(0xFF263D5A.toInt()) },
-            LinearLayout.LayoutParams(-1, dp(1)))
+        card.addView(View(this).apply { setBackgroundColor(0xFFE0E7EF.toInt()) }, LinearLayout.LayoutParams(-1, dp(1)))
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        listOf("♡ إعجاب", "◯ تعليق", "↗ مشاركة").forEach { title ->
-            actions.addView(TextView(this).apply {
-                text = title; textSize = 12f; gravity = Gravity.CENTER; setTextColor(C.muted)
-                setOnClickListener { toast("التفاعل هيتفعل بعد ربط قاعدة البيانات") }
-            }, LinearLayout.LayoutParams(0, dp(42), 1f))
-        }
+        val likeButton = TextView(this).apply { text = "♡ إعجاب"; textSize = 12f; gravity = Gravity.CENTER; setTextColor(C.muted) }
+        val likeRef = db.collection("posts").document(postId).collection("likes").document(auth.currentUser?.uid ?: "_")
+        likeRef.get().addOnSuccessListener { liked -> likeButton.text = if (liked.exists()) "♥ أعجبني" else "♡ إعجاب"; likeButton.setTextColor(if (liked.exists()) C.blue else C.muted) }
+        likeButton.setOnClickListener { toggleLike(postId, likeButton) }
+        actions.addView(likeButton, LinearLayout.LayoutParams(0, dp(42), 1f))
+        actions.addView(TextView(this).apply { text = "◯ تعليق"; textSize = 12f; gravity = Gravity.CENTER; setTextColor(C.muted); setOnClickListener { commentsDialog(postId) } }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        actions.addView(TextView(this).apply { text = "↗ مشاركة"; textSize = 12f; gravity = Gravity.CENTER; setTextColor(C.muted); setOnClickListener { toast("مشاركة المنشور هتتضاف في مرحلة قادمة") } }, LinearLayout.LayoutParams(0, dp(42), 1f))
         card.addView(actions)
         return card
     }
 
+    private fun toggleLike(postId: String, button: TextView) {
+        val user = auth.currentUser ?: run { loginScreen(); return }
+        val ref = db.collection("posts").document(postId).collection("likes").document(user.uid)
+        ref.get().addOnSuccessListener { doc ->
+            if (doc.exists()) ref.delete().addOnSuccessListener { button.text = "♡ إعجاب"; button.setTextColor(C.muted) }.addOnFailureListener { toast("تعذر إلغاء الإعجاب") }
+            else ref.set(hashMapOf("uid" to user.uid, "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())).addOnSuccessListener { button.text = "♥ أعجبني"; button.setTextColor(C.blue) }.addOnFailureListener { toast("تعذر تسجيل الإعجاب. راجع قواعد Firestore") }
+        }.addOnFailureListener { toast("تعذر التحقق من الإعجاب") }
+    }
+
+    private fun commentsDialog(postId: String) {
+        val user = auth.currentUser ?: run { loginScreen(); return }
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(8)) }
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val scroll = ScrollView(this); scroll.addView(list)
+        content.addView(scroll, LinearLayout.LayoutParams(-1, dp(220)))
+        val input = EditText(this).apply { hint = "اكتب تعليقك..."; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFCBD5E1.toInt(), 1); setPadding(dp(12), dp(8), dp(12), dp(8)) }
+        content.addView(input, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+        val dialog = android.app.AlertDialog.Builder(this).setTitle("التعليقات").setView(content).setNegativeButton("إغلاق", null).setPositiveButton("إرسال", null).create()
+        fun loadComments() {
+            list.removeAllViews()
+            db.collection("posts").document(postId).collection("comments").orderBy("createdAt", com.google.firebase.firestore.Query.Direction.ASCENDING).limit(100).get()
+                .addOnSuccessListener { result ->
+                    if (result.isEmpty) list.addView(txt("لسه مفيش تعليقات. كن أول واحد يعلّق.", 13f, C.muted))
+                    result.documents.forEach { item -> list.addView(txt(item.getString("authorName") ?: "مستخدم DOOSHAT", 13f, C.white, true)); list.addView(txt(item.getString("content") ?: "", 13f, C.silver).apply { setPadding(0, 0, 0, dp(10)) }) }
+                }.addOnFailureListener { toast("تعذر تحميل التعليقات. راجع قواعد Firestore") }
+        }
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val message = input.text.toString().trim()
+                if (message.isBlank()) { toast("اكتب التعليق الأول"); return@setOnClickListener }
+                db.collection("users").document(user.uid).get().addOnSuccessListener { profile ->
+                    val data = hashMapOf<String, Any>("uid" to user.uid, "authorName" to (profile.getString("displayName") ?: "مستخدم DOOSHAT"), "content" to message, "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())
+                    db.collection("posts").document(postId).collection("comments").add(data).addOnSuccessListener { input.setText(""); loadComments(); toast("تم إضافة تعليقك") }.addOnFailureListener { toast("تعذر إضافة التعليق. راجع قواعد Firestore") }
+                }.addOnFailureListener { toast("تعذر قراءة ملفك الشخصي") }
+            }
+        }
+        loadComments(); dialog.show()
+    }
     private fun simpleSection(title: String, message: String) {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(24), dp(20), dp(20)); setBackgroundColor(C.bg) }
         root.addView(txt(title, 24f, C.white, true)); root.addView(txt(message, 14f, C.silver).apply { setPadding(0, dp(12), 0, dp(20)) })
