@@ -934,7 +934,7 @@ class MainActivity : Activity() {
         top.addView(topIcon("♧") { notificationsScreen() })
         top.addView(topIcon("⚙") { root.performDrawerSwipe(true) })
         content.addView(top, LinearLayout.LayoutParams(-1, dp(62)).apply {
-            leftMargin = dp(10); rightMargin = dp(10); topMargin = dp(6); bottomMargin = dp(8)
+            leftMargin = dp(10); rightMargin = dp(10); topMargin = dp(0); bottomMargin = dp(5)
         })
 
         val scroll = ScrollView(this)
@@ -1181,11 +1181,11 @@ class MainActivity : Activity() {
             val image = ImageView(this).apply {
                 setImageBitmap(bitmap)
                 // عرض الصورة بكامل عرض الشاشة مع الحفاظ على أبعادها الأصلية.
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                adjustViewBounds = true
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                adjustViewBounds = false
                 setOnClickListener { showImageViewer(bitmap) }
             }
-            card.addView(image, LinearLayout.LayoutParams(-1, -2).apply {
+            card.addView(image, LinearLayout.LayoutParams(-1, dp(290)).apply {
                 leftMargin = -dp(30)
                 rightMargin = -dp(30)
                 topMargin = dp(8)
@@ -1697,21 +1697,23 @@ class MainActivity : Activity() {
         root.addView(action("رجوع للبروفايل") { profileScreen(otherUid) },
             LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
         showScreen(root)
-        db.collection("chats").document(chatId).get().addOnSuccessListener { chatDoc ->
-            if (!chatDoc.exists()) db.collection("chats").document(chatId).set(mapOf(
-                "participantUids" to listOf(current.uid, otherUid).sorted(),
-                "lastMessage" to "",
-                "lastMessageAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
-            ))
-        }
-        db.collection("chats").document(chatId).collection("messages")
-            .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.ASCENDING)
-            .limit(200).addSnapshotListener { snapshot, error ->
-                messages.removeAllViews()
-                if (error != null) {
-                    messages.addView(txt("تعذر تحميل المحادثة. راجع قواعد Firestore.", 13f, C.muted))
-                    return@addSnapshotListener
-                }
+        val chatRef = db.collection("chats").document(chatId)
+        // جهّز مستند المحادثة أولاً، ثم ابدأ الاستماع للرسائل بعد نجاح الكتابة.
+        chatRef.set(mapOf(
+            "participantUids" to listOf(current.uid, otherUid).sorted(),
+            "lastMessage" to "",
+            "lastMessageAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+            "lastSenderUid" to current.uid
+        ), com.google.firebase.firestore.SetOptions.merge())
+            .addOnSuccessListener {
+                chatRef.collection("messages")
+                    .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.ASCENDING)
+                    .limit(200).addSnapshotListener { snapshot, error ->
+                        messages.removeAllViews()
+                        if (error != null) {
+                            messages.addView(txt("تعذر تحميل المحادثة: ${error.localizedMessage ?: error.message ?: "خطأ غير معروف"}", 13f, C.muted))
+                            return@addSnapshotListener
+                        }
                 if (snapshot == null || snapshot.isEmpty) {
                     messages.addView(txt("ابدأ المحادثة برسالة لطيفة.", 13f, C.muted))
                 } else {
@@ -1737,6 +1739,11 @@ class MainActivity : Activity() {
                     }
                     scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
                 }
+            }
+            }
+            .addOnFailureListener { e ->
+                messages.removeAllViews()
+                messages.addView(txt("تعذر تهيئة المحادثة: ${e.localizedMessage ?: e.message ?: "راجع صلاحيات Firestore"}", 13f, C.muted))
             }
     }
 
