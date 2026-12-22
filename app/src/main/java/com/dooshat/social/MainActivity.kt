@@ -66,6 +66,8 @@ class MainActivity : Activity() {
     private var presenceUid: String? = null
     private val screenStack = java.util.ArrayDeque<View>()
     private var pendingProfileImageField: String? = null
+    private var pendingSignupPhotoData: String? = null
+    private var signupAvatarView: ImageView? = null
     private var pendingPostImageData: String? = null
     private var pendingPostText: String = ""
     private val profileImageRequest = 4107
@@ -733,10 +735,16 @@ class MainActivity : Activity() {
                     } while (output.size() > 220_000 && quality >= 40)
                     if (output.size() > 240_000) throw IllegalStateException("الصورة كبيرة؛ اختار صورة أصغر")
                     val encoded = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
-                    val user = auth.currentUser ?: return@action
-                    db.collection("users").document(user.uid).update(field, encoded, "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
-                        .addOnSuccessListener { toast("تم حفظ الصورة بعد تعديلها"); profileScreen(user.uid) }
-                        .addOnFailureListener { toast("تعذر حفظ الصورة. راجع قواعد Firestore") }
+                    if (field == "signupPhotoData") {
+                        pendingSignupPhotoData = encoded
+                        signupAvatarView?.setImageBitmap(decodeProfileImage(encoded))
+                        toast("تم تجهيز صورتك الشخصية")
+                    } else {
+                        val user = auth.currentUser ?: return@action
+                        db.collection("users").document(user.uid).update(field, encoded, "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
+                            .addOnSuccessListener { toast("تم حفظ الصورة بعد تعديلها"); profileScreen(user.uid) }
+                            .addOnFailureListener { toast("تعذر حفظ الصورة. راجع قواعد Firestore") }
+                    }
                     if (scaled !== cropped) scaled.recycle()
                     cropped.recycle()
                     original.recycle()
@@ -820,8 +828,27 @@ class MainActivity : Activity() {
 
     private fun profileScreen() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(24), dp(28), dp(24), dp(24)); setBackgroundColor(C.bg) }
-        root.addView(txt("D", 64f, C.blue, true).apply { gravity = Gravity.CENTER })
-        root.addView(txt("إضافة صورة شخصية", 13f, C.silver).apply { gravity = Gravity.CENTER })
+        val avatarFrame = FrameLayout(this).apply {
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(C.panel); setStroke(dp(2), C.blue) }
+            clipToOutline = true
+            isClickable = true
+            setOnClickListener { chooseProfileImage("signupPhotoData") }
+        }
+        signupAvatarView = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setOnClickListener { chooseProfileImage("signupPhotoData") }
+        }
+        avatarFrame.addView(signupAvatarView, FrameLayout.LayoutParams(-1, -1))
+        val avatarLetter = txt("D", 54f, C.blue, true).apply {
+            gravity = Gravity.CENTER
+            setOnClickListener { chooseProfileImage("signupPhotoData") }
+        }
+        avatarFrame.addView(avatarLetter, FrameLayout.LayoutParams(-1, -1))
+        root.addView(avatarFrame, LinearLayout.LayoutParams(dp(112), dp(112)).apply { bottomMargin = dp(7) })
+        root.addView(txt("اضغط على حرف D لإضافة صورتك الشخصية", 13f, C.silver).apply {
+            gravity = Gravity.CENTER
+            setOnClickListener { chooseProfileImage("signupPhotoData") }
+        })
         root.addView(txt("إنشاء ملفك الشخصي", 23f, C.white, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(16), 0, dp(18)) })
         fun field(label: String): EditText = EditText(this).apply { hint = label; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), 0, dp(12), 0); textSize = 14f }
         val name = field("اسمك الظاهر")
@@ -846,9 +873,23 @@ class MainActivity : Activity() {
         db.runTransaction { tx ->
             if (tx.get(handleRef).exists()) throw IllegalStateException("USERNAME_TAKEN")
             tx.set(handleRef, hashMapOf("uid" to user.uid, "username" to handle, "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
-            tx.set(userRef, hashMapOf("uid" to user.uid, "phoneNumber" to (user.phoneNumber ?: ""), "email" to (user.email ?: ""), "displayName" to name, "username" to handle, "birthDate" to birthday, "bio" to about, "photoUrl" to "", "profileComplete" to true, "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(), "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+            val profileData = hashMapOf<String, Any>(
+                "uid" to user.uid, "phoneNumber" to (user.phoneNumber ?: ""),
+                "email" to (user.email ?: ""), "displayName" to name, "username" to handle,
+                "birthDate" to birthday, "bio" to about, "photoUrl" to "",
+                "photoData" to (pendingSignupPhotoData ?: ""),
+                "profileComplete" to true,
+                "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+                "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+            )
+            tx.set(userRef, profileData)
             null
-        }.addOnSuccessListener { toast("تم إنشاء حسابك بنجاح"); home() }
+        }.addOnSuccessListener {
+            pendingSignupPhotoData = null
+            signupAvatarView = null
+            toast("تم إنشاء حسابك بنجاح")
+            home()
+        }
          .addOnFailureListener { e -> if (e.message?.contains("USERNAME_TAKEN") == true) toast("اسم المستخدم محجوز") else toast("تعذر حفظ الحساب") }
     }
     private fun home() {
@@ -1087,10 +1128,15 @@ class MainActivity : Activity() {
         head.addView(avatar, LinearLayout.LayoutParams(dp(44), dp(44)))
         val names = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, 0, 0); setOnClickListener { openProfile() } }
         names.addView(txt(author, 14f, C.white, true))
+        val usernameLine = txt("", 11f, C.muted)
+        names.addView(usernameLine)
         names.addView(txt(when (visibility) { "friends" -> "الأصدقاء فقط"; "private" -> "خاص"; else -> "عام" }, 11f, C.muted))
         head.addView(names, LinearLayout.LayoutParams(0, -2, 1f))
         card.addView(head)
-        if (!ownerUid.isNullOrBlank()) db.collection("users").document(ownerUid).get().addOnSuccessListener { profile -> decodeProfileImage(profile.getString("photoData"))?.let { avatar.setImageBitmap(it) } }
+        if (!ownerUid.isNullOrBlank()) db.collection("users").document(ownerUid).get().addOnSuccessListener { profile ->
+            decodeProfileImage(profile.getString("photoData"))?.let { avatar.setImageBitmap(it) }
+            profile.getString("username")?.takeIf { it.isNotBlank() }?.let { usernameLine.text = "@$it" }
+        }
         if (message.isNotBlank()) card.addView(txt(message, 14f, C.silver).apply { setPadding(0, dp(14), 0, dp(8)) })
         decodeProfileImage(imageData)?.let { bitmap ->
             val image = ImageView(this).apply {
@@ -1323,7 +1369,9 @@ class MainActivity : Activity() {
                             person.getString("displayName") ?: "مستخدم DOOSHAT",
                             person.getString("username") ?: "",
                             label,
-                            if (status == null) ({ sendFriendRequest(uid) }) else null,
+                            if (status == null) ({ sendFriendRequest(uid) {
+                                searchFriends(term, results)
+                            } }) else null,
                             uid
                         ))
                     }
@@ -1410,7 +1458,9 @@ class MainActivity : Activity() {
                         container.addView(action("✓ طلب مُرسل") { toast("طلب الصداقة قيد الانتظار") },
                             LinearLayout.LayoutParams(-1, dp(46)))
                     } else {
-                        container.addView(action("＋ إضافة صديق") { sendFriendRequest(targetUid) },
+                        container.addView(action("＋ إضافة صديق") { sendFriendRequest(targetUid) {
+                            refreshFriendButton(targetUid, container)
+                        } },
                             LinearLayout.LayoutParams(-1, dp(46)))
                     }
                 }
@@ -1640,7 +1690,7 @@ class MainActivity : Activity() {
             }
     }
 
-    private fun sendFriendRequest(recipientUid: String) {
+    private fun sendFriendRequest(recipientUid: String, onUpdated: (() -> Unit)? = null) {
         val sender = auth.currentUser ?: run { loginScreen(); return }
         if (sender.uid == recipientUid) { toast("مينفعش تضيف نفسك"); return }
         val requestId = "${sender.uid}_${recipientUid}"
@@ -1648,6 +1698,7 @@ class MainActivity : Activity() {
         ref.get().addOnSuccessListener { existing ->
             if (existing.exists()) {
                 toast("يوجد طلب سابق بينكما")
+                onUpdated?.invoke()
             } else {
                 val data = hashMapOf<String, Any>(
                     "senderUid" to sender.uid,
@@ -1655,8 +1706,10 @@ class MainActivity : Activity() {
                     "status" to "pending",
                     "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
                 )
-                ref.set(data).addOnSuccessListener { toast("تم إرسال طلب الصداقة") }
-                    .addOnFailureListener { toast("تعذر إرسال الطلب. يلزم تحديث قواعد Firestore") }
+                ref.set(data).addOnSuccessListener {
+                    toast("تم إرسال طلب الصداقة")
+                    onUpdated?.invoke()
+                }.addOnFailureListener { toast("تعذر إرسال الطلب. يلزم تحديث قواعد Firestore") }
             }
         }.addOnFailureListener { toast("تعذر التحقق من الطلب السابق") }
     }
