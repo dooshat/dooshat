@@ -382,16 +382,19 @@ class MainActivity : Activity() {
         }
         root.addView(txt("سيتم اختيار كود الدولة تلقائيًا حسب إعدادات الجهاز أو بادئة الرقم، ويمكنك تغييره بالضغط على الكود.", 12f, C.muted).apply { setPadding(0, dp(8), 0, dp(4)) })
         root.addView(action("إرسال كود التحقق") {
-            val national = phone.text.toString().filter { it.isDigit() }
+            val rawPhone = phone.text.toString().trim().replace(" ", "").replace("-", "").replace("(", "").replace(")", "")
+            val national = rawPhone.filter { it.isDigit() }
             val code = countryCode.text.toString().trim()
             val normalized = when {
+                rawPhone.startsWith("+") -> "+" + national
+                rawPhone.startsWith("00") -> "+" + national.drop(2)
                 national.isBlank() -> ""
                 code == "+20" && national.startsWith("0") -> code + national.drop(1)
                 else -> code + national
             }
-            if (code.isBlank() || !code.matches(Regex("^\\+[1-9][0-9]{0,3}$")) || !normalized.matches(Regex("^\\+[1-9][0-9]{7,14}$"))) {
-                toast("راجع رقم الهاتف وكود الدولة")
-            } else { phoneNumber = normalized; showAuthLoading("جاري إرسال كود التحقق..."); sendPhoneCode(normalized, null) }
+            if (!normalized.matches(Regex("^\\+[1-9][0-9]{7,14}$"))) {
+                toast("اكتب رقمك بشكل صحيح. مثال مصر: 01012345678 مع كود +20")
+            } else { phoneNumber = normalized; showAuthLoading("جاري إرسال كود التحقق إلى $normalized..."); sendPhoneCode(normalized, null) }
         }, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(14) })
         root.addView(txt("رجوع", 14f, C.blue).apply { gravity = Gravity.CENTER; setPadding(0, dp(20), 0, 0); setOnClickListener { loginScreen() } })
         showScreen(root)
@@ -411,7 +414,22 @@ class MainActivity : Activity() {
                 signInWithPhoneCredential(credential)
             }
             override fun onVerificationFailed(e: com.google.firebase.FirebaseException) {
-                toast("تعذر إرسال كود التحقق: " + (e.localizedMessage ?: "راجع إعدادات Firebase"))
+                val code = (e as? com.google.firebase.auth.FirebaseAuthException)?.errorCode ?: "AUTH_ERROR"
+                val detail = when (code) {
+                    "ERROR_INVALID_PHONE_NUMBER", "ERROR_INVALID_PHONE_NUMBER" -> "رقم الهاتف غير مقبول. تأكد من كود الدولة والرقم."
+                    "ERROR_OPERATION_NOT_ALLOWED" -> "تسجيل الهاتف غير مفعّل في Firebase Authentication."
+                    "ERROR_TOO_MANY_REQUESTS" -> "تم طلب رسائل كثيرة. انتظر قليلًا ثم حاول مرة أخرى."
+                    "ERROR_QUOTA_EXCEEDED" -> "تم تجاوز حد رسائل SMS المسموح به في Firebase."
+                    "ERROR_APP_NOT_AUTHORIZED" -> "نسخة التطبيق غير معتمدة في Firebase. يلزم إضافة بصمة SHA-1 وSHA-256."
+                    "ERROR_CAPTCHA_CHECK_FAILED" -> "فشل التحقق من التطبيق. حدّث Google Play services وتأكد من بصمات التطبيق."
+                    "ERROR_MISSING_CLIENT_IDENTIFIER" -> "تعذر التحقق من هوية التطبيق. راجع SHA-256 وإعدادات Firebase."
+                    "ERROR_BILLING_NOT_ENABLED" -> "إرسال SMS الفعلي غير متاح قبل تفعيل الفوترة في مشروع Firebase."
+                    else -> e.localizedMessage ?: "راجع إعدادات Phone Authentication وسياسة SMS."
+                }
+                runOnUiThread {
+                    phoneLoginScreen()
+                    toast("فشل إرسال SMS ($code): $detail")
+                }
             }
             override fun onCodeSent(id: String, newToken: PhoneAuthProvider.ForceResendingToken) {
                 verificationId = id
