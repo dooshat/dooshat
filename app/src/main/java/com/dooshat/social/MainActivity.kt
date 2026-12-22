@@ -2,6 +2,16 @@ package com.dooshat.social
 
 import android.animation.ValueAnimator
 import android.app.Activity
+import java.util.concurrent.Executors
+import java.net.URL
+import java.net.HttpURLConnection
+import java.io.FileOutputStream
+import java.io.File
+import org.json.JSONObject
+import androidx.core.content.FileProvider
+import android.os.Environment
+import android.net.Uri
+import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -42,6 +52,8 @@ class MainActivity : Activity() {
     private var verificationId: String? = null
     private var resendToken: PhoneAuthProvider.ForceResendingToken? = null
     private var phoneNumber: String = ""
+    private val updateExecutor = Executors.newSingleThreadExecutor()
+    private var pendingUpdateFile: File? = null
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = C.bg
@@ -51,6 +63,119 @@ class MainActivity : Activity() {
         auth = FirebaseAuth.getInstance()
         db = FirebaseFirestore.getInstance()
         splash()
+        handler.postDelayed({ checkForAppUpdate() }, 3200)
+    }
+
+
+    private fun checkForAppUpdate() {
+        updateExecutor.execute {
+            try {
+                val connection = (URL("https://api.github.com/repos/dooshat/dooshat/releases/latest").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 12000
+                    readTimeout = 12000
+                    setRequestProperty("Accept", "application/vnd.github+json")
+                    setRequestProperty("User-Agent", "DOOSHAT-Android")
+                }
+                val response = connection.inputStream.bufferedReader().use { it.readText() }
+                connection.disconnect()
+                val release = JSONObject(response)
+                val tag = release.optString("tag_name").removePrefix("v")
+                val assetList = release.optJSONArray("assets") ?: return@execute
+                var apkUrl: String? = null
+                for (i in 0 until assetList.length()) {
+                    val asset = assetList.getJSONObject(i)
+                    if (asset.optString("name").endsWith(".apk", true)) {
+                        apkUrl = asset.optString("browser_download_url")
+                        break
+                    }
+                }
+                val current = packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0.0"
+                if (apkUrl.isNullOrBlank() || compareVersions(tag, current) <= 0) return@execute
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    android.app.AlertDialog.Builder(this)
+                        .setTitle("تحديث جديد من DOOSHAT")
+                        .setMessage("الإصدار الحالي: $current\\nالإصدار الجديد: $tag\\n\\nهل تريد تنزيل التحديث الآن؟")
+                        .setNegativeButton("لاحقًا", null)
+                        .setPositiveButton("تحديث الآن") { _, _ -> downloadAndInstallUpdate(apkUrl!!) }
+                        .show()
+                }
+            } catch (_: Exception) {
+                // Keep the app usable when the update service is unavailable.
+            }
+        }
+    }
+
+    private fun compareVersions(first: String, second: String): Int {
+        val a = first.split(".").map { it.toIntOrNull() ?: 0 }
+        val b = second.split(".").map { it.toIntOrNull() ?: 0 }
+        for (i in 0 until maxOf(a.size, b.size)) {
+            val x = a.getOrElse(i) { 0 }
+            val y = b.getOrElse(i) { 0 }
+            if (x != y) return x.compareTo(y)
+        }
+        return 0
+    }
+
+    private fun downloadAndInstallUpdate(apkUrl: String) {
+        toast("جاري تنزيل تحديث DOOSHAT")
+        updateExecutor.execute {
+            try {
+                val connection = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 20000
+                    readTimeout = 30000
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", "DOOSHAT-Android")
+                }
+                val target = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "dooshat-update.apk")
+                connection.inputStream.use { input ->
+                    FileOutputStream(target).use { output -> input.copyTo(output) }
+                }
+                connection.disconnect()
+                if (!target.exists() || target.length() < 100000) throw IllegalStateException("ملف التحديث غير مكتمل")
+                pendingUpdateFile = target
+                runOnUiThread {
+                    toast("اكتمل تنزيل التحديث")
+                    continueInstallUpdate()
+                }
+            } catch (e: Exception) {
+                runOnUiThread { toast("تعذر تنزيل التحديث. حاول مرة أخرى") }
+            }
+        }
+    }
+
+    private fun continueInstallUpdate() {
+        val file = pendingUpdateFile ?: return
+        if (android.os.Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+            val settings = Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+            startActivity(settings)
+            toast("اسمح بتثبيت التطبيقات من هذا المصدر ثم ارجع للتطبيق")
+            return
+        }
+        installUpdateFile(file)
+    }
+
+    private fun installUpdateFile(file: File) {
+        try {
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+        } catch (_: Exception) {
+            toast("تعذر فتح مثبت التحديث")
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val file = pendingUpdateFile
+        if (file != null && file.exists() && (android.os.Build.VERSION.SDK_INT < 26 || packageManager.canRequestPackageInstalls())) {
+            pendingUpdateFile = null
+            handler.postDelayed({ if (!isFinishing) installUpdateFile(file) }, 350)
+        }
     }
 
     private fun splash() {
