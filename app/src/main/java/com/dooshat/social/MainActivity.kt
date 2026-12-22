@@ -1121,6 +1121,9 @@ class MainActivity : Activity() {
         val card = panel()
         card.orientation = LinearLayout.VERTICAL
         card.setPadding(dp(14), dp(14), dp(14), dp(12))
+        // الصورة قد تمتد خارج حواف البطاقة حتى تصل إلى عرض الشاشة بالكامل.
+        card.clipChildren = false
+        card.clipToPadding = false
         val openProfile = { if (!ownerUid.isNullOrBlank()) profileScreen(ownerUid) }
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val avatar = ImageView(this).apply {
@@ -1130,24 +1133,36 @@ class MainActivity : Activity() {
             setOnClickListener { openProfile() }
         }
         head.addView(avatar, LinearLayout.LayoutParams(dp(44), dp(44)))
-        val names = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, 0, 0); setOnClickListener { openProfile() } }
-        names.addView(txt(author, 14f, C.white, true))
-        val usernameLine = txt("", 11f, C.muted)
-        names.addView(usernameLine)
-        names.addView(txt(when (visibility) { "friends" -> "الأصدقاء فقط"; "private" -> "خاص"; else -> "عام" }, 11f, C.muted))
+        val names = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
+            setPadding(dp(10), 0, 0, 0)
+            setOnClickListener { openProfile() }
+        }
+        names.addView(txt(author, 14f, C.white, true).apply { gravity = Gravity.RIGHT })
+        names.addView(txt(when (visibility) { "friends" -> "الأصدقاء فقط"; "private" -> "خاص"; else -> "عام" }, 11f, C.muted).apply {
+            gravity = Gravity.RIGHT
+        })
         head.addView(names, LinearLayout.LayoutParams(0, -2, 1f))
         card.addView(head)
         if (!ownerUid.isNullOrBlank()) db.collection("users").document(ownerUid).get().addOnSuccessListener { profile ->
             decodeProfileImage(profile.getString("photoData"))?.let { avatar.setImageBitmap(it) }
-            profile.getString("username")?.takeIf { it.isNotBlank() }?.let { usernameLine.text = "@$it" }
         }
         if (message.isNotBlank()) card.addView(txt(message, 14f, C.silver).apply { setPadding(0, dp(14), 0, dp(8)) })
         decodeProfileImage(imageData)?.let { bitmap ->
             val image = ImageView(this).apply {
-                setImageBitmap(bitmap); scaleType = ImageView.ScaleType.CENTER_CROP; adjustViewBounds = true
+                setImageBitmap(bitmap)
+                // عرض الصورة بكامل عرض الشاشة مع الحفاظ على أبعادها الأصلية.
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                adjustViewBounds = true
                 setOnClickListener { showImageViewer(bitmap) }
             }
-            card.addView(image, LinearLayout.LayoutParams(-1, dp(230)).apply { topMargin = dp(8); bottomMargin = dp(10) })
+            card.addView(image, LinearLayout.LayoutParams(-1, -2).apply {
+                leftMargin = -dp(30)
+                rightMargin = -dp(30)
+                topMargin = dp(8)
+                bottomMargin = dp(10)
+            })
         }
         card.addView(View(this).apply { setBackgroundColor(C.panel) }, LinearLayout.LayoutParams(-1, dp(1)))
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
