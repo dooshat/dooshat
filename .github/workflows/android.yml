@@ -31,6 +31,13 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 --decode > "$GITHUB_WORKSPACE/dooshat-release.jks"
           test -s "$GITHUB_WORKSPACE/dooshat-release.jks"
 
+      - name: Read release signing certificate fingerprints
+        env:
+          DOOSHAT_KEYSTORE_PASSWORD: ${{ secrets.DOOSHAT_KEYSTORE_PASSWORD }}
+          DOOSHAT_KEY_ALIAS: ${{ secrets.DOOSHAT_KEY_ALIAS }}
+        run: |
+          keytool -list -v -keystore "$GITHUB_WORKSPACE/dooshat-release.jks" -storepass "$DOOSHAT_KEYSTORE_PASSWORD" -alias "$DOOSHAT_KEY_ALIAS" | awk '/SHA1:|SHA-1:/{print "Release SHA-1: " $NF} /SHA256:|SHA-256:/{print "Release SHA-256: " $NF}'
+
       - name: Build signed release APK
         env:
           DOOSHAT_KEYSTORE_FILE: ${{ github.workspace }}/dooshat-release.jks
