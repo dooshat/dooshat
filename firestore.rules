@@ -140,7 +140,16 @@ service cloud.firestore {
     match /chats/{chatId} {
       // الاستعلام في التطبيق يستخدم whereArrayContains(participantUids, uid)
       // لذلك لا يسمح بالقراءة إلا إذا كان المستخدم أحد طرفي المحادثة.
-      allow get, list: if request.auth != null
+      allow get: if request.auth != null
+        && (
+          resource == null
+          || (
+            resource.data.participantUids is list
+            && resource.data.participantUids.hasAny([request.auth.uid])
+          )
+        );
+
+      allow list: if request.auth != null
         && resource.data.participantUids is list
         && resource.data.participantUids.hasAny([request.auth.uid]);
 
