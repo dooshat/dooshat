@@ -686,6 +686,7 @@ class MainActivity : Activity() {
             setBackgroundColor(C.bg)
         }
         root.addView(txt("الأصدقاء", 24f, C.white, true))
+        val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val searchRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val search = EditText(this).apply {
             hint = "ابحث باسم المستخدم"
@@ -701,7 +702,6 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(dp(76), dp(48)).apply { marginStart = dp(8) })
         root.addView(searchRow, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(14) })
         val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this).apply { addView(results) }
         fun tab(label: String, load: () -> Unit) {
             tabs.addView(action(label, load), LinearLayout.LayoutParams(0, dp(44), 1f).apply {
