@@ -1183,7 +1183,7 @@ class MainActivity : Activity() {
                 // عرض الصورة بكامل عرض الشاشة مع الحفاظ على أبعادها الأصلية.
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 adjustViewBounds = false
-                setOnClickListener { showImageViewer(bitmap) }
+                setOnClickListener { showImageViewer(bitmap, postId, message) }
             }
             card.addView(image, LinearLayout.LayoutParams(-1, dp(290)).apply {
                 leftMargin = -dp(30)
@@ -2151,17 +2151,120 @@ class MainActivity : Activity() {
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
     }
 
-    private fun showImageViewer(bitmap: Bitmap) {
-        val image = ImageView(this).apply {
-            setImageBitmap(bitmap)
-            scaleType = ImageView.ScaleType.FIT_CENTER
+    private fun showImageViewer(bitmap: Bitmap, postId: String, caption: String) {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
             setBackgroundColor(Color.BLACK)
-            setOnClickListener { (parent as? android.view.ViewGroup)?.let { } }
         }
+        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        top.addView(txt("عرض الصورة", 18f, Color.WHITE, true), LinearLayout.LayoutParams(0, dp(48), 1f))
+        top.addView(action("⬇ تحميل") { savePostImage(bitmap) }, LinearLayout.LayoutParams(dp(100), dp(42)))
+        top.addView(action("✕") { (root.parent as? android.view.View)?.let { } ; (root.getTag() as? android.app.Dialog)?.dismiss() },
+            LinearLayout.LayoutParams(dp(48), dp(42)).apply { marginStart = dp(6) })
+        root.addView(top)
+
+        val zoomImage = ZoomablePostImageView(this).apply {
+            setImageBitmap(bitmap)
+            setBackgroundColor(Color.BLACK)
+        }
+        root.addView(zoomImage, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        if (caption.isNotBlank()) {
+            root.addView(txt(caption, 15f, Color.WHITE).apply {
+                setPadding(dp(8), dp(10), dp(8), dp(10))
+            })
+        } else {
+            root.addView(txt("صورة المنشور", 13f, 0xFFB8C7C0.toInt()).apply {
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+            })
+        }
+
+        root.addView(txt("التعليقات", 16f, Color.WHITE, true).apply {
+            setPadding(dp(8), dp(8), dp(8), dp(6))
+        })
+        val commentList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val commentScroll = ScrollView(this).apply {
+            addView(commentList)
+        }
+        root.addView(commentScroll, LinearLayout.LayoutParams(-1, dp(118)))
+        val commentRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val commentInput = EditText(this).apply {
+            hint = "اكتب تعليقك على الصورة..."
+            setTextColor(Color.WHITE); setHintTextColor(0xFFB8C7C0.toInt())
+            background = shape(0xFF202A32.toInt(), 0xFF52645A.toInt(), 1)
+            setPadding(dp(10), 0, dp(10), 0)
+            textSize = 14f
+        }
+        commentRow.addView(commentInput, LinearLayout.LayoutParams(0, dp(46), 1f))
+        commentRow.addView(action("إرسال") {
+            val user = auth.currentUser ?: run { loginScreen(); return@action }
+            val value = commentInput.text.toString().trim()
+            if (value.isBlank()) { toast("اكتب التعليق الأول"); return@action }
+            db.collection("users").document(user.uid).get().addOnSuccessListener { profile ->
+                val data = hashMapOf<String, Any>(
+                    "uid" to user.uid,
+                    "authorName" to (profile.getString("displayName") ?: "مستخدم DOOSHAT"),
+                    "content" to value,
+                    "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                )
+                db.collection("posts").document(postId).collection("comments").add(data)
+                    .addOnSuccessListener { commentInput.setText(""); loadImagePostComments(postId, commentList); toast("تم إضافة تعليقك") }
+                    .addOnFailureListener { e -> toast(e.localizedMessage ?: "تعذر إضافة التعليق") }
+            }.addOnFailureListener { toast("تعذر قراءة ملفك الشخصي") }
+        }, LinearLayout.LayoutParams(dp(76), dp(46)).apply { marginStart = dp(7) })
+        root.addView(commentRow, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+
         val dialog = android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
-        image.setOnClickListener { dialog.dismiss() }
-        dialog.setContentView(image)
+        root.setTag(dialog)
+        dialog.setContentView(root)
         dialog.show()
+        loadImagePostComments(postId, commentList)
+    }
+
+    private fun loadImagePostComments(postId: String, target: LinearLayout) {
+        target.removeAllViews()
+        db.collection("posts").document(postId).collection("comments")
+            .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.ASCENDING).limit(100).get()
+            .addOnSuccessListener { result ->
+                if (result.isEmpty) target.addView(txt("لسه مفيش تعليقات. اكتب أول تعليق.", 13f, 0xFFB8C7C0.toInt()))
+                result.documents.forEach { item ->
+                    val block = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(5), dp(8), dp(5)) }
+                    block.addView(txt(item.getString("authorName") ?: "مستخدم DOOSHAT", 13f, Color.WHITE, true))
+                    block.addView(txt(item.getString("content") ?: "", 13f, 0xFFD5DED9.toInt()))
+                    target.addView(block)
+                }
+            }.addOnFailureListener { e ->
+                target.addView(txt(e.localizedMessage ?: "تعذر تحميل التعليقات", 12f, 0xFFFFA0A0.toInt()))
+            }
+    }
+
+    private fun savePostImage(bitmap: Bitmap) {
+        try {
+            val name = "DOOSHAT_${System.currentTimeMillis()}.jpg"
+            val values = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, name)
+                put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/DOOSHAT")
+                    put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
+                }
+            }
+            val uri = contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("تعذر إنشاء ملف الصورة")
+            contentResolver.openOutputStream(uri)?.use { stream ->
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 95, stream)) throw IllegalStateException("تعذر حفظ الصورة")
+            } ?: throw IllegalStateException("تعذر فتح ملف الصورة")
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                val done = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.Images.Media.IS_PENDING, 0)
+                }
+                contentResolver.update(uri, done, null, null)
+            }
+            toast("تم حفظ الصورة في معرض الصور داخل مجلد DOOSHAT")
+        } catch (e: Exception) {
+            toast(e.localizedMessage ?: "تعذر تحميل الصورة")
+        }
     }
 
     private fun txt(text: String, size: Float, color: Int, bold: Boolean = false): TextView =
@@ -2184,6 +2287,42 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 }
+
+private class ZoomablePostImageView(context: android.content.Context) : ImageView(context) {
+    private val imageMatrixValue = android.graphics.Matrix()
+    private val scaleDetector = android.view.ScaleGestureDetector(context,
+        object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScale(detector: android.view.ScaleGestureDetector): Boolean {
+                val next = (currentScale * detector.scaleFactor).coerceIn(1f, 5f)
+                val factor = next / currentScale
+                currentScale = next
+                imageMatrixValue.postScale(factor, factor, detector.focusX, detector.focusY)
+                imageMatrix = imageMatrixValue
+                return true
+            }
+        })
+    private var currentScale = 1f
+    private var lastX = 0f
+    private var lastY = 0f
+    private var dragging = false
+
+    init { scaleType = ScaleType.MATRIX; imageMatrix = imageMatrixValue }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        scaleDetector.onTouchEvent(event)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { lastX = event.x; lastY = event.y; dragging = true }
+            MotionEvent.ACTION_MOVE -> if (dragging && !scaleDetector.isInProgress && currentScale > 1f) {
+                imageMatrixValue.postTranslate(event.x - lastX, event.y - lastY)
+                imageMatrix = imageMatrixValue
+                lastX = event.x; lastY = event.y
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> dragging = false
+        }
+        return true
+    }
+}
+
 
 private class SwipeFrameLayout(
     context: android.content.Context,
