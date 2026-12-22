@@ -5,6 +5,10 @@ on:
     branches: ["main"]
   workflow_dispatch:
 
+concurrency:
+  group: dooshat-android-release
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
