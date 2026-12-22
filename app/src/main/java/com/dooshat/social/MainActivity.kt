@@ -68,6 +68,7 @@ class MainActivity : Activity() {
     private var pendingProfileImageField: String? = null
     private var pendingSignupPhotoData: String? = null
     private var signupAvatarView: ImageView? = null
+    private var signupAvatarPlaceholder: TextView? = null
     private var pendingPostImageData: String? = null
     private var pendingPostText: String = ""
     private val profileImageRequest = 4107
@@ -738,6 +739,7 @@ class MainActivity : Activity() {
                     if (field == "signupPhotoData") {
                         pendingSignupPhotoData = encoded
                         signupAvatarView?.setImageBitmap(decodeProfileImage(encoded))
+                        signupAvatarPlaceholder?.visibility = View.GONE
                         toast("تم تجهيز صورتك الشخصية")
                     } else {
                         val user = auth.currentUser ?: return@action
@@ -843,6 +845,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setOnClickListener { chooseProfileImage("signupPhotoData") }
         }
+        signupAvatarPlaceholder = avatarLetter
         avatarFrame.addView(avatarLetter, FrameLayout.LayoutParams(-1, -1))
         root.addView(avatarFrame, LinearLayout.LayoutParams(dp(112), dp(112)).apply { bottomMargin = dp(7) })
         root.addView(txt("اضغط على حرف D لإضافة صورتك الشخصية", 13f, C.silver).apply {
@@ -887,6 +890,7 @@ class MainActivity : Activity() {
         }.addOnSuccessListener {
             pendingSignupPhotoData = null
             signupAvatarView = null
+            signupAvatarPlaceholder = null
             toast("تم إنشاء حسابك بنجاح")
             home()
         }
