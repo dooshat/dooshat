@@ -256,6 +256,7 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(0, dp(48), 1f))
         top.addView(topIcon("⌕") { toast("البحث هيتفعل في المرحلة القادمة") })
         top.addView(topIcon("♧") { toast("الإشعارات هتتربط قريبًا") })
+        top.addView(topIcon("⚙") { settingsScreen() })
         root.addView(top)
 
         val scroll = ScrollView(this)
@@ -367,26 +368,53 @@ class MainActivity : Activity() {
         return card
     }
 
+    private fun simpleSection(title: String, message: String) {
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(24), dp(20), dp(20)); setBackgroundColor(C.bg) }
+        root.addView(txt(title, 24f, C.white, true)); root.addView(txt(message, 14f, C.silver).apply { setPadding(0, dp(12), 0, dp(20)) })
+        root.addView(action("رجوع للرئيسية") { home() }, LinearLayout.LayoutParams(-1, dp(48))); setContentView(root)
+    }
+
+    private fun accountScreen() {
+        val user = auth.currentUser ?: run { loginScreen(); return }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(24), dp(20), dp(20)); setBackgroundColor(C.bg) }
+        root.addView(txt("حسابي", 24f, C.white, true)); root.addView(txt(user.phoneNumber ?: "حساب DOOSHAT", 14f, C.silver).apply { setPadding(0, dp(8), 0, dp(18)) })
+        root.addView(action("الإعدادات والخصوصية") { settingsScreen() }, LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(10) })
+        db.collection("admins").document(user.uid).get().addOnSuccessListener { doc -> if (doc.exists()) root.addView(action("لوحة تحكم الأدمن") { adminScreen() }, LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(10) }) }
+        root.addView(action("تسجيل الخروج") { auth.signOut(); loginScreen() }, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(12) }); setContentView(root)
+    }
+
+    private fun settingsScreen() {
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(24), dp(20), dp(20)); setBackgroundColor(C.bg) }
+        root.addView(txt("الإعدادات والخصوصية", 23f, C.white, true))
+        listOf("تعديل الملف الشخصي", "الخصوصية", "الأمان وتسجيل الدخول", "الإشعارات", "حظر المستخدمين", "المساعدة والإبلاغ", "حول DOOSHAT").forEach { item -> root.addView(action(item) { simpleSection(item, "تفاصيل وإعدادات القسم سيتم ربطها وحفظها في قاعدة البيانات.") }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(9) }) }
+        root.addView(action("رجوع") { accountScreen() }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(16) }); setContentView(root)
+    }
+
+    private fun adminScreen() {
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(24), dp(20), dp(20)); setBackgroundColor(C.bg) }
+        root.addView(txt("لوحة تحكم DOOSHAT", 23f, C.white, true)); root.addView(txt("إدارة المنصة", 14f, C.silver).apply { setPadding(0, dp(8), 0, dp(16)) })
+        listOf("إدارة المستخدمين", "مراجعة المنشورات", "البلاغات والشكاوى", "إدارة الحظر", "إحصائيات المنصة", "إعدادات عامة").forEach { item -> root.addView(action(item) { simpleSection(item, "سيتم تفعيل أدوات الإدارة الفعلية بصلاحيات الأدمن.") }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(9) }) }
+        root.addView(action("رجوع للحساب") { accountScreen() }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(16) }); setContentView(root)
+    }
+
+    private fun createPostScreen() {
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(24), dp(20), dp(20)); setBackgroundColor(C.bg) }
+        root.addView(txt("إنشاء منشور", 23f, C.white, true))
+        val input = EditText(this).apply { hint = "بتفكر في إيه؟"; minLines = 4; gravity = Gravity.TOP; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFF294663.toInt(), 1); setPadding(dp(12), dp(12), dp(12), dp(12)) }
+        root.addView(input, LinearLayout.LayoutParams(-1, dp(150)).apply { topMargin = dp(16) })
+        root.addView(action("نشر") { if (input.text.isNullOrBlank()) toast("اكتب محتوى المنشور") else toast("هنربط نشر المنشورات بقاعدة البيانات في الخطوة التالية") }, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(12) }); setContentView(root)
+    }
     private fun bottomBar(): View {
-        val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(dp(4), dp(8), dp(4), dp(8))
-            setBackgroundColor(C.panel)
-        }
-        listOf("⌂\nالرئيسية", "♧\nالأصدقاء", "+\nإضافة", "✉\nالرسائل", "◉\nحسابي").forEachIndexed { index, title ->
+        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(dp(4), dp(8), dp(4), dp(8)); setBackgroundColor(C.panel) }
+        val labels = listOf("⌂\\nالرئيسية", "♧\\nالأصدقاء", "+\\nإضافة", "✉\\nالرسائل", "◉\\nحسابي")
+        labels.forEachIndexed { index, title ->
             bar.addView(TextView(this).apply {
-                text = title; gravity = Gravity.CENTER; textSize = 11f
-                setTextColor(if (index == 0) C.blue else C.muted)
-                setOnClickListener {
-                    if (index == 0) toast("أنت في الرئيسية")
-                    else toast("قسم " + title.substringAfter('\n') + " هيتنفذ في مرحلته")
-                }
+                text = title; gravity = Gravity.CENTER; textSize = 11f; setTextColor(if (index == 0) C.blue else C.muted)
+                setOnClickListener { when (index) { 0 -> home(); 1 -> simpleSection("الأصدقاء", "طلبات الصداقة وقائمة أصدقائك."); 2 -> createPostScreen(); 3 -> simpleSection("الرسائل", "محادثاتك الخاصة."); 4 -> accountScreen() } }
             }, LinearLayout.LayoutParams(0, dp(48), 1f))
         }
         return bar
     }
-
     private fun topIcon(symbol: String, click: () -> Unit): View =
         TextView(this).apply {
             text = symbol; textSize = 25f; gravity = Gravity.CENTER
