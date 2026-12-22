@@ -15,6 +15,11 @@ import android.view.animation.LinearInterpolator
 import android.widget.*
 import android.graphics.drawable.GradientDrawable
 import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.PhoneAuthOptions
+import com.google.firebase.auth.PhoneAuthProvider
+import com.google.firebase.auth.PhoneAuthCredential
+import java.util.concurrent.TimeUnit
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -29,12 +34,17 @@ private object C {
 
 class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
+    private lateinit var auth: FirebaseAuth
+    private var verificationId: String? = null
+    private var resendToken: PhoneAuthProvider.ForceResendingToken? = null
+    private var phoneNumber: String = ""
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = C.bg
         window.navigationBarColor = C.bg
         window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
         try { FirebaseApp.initializeApp(this) } catch (_: Exception) {}
+        auth = FirebaseAuth.getInstance()
         splash()
     }
 
@@ -58,7 +68,133 @@ class MainActivity : Activity() {
         }
         root.addView(progress, LinearLayout.LayoutParams(dp(112), dp(3)).apply { topMargin = dp(30) })
         setContentView(root)
-        handler.postDelayed({ home() }, 2300)
+        handler.postDelayed({ routeAfterSplash() }, 2300)
+    }
+
+    private fun routeAfterSplash() {
+        if (auth.currentUser != null) home() else loginScreen()
+    }
+
+    private fun loginScreen() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(24), dp(28), dp(24), dp(24))
+            setBackgroundColor(C.bg)
+        }
+        root.addView(OrbitLogoView(this), LinearLayout.LayoutParams(dp(116), dp(116)))
+        root.addView(txt("أهلاً بيك في DOOSHAT", 23f, C.white, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, dp(8))
+        })
+        root.addView(txt("سجّل برقم موبايلك عشان تبدأ", 14f, C.silver).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(24))
+        })
+        val phone = EditText(this).apply {
+            hint = "رقم الهاتف بصيغة دولية مثال +201xxxxxxxxx"
+            textSize = 14f
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_PHONE
+            setTextColor(C.white)
+            setHintTextColor(C.muted)
+            background = shape(C.panel, 0xFF294663.toInt(), 1)
+            setPadding(dp(14), 0, dp(14), 0)
+        }
+        root.addView(phone, LinearLayout.LayoutParams(-1, dp(54)))
+        root.addView(action("إرسال كود التحقق") {
+            val value = phone.text.toString().trim().replace(" ", "")
+            if (!value.matches(Regex("^\\\\+[1-9][0-9]{7,14}$"))) {
+                toast("اكتب الرقم بالصيغة الدولية، مثال +201xxxxxxxxx")
+            } else {
+                phoneNumber = value
+                sendPhoneCode(value, null)
+            }
+        }, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(14) })
+        root.addView(txt("باستخدامك للتطبيق، أنت توافق على شروط الاستخدام وسياسة الخصوصية.", 11f, C.muted).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(18), 0, 0)
+        })
+        setContentView(root)
+    }
+
+    private fun sendPhoneCode(number: String, token: PhoneAuthProvider.ForceResendingToken?) {
+        val callbacks = object : PhoneAuthProvider.OnVerificationStateChangedCallbacks() {
+            override fun onVerificationCompleted(credential: PhoneAuthCredential) {
+                signInWithPhoneCredential(credential)
+            }
+            override fun onVerificationFailed(e: com.google.firebase.FirebaseException) {
+                toast("تعذر إرسال كود التحقق: " + (e.localizedMessage ?: "راجع إعدادات Firebase"))
+            }
+            override fun onCodeSent(id: String, newToken: PhoneAuthProvider.ForceResendingToken) {
+                verificationId = id
+                resendToken = newToken
+                otpScreen()
+            }
+        }
+        val builder = PhoneAuthOptions.newBuilder(auth)
+            .setPhoneNumber(number)
+            .setTimeout(60L, TimeUnit.SECONDS)
+            .setActivity(this)
+            .setCallbacks(callbacks)
+        if (token != null) builder.setForceResendingToken(token)
+        PhoneAuthProvider.verifyPhoneNumber(builder.build())
+        toast("جاري طلب كود التحقق")
+    }
+
+    private fun otpScreen() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(24), dp(36), dp(24), dp(24))
+            setBackgroundColor(C.bg)
+        }
+        root.addView(txt("تأكيد رقم الهاتف", 24f, C.white, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(12))
+        })
+        root.addView(txt("أدخل الكود اللي وصلك على $phoneNumber", 14f, C.silver).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(24))
+        })
+        val code = EditText(this).apply {
+            hint = "كود التحقق"
+            textSize = 20f
+            gravity = Gravity.CENTER
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setSingleLine(true)
+            setTextColor(C.white)
+            setHintTextColor(C.muted)
+            background = shape(C.panel, 0xFF294663.toInt(), 1)
+        }
+        root.addView(code, LinearLayout.LayoutParams(-1, dp(56)))
+        root.addView(action("تأكيد ودخول") {
+            val id = verificationId
+            val value = code.text.toString().trim()
+            if (id.isNullOrBlank() || value.length < 6) toast("اكتب كود التحقق المكوّن من 6 أرقام")
+            else signInWithPhoneCredential(PhoneAuthProvider.getCredential(id, value))
+        }, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(14) })
+        root.addView(action("إعادة إرسال الكود") {
+            sendPhoneCode(phoneNumber, resendToken)
+        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+        root.addView(txt("تغيير رقم الهاتف", 13f, C.blue).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(20), 0, 0)
+            setOnClickListener { loginScreen() }
+        })
+        setContentView(root)
+    }
+
+    private fun signInWithPhoneCredential(credential: PhoneAuthCredential) {
+        auth.signInWithCredential(credential)
+            .addOnCompleteListener(this) { task ->
+                if (task.isSuccessful) {
+                    toast("تم تأكيد رقم الهاتف بنجاح")
+                    home()
+                } else {
+                    toast("الكود غير صحيح أو انتهت صلاحيته")
+                }
+            }
     }
 
     private fun home() {
