@@ -2204,7 +2204,7 @@ class MainActivity : Activity() {
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
     }
 
-    private fun showImageViewer(bitmap: Bitmap, postId: String, caption: String) {
+    private fun showImageViewer(bitmap: Bitmap, postId: String = "", caption: String = "") {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(10), dp(12), dp(10))
@@ -2251,6 +2251,7 @@ class MainActivity : Activity() {
         }
         commentRow.addView(commentInput, LinearLayout.LayoutParams(0, dp(46), 1f))
         commentRow.addView(action("إرسال") {
+            if (postId.isBlank()) { toast("التعليقات متاحة لصور المنشورات فقط"); return@action }
             val user = auth.currentUser ?: run { loginScreen(); return@action }
             val value = commentInput.text.toString().trim()
             if (value.isBlank()) { toast("اكتب التعليق الأول"); return@action }
@@ -2272,7 +2273,7 @@ class MainActivity : Activity() {
         root.setTag(dialog)
         dialog.setContentView(root)
         dialog.show()
-        loadImagePostComments(postId, commentList)
+        if (postId.isNotBlank()) loadImagePostComments(postId, commentList)
     }
 
     private fun loadImagePostComments(postId: String, target: LinearLayout) {
