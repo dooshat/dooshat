@@ -18,6 +18,9 @@ import android.os.Looper
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Color
+import android.graphics.BitmapFactory
+import java.io.ByteArrayOutputStream
+import android.util.Base64
 import android.graphics.Typeface
 import android.view.Gravity
 import android.view.View
@@ -55,6 +58,8 @@ class MainActivity : Activity() {
     private val updateExecutor = Executors.newSingleThreadExecutor()
     private var pendingUpdateFile: File? = null
     private val screenStack = java.util.ArrayDeque<View>()
+    private var pendingProfileImageField: String? = null
+    private val profileImageRequest = 4107
 
     private fun showScreen(screen: View, rememberCurrent: Boolean = true) {
         val content = findViewById<FrameLayout>(android.R.id.content)
@@ -349,6 +354,56 @@ class MainActivity : Activity() {
         showScreen(root)
     }
 
+    @Deprecated("Deprecated in Android")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != profileImageRequest || resultCode != RESULT_OK) return
+        val field = pendingProfileImageField ?: return
+        val uri = data?.data ?: return
+        try {
+            contentResolver.openInputStream(uri).use { stream ->
+                val original = BitmapFactory.decodeStream(stream) ?: throw IllegalStateException("الصورة غير صالحة")
+                val scale = minOf(1f, 720f / maxOf(original.width, original.height))
+                val bitmap = Bitmap.createScaledBitmap(original, (original.width * scale).toInt().coerceAtLeast(1), (original.height * scale).toInt().coerceAtLeast(1), true)
+                val output = ByteArrayOutputStream()
+                var quality = 78
+                do {
+                    output.reset()
+                    bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, quality, output)
+                    quality -= 8
+                } while (output.size() > 420_000 && quality >= 38)
+                if (output.size() > 480_000) throw IllegalStateException("حجم الصورة كبير، اختار صورة أصغر")
+                val encoded = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+                val user = auth.currentUser ?: return
+                db.collection("users").document(user.uid).update(field, encoded, "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
+                    .addOnSuccessListener { toast("تم تحديث الصورة"); profileScreen(user.uid) }
+                    .addOnFailureListener { toast("تعذر حفظ الصورة. قد تحتاج تحديث قواعد Firestore") }
+                if (bitmap !== original) bitmap.recycle()
+                original.recycle()
+            }
+        } catch (e: Exception) {
+            toast(e.localizedMessage ?: "تعذر قراءة الصورة")
+        } finally {
+            pendingProfileImageField = null
+        }
+    }
+
+    private fun chooseProfileImage(field: String) {
+        pendingProfileImageField = field
+        val intent = Intent(Intent.ACTION_GET_CONTENT).apply { type = "image/*" }
+        startActivityForResult(Intent.createChooser(intent, "اختار صورة"), profileImageRequest)
+    }
+
+    private fun decodeProfileImage(value: String?): android.graphics.Bitmap? {
+        return try {
+            if (value.isNullOrBlank()) null
+            else {
+                val bytes = Base64.decode(value, Base64.DEFAULT)
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            }
+        } catch (_: Exception) { null }
+    }
+
     private fun signInWithPhoneCredential(credential: PhoneAuthCredential) {
         auth.signInWithCredential(credential)
             .addOnCompleteListener(this) { task ->
@@ -486,6 +541,7 @@ class MainActivity : Activity() {
                 setOnClickListener {
                     when (label) {
                         "حسابي" -> accountScreen()
+                        "تعديل الملف الشخصي" -> auth.currentUser?.uid?.let { editProfileScreen(it) }
                         else -> simpleSection(label, "إعدادات هذا القسم سيتم تفعيلها في المراحل القادمة.")
                     }
                 }
@@ -836,6 +892,10 @@ class MainActivity : Activity() {
         val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         details.addView(txt(name, 14f, C.white, true))
         details.addView(txt(if (username.isBlank()) "" else "@$username", 12f, C.muted))
+        details.setOnClickListener {
+            db.collection("users").whereEqualTo("username", username).limit(1).get()
+                .addOnSuccessListener { result -> result.documents.firstOrNull()?.let { profileScreen(it.id) } }
+        }
         row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(action(buttonText) { click?.invoke() }, LinearLayout.LayoutParams(dp(112), dp(40)))
         return row
@@ -847,10 +907,81 @@ class MainActivity : Activity() {
         root.addView(action("رجوع للرئيسية") { home() }, LinearLayout.LayoutParams(-1, dp(48))); showScreen(root)
     }
 
+    private fun profileScreen(uid: String) {
+        db.collection("users").document(uid).get().addOnSuccessListener { doc ->
+            if (!doc.exists()) { toast("الملف الشخصي غير موجود"); return@addOnSuccessListener }
+            val own = auth.currentUser?.uid == uid
+            val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(C.bg) }
+            val scroll = ScrollView(this)
+            val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(20)) }
+            val cover = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                setBackground(shape(C.panel, 0xFFD6EEE0.toInt(), 1))
+                decodeProfileImage(doc.getString("coverData"))?.let { setImageBitmap(it) }
+            }
+            body.addView(cover, LinearLayout.LayoutParams(-1, dp(170)))
+            val avatar = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                background = shape(C.panel, C.blue, 2)
+                decodeProfileImage(doc.getString("photoData"))?.let { setImageBitmap(it) }
+            }
+            body.addView(avatar, LinearLayout.LayoutParams(dp(104), dp(104)).apply { topMargin = dp(8); marginStart = dp(14) })
+            val name = doc.getString("displayName") ?: "مستخدم DOOSHAT"
+            val username = doc.getString("username") ?: ""
+            body.addView(txt(name, 22f, C.white, true).apply { setPadding(0, dp(8), 0, dp(2)) })
+            body.addView(txt("@$username", 13f, C.muted))
+            val bio = doc.getString("bio").orEmpty()
+            if (bio.isNotBlank()) body.addView(txt(bio, 14f, C.silver).apply { setPadding(0, dp(12), 0, dp(12)) })
+            if (own) {
+                body.addView(action("تعديل الملف الشخصي") { editProfileScreen(uid) }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(14) })
+            } else {
+                body.addView(action("إضافة صديق") { sendFriendRequest(uid) }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(14) })
+            }
+            body.addView(txt("المنشورات", 17f, C.white, true).apply { setPadding(0, dp(20), 0, dp(10)) })
+            val posts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            body.addView(posts)
+            db.collection("posts").whereEqualTo("ownerUid", uid).limit(50).get()
+                .addOnSuccessListener { result ->
+                    if (result.isEmpty) posts.addView(txt("لا توجد منشورات حتى الآن.", 13f, C.muted))
+                    result.documents.forEach { item ->
+                        posts.addView(post(item.id, item.getString("authorName") ?: name, item.getString("content") ?: ""))
+                    }
+                }.addOnFailureListener { posts.addView(txt("تعذر تحميل المنشورات.", 13f, C.muted)) }
+            scroll.addView(body)
+            root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+            root.addView(action("رجوع") { if (own) accountScreen() else friendsScreen() }, LinearLayout.LayoutParams(-1, dp(48)))
+            showScreen(root)
+        }.addOnFailureListener { toast("تعذر تحميل الملف الشخصي") }
+    }
+
+    private fun editProfileScreen(uid: String) {
+        db.collection("users").document(uid).get().addOnSuccessListener { doc ->
+            val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(22), dp(18), dp(18)); setBackgroundColor(C.bg) }
+            root.addView(txt("تعديل الملف الشخصي", 23f, C.white, true))
+            val name = EditText(this).apply { setText(doc.getString("displayName") ?: ""); hint = "الاسم الظاهر"; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), 0, dp(12), 0) }
+            val bio = EditText(this).apply { setText(doc.getString("bio") ?: ""); hint = "نبذة عنك"; minLines = 3; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), dp(10), dp(12), dp(10)) }
+            root.addView(name, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(16) })
+            root.addView(bio, LinearLayout.LayoutParams(-1, dp(100)).apply { topMargin = dp(10) })
+            root.addView(action("تغيير الصورة الشخصية") { chooseProfileImage("photoData") }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(12) })
+            root.addView(action("تغيير صورة الغلاف") { chooseProfileImage("coverData") }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+            root.addView(action("حفظ التعديلات") {
+                val newName = name.text.toString().trim()
+                if (newName.length < 2) toast("اكتب اسمًا صحيحًا")
+                else db.collection("users").document(uid).update("displayName", newName, "bio", bio.text.toString().trim(), "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
+                    .addOnSuccessListener { toast("تم حفظ الملف الشخصي"); profileScreen(uid) }
+                    .addOnFailureListener { toast("تعذر حفظ التعديلات") }
+            }, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(14) })
+            root.addView(action("رجوع") { profileScreen(uid) }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+            showScreen(root)
+        }.addOnFailureListener { toast("تعذر فتح التعديل") }
+    }
+
     private fun accountScreen() {
         val user = auth.currentUser ?: run { loginScreen(); return }
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(24), dp(20), dp(20)); setBackgroundColor(C.bg) }
-        root.addView(txt("حسابي", 24f, C.white, true)); root.addView(txt(user.phoneNumber ?: "حساب DOOSHAT", 14f, C.silver).apply { setPadding(0, dp(8), 0, dp(18)) })
+        root.addView(txt("حسابي", 24f, C.white, true))
+        root.addView(txt(user.phoneNumber ?: "حساب DOOSHAT", 14f, C.silver).apply { setPadding(0, dp(8), 0, dp(18)) })
+        root.addView(action("عرض ملفي الشخصي") { profileScreen(user.uid) }, LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(10) })
         root.addView(action("الإعدادات والخصوصية") { settingsScreen() }, LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(10) })
         db.collection("admins").document(user.uid).get().addOnSuccessListener { doc -> if (doc.exists()) root.addView(action("لوحة تحكم الأدمن") { adminScreen() }, LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(10) }) }
         root.addView(action("تسجيل الخروج") { auth.signOut(); loginScreen() }, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(12) }); showScreen(root)
