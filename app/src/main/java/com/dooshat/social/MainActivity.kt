@@ -19,6 +19,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.PhoneAuthOptions
 import com.google.firebase.auth.PhoneAuthProvider
 import com.google.firebase.auth.PhoneAuthCredential
+import com.google.firebase.firestore.FirebaseFirestore
 import java.util.concurrent.TimeUnit
 import kotlin.math.cos
 import kotlin.math.sin
@@ -35,6 +36,7 @@ private object C {
 class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var auth: FirebaseAuth
+    private lateinit var db: FirebaseFirestore
     private var verificationId: String? = null
     private var resendToken: PhoneAuthProvider.ForceResendingToken? = null
     private var phoneNumber: String = ""
@@ -45,6 +47,7 @@ class MainActivity : Activity() {
         window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
         try { FirebaseApp.initializeApp(this) } catch (_: Exception) {}
         auth = FirebaseAuth.getInstance()
+        db = FirebaseFirestore.getInstance()
         splash()
     }
 
@@ -72,7 +75,16 @@ class MainActivity : Activity() {
     }
 
     private fun routeAfterSplash() {
-        if (auth.currentUser != null) home() else loginScreen()
+        if (auth.currentUser != null) checkProfile() else loginScreen()
+    }
+
+    private fun checkProfile() {
+        val user = auth.currentUser ?: run { loginScreen(); return }
+        db.collection("users").document(user.uid).get()
+            .addOnSuccessListener { doc ->
+                if (doc.exists() && doc.getBoolean("profileComplete") == true) home() else profileScreen()
+            }
+            .addOnFailureListener { toast("تعذر تحميل بيانات الحساب"); profileScreen() }
     }
 
     private fun loginScreen() {
@@ -190,13 +202,46 @@ class MainActivity : Activity() {
             .addOnCompleteListener(this) { task ->
                 if (task.isSuccessful) {
                     toast("تم تأكيد رقم الهاتف بنجاح")
-                    home()
+                    checkProfile()
                 } else {
                     toast("الكود غير صحيح أو انتهت صلاحيته")
                 }
             }
     }
 
+    private fun profileScreen() {
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(24), dp(28), dp(24), dp(24)); setBackgroundColor(C.bg) }
+        root.addView(txt("D", 64f, C.blue, true).apply { gravity = Gravity.CENTER })
+        root.addView(txt("إضافة صورة شخصية", 13f, C.silver).apply { gravity = Gravity.CENTER })
+        root.addView(txt("إنشاء ملفك الشخصي", 23f, C.white, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(16), 0, dp(18)) })
+        fun field(label: String): EditText = EditText(this).apply { hint = label; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFF294663.toInt(), 1); setPadding(dp(12), 0, dp(12), 0); textSize = 14f }
+        val name = field("اسمك الظاهر")
+        val handle = field("اسم المستخدم بالإنجليزية")
+        val birthday = field("تاريخ الميلاد اختياري YYYY-MM-DD")
+        val bio = field("نبذة عنك اختيارية")
+        listOf(name, handle, birthday, bio).forEach { root.addView(it, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(9) }) }
+        root.addView(action("إنشاء حسابي والدخول إلى DOOSHAT") {
+            val n = name.text.toString().trim()
+            val h = handle.text.toString().trim().removePrefix("@").lowercase()
+            if (n.length < 2) toast("اكتب اسمك الظاهر")
+            else if (!h.matches(Regex("^[a-z0-9_]{3,20}$"))) toast("اسم المستخدم من 3 إلى 20 حرفًا أو رقمًا أو _")
+            else saveProfile(n, h, birthday.text.toString().trim(), bio.text.toString().trim())
+        }, LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(16) })
+        setContentView(root)
+    }
+
+    private fun saveProfile(name: String, handle: String, birthday: String, about: String) {
+        val user = auth.currentUser ?: run { loginScreen(); return }
+        val userRef = db.collection("users").document(user.uid)
+        val handleRef = db.collection("usernames").document(handle)
+        db.runTransaction { tx ->
+            if (tx.get(handleRef).exists()) throw IllegalStateException("USERNAME_TAKEN")
+            tx.set(handleRef, hashMapOf("uid" to user.uid, "username" to handle, "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+            tx.set(userRef, hashMapOf("uid" to user.uid, "phoneNumber" to (user.phoneNumber ?: ""), "displayName" to name, "username" to handle, "birthDate" to birthday, "bio" to about, "photoUrl" to "", "profileComplete" to true, "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(), "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+            null
+        }.addOnSuccessListener { toast("تم إنشاء حسابك بنجاح"); home() }
+         .addOnFailureListener { e -> if (e.message?.contains("USERNAME_TAKEN") == true) toast("اسم المستخدم محجوز") else toast("تعذر حفظ الحساب") }
+    }
     private fun home() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
