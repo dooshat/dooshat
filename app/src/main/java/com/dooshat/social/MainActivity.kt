@@ -927,7 +927,7 @@ class MainActivity : Activity() {
             background = shape(C.panel, if (C.darkMode) 0xFF344B48.toInt() else 0xFFDDEFE4.toInt(), 1)
             elevation = dp(3).toFloat()
         }
-        top.addView(OrbitLogoView(this), LinearLayout.LayoutParams(dp(42), dp(42)))
+        top.addView(DooshatOrbitMarkView(this), LinearLayout.LayoutParams(dp(46), dp(46)))
         top.addView(txt("DOOSHAT", 22f, C.white, true).apply { letterSpacing = 0.10f },
             LinearLayout.LayoutParams(0, dp(48), 1f).apply { leftMargin = dp(7) })
         top.addView(topIcon("⌕") { toast("البحث هيتفعل في المرحلة القادمة") })
@@ -2262,6 +2262,134 @@ private class OrbitLogoView(activity: Activity) : View(activity) {
             paint.color = if (C.darkMode) 0xFFEAF4EF.toInt() else 0xFF72B994.toInt()
             canvas.drawCircle(cx + i * radius * 0.43f, dotY, radius * 0.105f, paint)
         }
+    }
+
+    override fun onDetachedFromWindow() {
+        animator.cancel()
+        super.onDetachedFromWindow()
+    }
+}
+
+
+private class DooshatOrbitMarkView(context: android.content.Context) : View(context) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var phase = 0f
+    private val animator = ValueAnimator.ofFloat(0f, 360f).apply {
+        duration = 3400L
+        repeatCount = ValueAnimator.INFINITE
+        interpolator = LinearInterpolator()
+        addUpdateListener { phase = it.animatedValue as Float; invalidate() }
+    }
+
+    init {
+        setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+        animator.start()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val cx = w * 0.50f
+        val cy = h * 0.51f
+        val sx = w * 0.43f
+        val sy = h * 0.205f
+        val tilt = -27f
+
+        fun orbitPoint(degrees: Float): Pair<Float, Float> {
+            val a = Math.toRadians(degrees.toDouble())
+            val x = sx * kotlin.math.cos(a).toFloat()
+            val y = sy * kotlin.math.sin(a).toFloat()
+            val t = Math.toRadians(tilt.toDouble())
+            return Pair(cx + x * kotlin.math.cos(t).toFloat() - y * kotlin.math.sin(t).toFloat(),
+                cy + x * kotlin.math.sin(t).toFloat() + y * kotlin.math.cos(t).toFloat())
+        }
+
+        // الجزء الخلفي من المدار، خلف حرف D.
+        canvas.save()
+        canvas.rotate(tilt, cx, cy)
+        p.style = Paint.Style.STROKE
+        p.strokeCap = Paint.Cap.ROUND
+        p.strokeWidth = w * 0.075f
+        p.color = if (C.darkMode) 0xFFB9D7CA.toInt() else 0xFF557D69.toInt()
+        canvas.drawArc(cx - sx, cy - sy, cx + sx, cy + sy, 180f, 180f, false, p)
+        p.strokeWidth = w * 0.025f
+        p.color = 0xFFEAF4EF.toInt()
+        canvas.drawArc(cx - sx, cy - sy, cx + sx, cy + sy, 180f, 180f, false, p)
+        canvas.restore()
+
+        // حرف D مجسم بحافة داكنة ولمعة معدنية.
+        val d = android.graphics.Path().apply {
+            moveTo(w * 0.19f, h * 0.17f)
+            lineTo(w * 0.43f, h * 0.17f)
+            cubicTo(w * 0.83f, h * 0.17f, w * 0.88f, h * 0.80f, w * 0.43f, h * 0.84f)
+            lineTo(w * 0.19f, h * 0.84f)
+            close()
+            fillType = android.graphics.Path.FillType.EVEN_ODD
+            moveTo(w * 0.34f, h * 0.31f)
+            lineTo(w * 0.43f, h * 0.31f)
+            cubicTo(w * 0.69f, h * 0.31f, w * 0.72f, h * 0.69f, w * 0.43f, h * 0.70f)
+            lineTo(w * 0.34f, h * 0.70f)
+            close()
+        }
+        p.style = Paint.Style.FILL
+        p.color = 0xFF101820.toInt()
+        canvas.drawPath(d, p)
+        canvas.save()
+        canvas.translate(-w * 0.012f, -h * 0.018f)
+        p.color = if (C.darkMode) 0xFFF4F7F5.toInt() else 0xFFF8FBF9.toInt()
+        canvas.drawPath(d, p)
+        canvas.restore()
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = w * 0.018f
+        p.color = if (C.darkMode) 0xFF9EB9AA.toInt() else 0xFF6C8D7B.toInt()
+        canvas.drawPath(d, p)
+        p.style = Paint.Style.FILL
+
+        // ثلاث شخصيات داخل الفراغ الأوسط للحرف.
+        val people = listOf(
+            Pair(w * 0.405f, h * 0.455f),
+            Pair(w * 0.505f, h * 0.405f),
+            Pair(w * 0.605f, h * 0.455f)
+        )
+        people.forEachIndexed { i, pt ->
+            val head = if (i == 1) w * 0.055f else w * 0.045f
+            p.color = 0xFF365B49.toInt()
+            canvas.drawCircle(pt.first, pt.second, head, p)
+            val body = android.graphics.RectF(pt.first - head * 0.92f, pt.second + head * 0.9f,
+                pt.first + head * 0.92f, h * (if (i == 1) 0.68f else 0.65f))
+            canvas.drawRoundRect(body, head, head, p)
+        }
+
+        // الجزء الأمامي من الحلقة يمر فوق حرف D.
+        canvas.save()
+        canvas.rotate(tilt, cx, cy)
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = w * 0.082f
+        p.color = if (C.darkMode) 0xFFE4ECE8.toInt() else 0xFF6D8D7C.toInt()
+        canvas.drawArc(cx - sx, cy - sy, cx + sx, cy + sy, 0f, 180f, false, p)
+        p.strokeWidth = w * 0.027f
+        p.color = 0xFFFFFFFF.toInt()
+        canvas.drawArc(cx - sx, cy - sy, cx + sx, cy + sy, 0f, 180f, false, p)
+        canvas.restore()
+        p.style = Paint.Style.FILL
+
+        // كوكب صغير يدور على المدار؛ تباين الإضاءة يعطيه مظهرًا كرويًا.
+        val point = orbitPoint(phase)
+        val pr = w * 0.075f
+        p.setShadowLayer(w * 0.035f, 0f, h * 0.018f, 0x99000000.toInt())
+        p.shader = android.graphics.RadialGradient(point.first - pr * 0.32f, point.second - pr * 0.35f,
+            pr * 1.8f, intArrayOf(0xFFFFFFFF.toInt(), 0xFFB8C9C0.toInt(), 0xFF526D60.toInt()),
+            null, android.graphics.Shader.TileMode.CLAMP)
+        canvas.drawCircle(point.first, point.second, pr, p)
+        p.shader = null
+        p.clearShadowLayer()
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = w * 0.012f
+        p.color = 0xFFEAF4EF.toInt()
+        canvas.drawCircle(point.first, point.second, pr, p)
+        p.style = Paint.Style.FILL
     }
 
     override fun onDetachedFromWindow() {
