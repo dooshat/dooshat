@@ -99,6 +99,8 @@ class MainActivity : Activity() {
         try { FirebaseApp.initializeApp(this) } catch (_: Exception) {}
         auth = FirebaseAuth.getInstance()
         db = FirebaseFirestore.getInstance()
+        val keepSignedIn = getSharedPreferences("dooshat_settings", MODE_PRIVATE).getBoolean("remember_me", true)
+        if (!keepSignedIn) auth.signOut()
         splash()
         handler.postDelayed({ checkForAppUpdate() }, 3200)
     }
@@ -263,10 +265,19 @@ class MainActivity : Activity() {
         val password = EditText(this).apply { hint = "كلمة المرور"; textSize = 14f; setSingleLine(true); inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(14), 0, dp(14), 0) }
         root.addView(identity, LinearLayout.LayoutParams(-1, dp(54)))
         root.addView(password, LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(10) })
+        val rememberMe = CheckBox(this).apply {
+            text = "تذكرني على هذا الجهاز"
+            isChecked = getSharedPreferences("dooshat_settings", MODE_PRIVATE).getBoolean("remember_me", true)
+            setTextColor(C.silver)
+            buttonTintList = android.content.res.ColorStateList.valueOf(C.blue)
+            textSize = 13f
+        }
+        root.addView(rememberMe, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(4) })
         root.addView(action("تسجيل الدخول") {
             val id = identity.text.toString().trim(); val pass = password.text.toString()
-            if (id.isBlank() || pass.isBlank()) toast("اكتب اسم المستخدم أو البريد وكلمة المرور") else signInWithIdentity(id, pass)
-        }, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(14) })
+            if (id.isBlank() || pass.isBlank()) toast("اكتب اسم المستخدم أو البريد وكلمة المرور")
+            else signInWithIdentity(id, pass, rememberMe.isChecked)
+        }, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(8) })
         root.addView(txt("إنشاء حساب جديد", 14f, C.blue, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(20), 0, dp(12)); setOnClickListener { createAccountChoiceScreen() } })
         root.addView(action("الدخول بالحساب القديم عن طريق الهاتف") { phoneLoginScreen() }, LinearLayout.LayoutParams(-1, dp(46)))
         showScreen(root, false)
@@ -280,11 +291,12 @@ class MainActivity : Activity() {
         showScreen(root, false)
     }
 
-    private fun signInWithIdentity(identity: String, password: String) {
+    private fun signInWithIdentity(identity: String, password: String, remember: Boolean) {
         showAuthLoading("جاري تسجيل الدخول...")
         fun attempt(email: String) {
             auth.signInWithEmailAndPassword(email, password).addOnCompleteListener(this) { task ->
                 if (task.isSuccessful) {
+                    getSharedPreferences("dooshat_settings", MODE_PRIVATE).edit().putBoolean("remember_me", remember).apply()
                     val user = auth.currentUser
                     if (user != null && !user.isEmailVerified) {
                         user.sendEmailVerification().addOnCompleteListener {
@@ -649,30 +661,62 @@ class MainActivity : Activity() {
         if (requestCode != profileImageRequest) return
         val field = pendingProfileImageField ?: return
         try {
-            contentResolver.openInputStream(uri).use { stream ->
-                val original = BitmapFactory.decodeStream(stream) ?: throw IllegalStateException("الصورة غير صالحة")
-                val scale = minOf(1f, 720f / maxOf(original.width, original.height))
-                val bitmap = Bitmap.createScaledBitmap(original, (original.width * scale).toInt().coerceAtLeast(1), (original.height * scale).toInt().coerceAtLeast(1), true)
-                val output = ByteArrayOutputStream()
-                var quality = 78
-                do { output.reset(); bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, quality, output); quality -= 8 } while (output.size() > 220_000 && quality >= 38)
-                if (output.size() > 240_000) throw IllegalStateException("حجم الصورة كبير، اختار صورة أصغر")
-                val encoded = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
-                val user = auth.currentUser ?: return
-                db.collection("users").document(user.uid).update(field, encoded, "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
-                    .addOnSuccessListener { toast("تم تحديث الصورة"); profileScreen(user.uid) }
-                    .addOnFailureListener { toast("تعذر حفظ الصورة. راجع قواعد Firestore") }
-                if (bitmap !== original) bitmap.recycle()
-                original.recycle()
+            val original = contentResolver.openInputStream(uri).use { stream ->
+                BitmapFactory.decodeStream(stream) ?: throw IllegalStateException("الصورة غير صالحة")
             }
-        } catch (e: Exception) { toast(e.localizedMessage ?: "تعذر قراءة الصورة") }
-        finally { pendingProfileImageField = null }
+            openProfileCropper(original, field)
+        } catch (e: Exception) {
+            toast(e.localizedMessage ?: "تعذر قراءة الصورة")
+            pendingProfileImageField = null
+        }
     }
 
     private fun chooseProfileImage(field: String) {
         pendingProfileImageField = field
         val intent = Intent(Intent.ACTION_GET_CONTENT).apply { type = "image/*" }
         startActivityForResult(Intent.createChooser(intent, if (field == "photoData") "اختار صورة شخصية" else "اختار صورة الغلاف"), profileImageRequest)
+    }
+
+    private fun openProfileCropper(original: Bitmap, field: String) {
+        val circular = field == "photoData"
+        val cropView = ProfileCropView(this, original, circular)
+        val wrapper = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(8))
+            setBackgroundColor(C.bg)
+            addView(txt(if (circular) "ظبط الصورة الشخصية" else "ظبط صورة الغلاف", 19f, C.white, true))
+            addView(txt("اسحب الصورة للتعديل واستخدم إصبعين للتكبير والتصغير", 12f, C.silver).apply { setPadding(0, dp(6), 0, dp(12)) })
+            addView(cropView, LinearLayout.LayoutParams(-1, dp(280)))
+            addView(action("حفظ الصورة") {
+                try {
+                    val cropped = cropView.getCroppedBitmap()
+                    val scaled = Bitmap.createScaledBitmap(cropped, minOf(900, cropped.width), (cropped.height.toFloat() * minOf(900f / cropped.width, 900f / cropped.height)).toInt().coerceAtLeast(1), true)
+                    val output = ByteArrayOutputStream()
+                    var quality = 82
+                    do {
+                        output.reset()
+                        scaled.compress(Bitmap.CompressFormat.JPEG, quality, output)
+                        quality -= 6
+                    } while (output.size() > 220_000 && quality >= 40)
+                    if (output.size() > 240_000) throw IllegalStateException("الصورة كبيرة؛ اختار صورة أصغر")
+                    val encoded = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+                    val user = auth.currentUser ?: return@action
+                    db.collection("users").document(user.uid).update(field, encoded, "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
+                        .addOnSuccessListener { toast("تم حفظ الصورة بعد تعديلها"); profileScreen(user.uid) }
+                        .addOnFailureListener { toast("تعذر حفظ الصورة. راجع قواعد Firestore") }
+                    if (scaled !== cropped) scaled.recycle()
+                    cropped.recycle()
+                    original.recycle()
+                    (wrapper.parent as? android.view.ViewGroup)?.let { (it as? android.widget.FrameLayout)?.removeView(wrapper) }
+                    dialog.dismiss()
+                } catch (e: Exception) { toast(e.localizedMessage ?: "تعذر تجهيز الصورة") }
+            }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(12) })
+        }
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setView(wrapper)
+            .setNegativeButton("إلغاء") { _, _ -> original.recycle() }
+            .create()
+        dialog.show()
     }
 
     private fun choosePostImage() {
@@ -1308,13 +1352,29 @@ class MainActivity : Activity() {
     private fun editProfileScreen(uid: String) {
         db.collection("users").document(uid).get().addOnSuccessListener { doc ->
             val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(22), dp(18), dp(18)); setBackgroundColor(C.bg) }
-            root.addView(txt("تعديل الملف الشخصي", 23f, C.white, true))
+            root.addView(txt("إعدادات الملف الشخصي", 23f, C.white, true))
+            root.addView(txt("حدّث بياناتك وصورك بالشكل اللي يناسبك", 13f, C.silver).apply { setPadding(0, dp(5), 0, dp(8)) })
             val name = EditText(this).apply { setText(doc.getString("displayName") ?: ""); hint = "الاسم الظاهر"; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), 0, dp(12), 0) }
             val bio = EditText(this).apply { setText(doc.getString("bio") ?: ""); hint = "نبذة عنك"; minLines = 3; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), dp(10), dp(12), dp(10)) }
             root.addView(name, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(16) })
             root.addView(bio, LinearLayout.LayoutParams(-1, dp(100)).apply { topMargin = dp(10) })
-            root.addView(action("تغيير الصورة الشخصية") { chooseProfileImage("photoData") }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(12) })
-            root.addView(action("تغيير صورة الغلاف") { chooseProfileImage("coverData") }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+            val photoPreview = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(C.panel); setStroke(dp(2), C.blue) }
+                clipToOutline = true
+                decodeProfileImage(doc.getString("photoData"))?.let { setImageBitmap(it) }
+            }
+            val coverPreview = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                background = shape(C.panel, 0xFFD6EEE0.toInt(), 1)
+                decodeProfileImage(doc.getString("coverData"))?.let { setImageBitmap(it) }
+            }
+            root.addView(txt("الصورة الشخصية", 13f, C.silver, true).apply { setPadding(0, dp(14), 0, dp(6)) })
+            root.addView(photoPreview, LinearLayout.LayoutParams(dp(92), dp(92)))
+            root.addView(action("اختيار وقص الصورة الشخصية") { chooseProfileImage("photoData") }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+            root.addView(txt("صورة الغلاف", 13f, C.silver, true).apply { setPadding(0, dp(14), 0, dp(6)) })
+            root.addView(coverPreview, LinearLayout.LayoutParams(-1, dp(105)))
+            root.addView(action("اختيار وضبط صورة الغلاف") { chooseProfileImage("coverData") }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
             root.addView(action("حفظ التعديلات") {
                 val newName = name.text.toString().trim()
                 if (newName.length < 2) toast("اكتب اسمًا صحيحًا")
@@ -1512,5 +1572,117 @@ private class OrbitLogoView(activity: Activity) : View(activity) {
     override fun onDetachedFromWindow() {
         animator.cancel()
         super.onDetachedFromWindow()
+    }
+}
+
+
+private class ProfileCropView(
+    context: android.content.Context,
+    private val source: Bitmap,
+    private val circular: Boolean
+) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val matrix = android.graphics.Matrix()
+    private var zoom = 1f
+    private var offsetX = 0f
+    private var offsetY = 0f
+    private var baseScale = 1f
+    private var initialized = false
+    private var lastX = 0f
+    private var lastY = 0f
+    private var pinchStart = 0f
+    private var zoomStart = 1f
+    private val cropRect = android.graphics.RectF()
+    private val scaleDetector = android.view.ScaleGestureDetector(context, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+        override fun onScaleBegin(detector: android.view.ScaleGestureDetector): Boolean {
+            zoomStart = zoom
+            return true
+        }
+        override fun onScale(detector: android.view.ScaleGestureDetector): Boolean {
+            zoom = (zoom * detector.scaleFactor).coerceIn(1f, 5f)
+            clampOffsets()
+            invalidate()
+            return true
+        }
+    })
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        canvas.drawColor(0xFF101A25.toInt())
+        val rectWidth: Float
+        val rectHeight: Float
+        if (circular) {
+            val side = minOf(width.toFloat() - dp(24), height.toFloat() - dp(24))
+            rectWidth = side
+            rectHeight = side
+        } else {
+            rectWidth = width.toFloat() - dp(20)
+            rectHeight = minOf(dp(122).toFloat(), rectWidth / 2.35f)
+        }
+        val left = (width - rectWidth) / 2f
+        val top = (height - rectHeight) / 2f
+        cropRect.set(left, top, left + rectWidth, top + rectHeight)
+        if (!initialized && cropRect.width() > 0 && cropRect.height() > 0) {
+            baseScale = maxOf(cropRect.width() / source.width, cropRect.height() / source.height)
+            offsetX = cropRect.centerX() - source.width * baseScale / 2f
+            offsetY = cropRect.centerY() - source.height * baseScale / 2f
+            initialized = true
+        }
+        val scale = baseScale * zoom
+        matrix.reset()
+        matrix.setScale(scale, scale)
+        matrix.postTranslate(offsetX, offsetY)
+        val save = canvas.save()
+        canvas.clipRect(cropRect)
+        canvas.drawBitmap(source, matrix, paint)
+        canvas.restoreToCount(save)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = dp(2).toFloat()
+        paint.color = 0xFF72D3A0.toInt()
+        if (circular) canvas.drawCircle(cropRect.centerX(), cropRect.centerY(), cropRect.width() / 2f, paint)
+        else canvas.drawRect(cropRect, paint)
+        paint.style = Paint.Style.FILL
+    }
+
+    private fun clampOffsets() {
+        if (!initialized) return
+        val scale = baseScale * zoom
+        val minX = cropRect.right - source.width * scale
+        val maxX = cropRect.left
+        val minY = cropRect.bottom - source.height * scale
+        val maxY = cropRect.top
+        offsetX = if (minX > maxX) (minX + maxX) / 2f else offsetX.coerceIn(minX, maxX)
+        offsetY = if (minY > maxY) (minY + maxY) / 2f else offsetY.coerceIn(minY, maxY)
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        scaleDetector.onTouchEvent(event)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { lastX = event.x; lastY = event.y; pinchStart = zoom; return true }
+            MotionEvent.ACTION_MOVE -> {
+                if (event.pointerCount == 1 && !scaleDetector.isInProgress) {
+                    offsetX += event.x - lastX
+                    offsetY += event.y - lastY
+                    clampOffsets()
+                    invalidate()
+                }
+                lastX = event.x; lastY = event.y
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> return true
+        }
+        return true
+    }
+
+    fun getCroppedBitmap(): Bitmap {
+        if (!initialized) throw IllegalStateException("الصورة لم تجهز بعد")
+        val scale = baseScale * zoom
+        val left = ((cropRect.left - offsetX) / scale).toInt().coerceIn(0, source.width - 1)
+        val top = ((cropRect.top - offsetY) / scale).toInt().coerceIn(0, source.height - 1)
+        val right = ((cropRect.right - offsetX) / scale).toInt().coerceIn(left + 1, source.width)
+        val bottom = ((cropRect.bottom - offsetY) / scale).toInt().coerceIn(top + 1, source.height)
+        return Bitmap.createBitmap(source, left, top, right - left, bottom - top)
     }
 }
