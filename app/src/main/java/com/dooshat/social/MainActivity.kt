@@ -930,13 +930,21 @@ class MainActivity : Activity() {
         card.addView(txt("شارك حاجة جديدة", 16f, C.white, true))
         val input = EditText(this).apply { hint = "بتفكر في إيه؟"; textSize = 14f; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.bg, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), dp(8), dp(12), dp(8)); minLines = 2; gravity = Gravity.TOP }
         card.addView(input, LinearLayout.LayoutParams(-1, dp(76)).apply { topMargin = dp(10) })
+        val visibility = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("عام — الكل يقدر يشوفه", "الأصدقاء فقط", "خاص — أنا فقط"))
+            setSelection(0)
+        }
+        card.addView(txt("مين يقدر يشوف المنشور؟", 12f, C.silver).apply { setPadding(0, dp(10), 0, dp(4)) })
+        card.addView(visibility, LinearLayout.LayoutParams(-1, dp(44)))
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(8), 0, 0) }
         row.addView(action("إضافة صورة") { choosePostImage() }, LinearLayout.LayoutParams(0, dp(44), 1f))
         row.addView(action("نشر") {
             val message = input.text.toString().trim()
             val image = pendingPostImageData
+            val selectedVisibility = when (visibility.selectedItemPosition) { 1 -> "friends"; 2 -> "private"; else -> "public" }
             if (message.isBlank() && image.isNullOrBlank()) toast("اكتب حاجة أو أرفق صورة")
-            else publishPost(message, image) { pendingPostImageData = null; input.setText(""); home() }
+            else publishPost(message, image, selectedVisibility) { pendingPostImageData = null; input.setText(""); home() }
         }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(8) })
         card.addView(row)
         if (pendingPostImageData != null) card.addView(txt("✓ صورة مرفقة وجاهزة للنشر", 12f, C.blue).apply { setPadding(0, dp(7), 0, 0) })
@@ -945,11 +953,11 @@ class MainActivity : Activity() {
 
 
 
-    private fun publishPost(message: String, imageData: String? = null, onPublished: () -> Unit) {
+    private fun publishPost(message: String, imageData: String? = null, visibility: String = "public", onPublished: () -> Unit) {
         val user = auth.currentUser ?: run { loginScreen(); return }
         db.collection("users").document(user.uid).get().addOnSuccessListener { profile ->
             val author = profile.getString("displayName") ?: "مستخدم DOOSHAT"
-            val data = hashMapOf<String, Any>("ownerUid" to user.uid, "authorName" to author, "content" to message, "visibility" to "public", "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())
+            val data = hashMapOf<String, Any>("ownerUid" to user.uid, "authorName" to author, "content" to message, "visibility" to visibility, "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())
             if (!imageData.isNullOrBlank()) data["imageData"] = imageData
             db.collection("posts").add(data).addOnSuccessListener { toast("تم نشر منشورك"); onPublished() }
                 .addOnFailureListener { toast("تعذر نشر المنشور. راجع قواعد Firestore وحجم الصورة") }
@@ -963,20 +971,24 @@ class MainActivity : Activity() {
         })
         db.collection("posts")
             .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
-            .limit(50)
+            .limit(100)
             .get()
             .addOnSuccessListener { snapshot ->
-                feed.removeViews(1, (feed.childCount - 1).coerceAtLeast(0))
-                if (snapshot.isEmpty) {
-                    feed.addView(panel().apply {
-                        setPadding(dp(14), dp(18), dp(14), dp(18))
-                        addView(txt("لسه مفيش منشورات. كن أول واحد يشارك حاجة!", 14f, C.silver))
-                    })
-                } else {
-                    for (doc in snapshot.documents) {
-                        val author = doc.getString("authorName") ?: "مستخدم DOOSHAT"
-                        val content = doc.getString("content") ?: ""
-                        feed.addView(post(doc.id, author, content, doc.getString("ownerUid"), doc.getString("imageData")))
+                val currentUid = auth.currentUser?.uid ?: ""
+                loadFriendUids(currentUid) { friends ->
+                    feed.removeViews(1, (feed.childCount - 1).coerceAtLeast(0))
+                    val visiblePosts = snapshot.documents.filter { canViewPost(it, currentUid, friends) }
+                    if (visiblePosts.isEmpty()) {
+                        feed.addView(panel().apply {
+                            setPadding(dp(14), dp(18), dp(14), dp(18))
+                            addView(txt("مفيش منشورات متاحة ليك حاليًا.", 14f, C.silver))
+                        })
+                    } else {
+                        for (doc in visiblePosts) {
+                            val author = doc.getString("authorName") ?: "مستخدم DOOSHAT"
+                            val content = doc.getString("content") ?: ""
+                            feed.addView(post(doc.id, author, content, doc.getString("ownerUid"), doc.getString("imageData"), doc.getString("visibility") ?: "public"))
+                        }
                     }
                 }
             }
@@ -985,7 +997,7 @@ class MainActivity : Activity() {
             }
     }
 
-    private fun post(postId: String, author: String, message: String, ownerUid: String? = null, imageData: String? = null): View {
+    private fun post(postId: String, author: String, message: String, ownerUid: String? = null, imageData: String? = null, visibility: String = "public"): View {
         val card = panel()
         card.orientation = LinearLayout.VERTICAL
         card.setPadding(dp(14), dp(14), dp(14), dp(12))
@@ -1000,7 +1012,7 @@ class MainActivity : Activity() {
         head.addView(avatar, LinearLayout.LayoutParams(dp(44), dp(44)))
         val names = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, 0, 0); setOnClickListener { openProfile() } }
         names.addView(txt(author, 14f, C.white, true))
-        names.addView(txt("منشور عام", 11f, C.muted))
+        names.addView(txt(when (visibility) { "friends" -> "الأصدقاء فقط"; "private" -> "خاص"; else -> "عام" }, 11f, C.muted))
         head.addView(names, LinearLayout.LayoutParams(0, -2, 1f))
         card.addView(head)
         if (!ownerUid.isNullOrBlank()) db.collection("users").document(ownerUid).get().addOnSuccessListener { profile -> decodeProfileImage(profile.getString("photoData"))?.let { avatar.setImageBitmap(it) } }
@@ -1136,6 +1148,83 @@ class MainActivity : Activity() {
                 }
             }
             .addOnFailureListener { results.addView(txt("تعذر البحث. راجع اتصال الإنترنت وقواعد Firestore.", 13f, C.muted)) }
+    }
+
+    private fun loadFriendUids(uid: String, onLoaded: (Set<String>) -> Unit) {
+        if (uid.isBlank()) { onLoaded(emptySet()); return }
+        val found = mutableSetOf<String>()
+        var completed = 0
+        val queries = listOf(
+            db.collection("friendRequests").whereEqualTo("senderUid", uid).whereEqualTo("status", "accepted"),
+            db.collection("friendRequests").whereEqualTo("recipientUid", uid).whereEqualTo("status", "accepted")
+        )
+        queries.forEach { query ->
+            query.get().addOnSuccessListener { result ->
+                result.documents.forEach { doc ->
+                    val sender = doc.getString("senderUid") ?: ""
+                    val recipient = doc.getString("recipientUid") ?: ""
+                    val other = if (sender == uid) recipient else sender
+                    if (other.isNotBlank()) found.add(other)
+                }
+                completed++
+                if (completed == queries.size) onLoaded(found)
+            }.addOnFailureListener {
+                completed++
+                if (completed == queries.size) onLoaded(found)
+            }
+        }
+    }
+
+    private fun canViewPost(doc: com.google.firebase.firestore.DocumentSnapshot, viewerUid: String, friends: Set<String>): Boolean {
+        val owner = doc.getString("ownerUid") ?: return false
+        if (owner == viewerUid) return true
+        return when (doc.getString("visibility") ?: "public") {
+            "private" -> false
+            "friends" -> friends.contains(owner)
+            else -> true
+        }
+    }
+
+    private fun refreshFriendButton(targetUid: String, container: LinearLayout) {
+        val currentUid = auth.currentUser?.uid ?: return
+        container.removeAllViews()
+        val requestIds = listOf("${currentUid}_${targetUid}", "${targetUid}_${currentUid}")
+        val refs = requestIds.map { db.collection("friendRequests").document(it) }
+        var completed = 0
+        var accepted = false
+        var incomingPending = false
+        var outgoingPending = false
+        refs.forEachIndexed { index, ref ->
+            ref.get().addOnSuccessListener { doc ->
+                if (doc.exists()) when (doc.getString("status")) {
+                    "accepted" -> accepted = true
+                    "pending" -> if (index == 0) outgoingPending = true else incomingPending = true
+                }
+                completed++
+                if (completed == refs.size) {
+                    container.removeAllViews()
+                    val label = when {
+                        accepted -> "✓ صديق"
+                        incomingPending -> "قبول طلب الصداقة"
+                        outgoingPending -> "✓ طلب مُرسل"
+                        else -> "＋ إضافة صديق"
+                    }
+                    container.addView(action(label) {
+                        when {
+                            accepted -> toast("هذا الشخص ضمن أصدقائك بالفعل")
+                            incomingPending -> refs[1].update("status", "accepted", "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
+                                .addOnSuccessListener { toast("أصبحتما أصدقاء"); refreshFriendButton(targetUid, container) }
+                                .addOnFailureListener { toast("تعذر قبول الطلب") }
+                            outgoingPending -> toast("طلب الصداقة قيد الانتظار")
+                            else -> sendFriendRequest(targetUid).also { container.postDelayed({ refreshFriendButton(targetUid, container) }, 900) }
+                        }
+                    }, LinearLayout.LayoutParams(-1, dp(48)))
+                }
+            }.addOnFailureListener {
+                completed++
+                if (completed == refs.size) container.addView(action("＋ إضافة صديق") { sendFriendRequest(targetUid) }, LinearLayout.LayoutParams(-1, dp(48)))
+            }
+        }
     }
 
     private fun sendFriendRequest(recipientUid: String) {
@@ -1329,17 +1418,23 @@ class MainActivity : Activity() {
             if (own) {
                 body.addView(action("تعديل الملف الشخصي") { editProfileScreen(uid) }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(14) })
             } else {
-                body.addView(action("إضافة صديق") { sendFriendRequest(uid) }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(14) })
+                val friendAction = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                body.addView(friendAction, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(14) })
+                refreshFriendButton(uid, friendAction)
                 body.addView(action("حظر هذا المستخدم") { confirmBlockUser(uid, name) }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
             }
             body.addView(txt("المنشورات", 17f, C.white, true).apply { setPadding(0, dp(20), 0, dp(10)) })
             val posts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             body.addView(posts)
-            db.collection("posts").whereEqualTo("ownerUid", uid).limit(50).get()
+            db.collection("posts").whereEqualTo("ownerUid", uid).limit(100).get()
                 .addOnSuccessListener { result ->
-                    if (result.isEmpty) posts.addView(txt("لا توجد منشورات حتى الآن.", 13f, C.muted))
-                    result.documents.forEach { item ->
-                        posts.addView(post(item.id, item.getString("authorName") ?: name, item.getString("content") ?: "", uid, item.getString("imageData")))
+                    val viewerUid = auth.currentUser?.uid ?: ""
+                    loadFriendUids(viewerUid) { friends ->
+                        val visible = result.documents.filter { canViewPost(it, viewerUid, friends) }
+                        if (visible.isEmpty()) posts.addView(txt("لا توجد منشورات متاحة للعرض.", 13f, C.muted))
+                        visible.forEach { item ->
+                            posts.addView(post(item.id, item.getString("authorName") ?: name, item.getString("content") ?: "", uid, item.getString("imageData"), item.getString("visibility") ?: "public"))
+                        }
                     }
                 }.addOnFailureListener { posts.addView(txt("تعذر تحميل المنشورات.", 13f, C.muted)) }
             scroll.addView(body)
