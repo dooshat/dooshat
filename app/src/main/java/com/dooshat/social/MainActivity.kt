@@ -114,7 +114,8 @@ class MainActivity : Activity() {
     }
 
 
-    private fun checkForAppUpdate() {
+    private fun checkForAppUpdate(manualCheck: Boolean = false) {
+        if (manualCheck) toast("جاري التحقق من وجود تحديث...")
         updateExecutor.execute {
             try {
                 val connection = (URL("https://api.github.com/repos/dooshat/dooshat/releases/latest").openConnection() as HttpURLConnection).apply {
@@ -138,7 +139,10 @@ class MainActivity : Activity() {
                     }
                 }
                 val current = packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0.0"
-                if (apkUrl.isNullOrBlank() || compareVersions(tag, current) <= 0) return@execute
+                if (apkUrl.isNullOrBlank() || compareVersions(tag, current) <= 0) {
+                    if (manualCheck) runOnUiThread { if (!isFinishing && !isDestroyed) toast("أنت تستخدم أحدث إصدار حاليًا") }
+                    return@execute
+                }
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     android.app.AlertDialog.Builder(this)
@@ -149,7 +153,7 @@ class MainActivity : Activity() {
                         .show()
                 }
             } catch (_: Exception) {
-                // Keep the app usable when the update service is unavailable.
+                if (manualCheck) runOnUiThread { if (!isFinishing && !isDestroyed) toast("تعذر التحقق من التحديث. حاول مرة أخرى") }
             }
         }
     }
@@ -933,9 +937,11 @@ class MainActivity : Activity() {
         panel.addView(View(this).apply { setBackgroundColor(0xFFDDEFE4.toInt()) },
             LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(10); bottomMargin = dp(12) })
         panel.addView(txt("DOOSHAT", 13f, C.blue, true).apply { gravity = Gravity.CENTER })
-        panel.addView(txt("الإصدار $versionName", 12f, C.muted).apply {
+        panel.addView(txt("الإصدار $versionName  •  اضغط للتحقق من التحديث", 12f, C.muted).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(5), 0, dp(4))
+            isClickable = true
+            setOnClickListener { checkForAppUpdate(manualCheck = true) }
         })
         return panel
     }
