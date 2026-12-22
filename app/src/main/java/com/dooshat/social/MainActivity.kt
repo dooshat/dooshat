@@ -273,8 +273,9 @@ class MainActivity : Activity() {
         body.addView(intro)
         body.addView(stories())
         body.addView(composer())
-        body.addView(post("فريق DOOSHAT", "أهلاً بيك في مجتمع دوشات! ✨\nهنا هتقدر تشارك أفكارك وتتواصل مع أصحابك في مكان واحد."))
-        body.addView(post("DOOSHAT Community", "قريبًا هتقدر تنشر صورك، تعمل قصص، وتبدأ محادثات خاصة مع أصدقائك."))
+        val feed = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(feed)
+        loadFeed(feed)
         scroll.addView(body)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(bottomBar())
@@ -332,11 +333,60 @@ class MainActivity : Activity() {
         }
         row.addView(input, LinearLayout.LayoutParams(0, dp(46), 1f))
         row.addView(action("نشر") {
-            if (input.text.toString().isBlank()) toast("اكتب حاجة الأول")
-            else toast("النشر هيتربط بقاعدة البيانات في المرحلة القادمة")
+            val message = input.text.toString().trim()
+            if (message.isBlank()) toast("اكتب حاجة الأول")
+            else publishPost(message) { input.setText(""); home() }
         }, LinearLayout.LayoutParams(dp(76), dp(46)).apply { marginStart = dp(8) })
         card.addView(row)
         return card
+    }
+
+    private fun publishPost(message: String, onPublished: () -> Unit) {
+        val user = auth.currentUser ?: run { loginScreen(); return }
+        db.collection("users").document(user.uid).get()
+            .addOnSuccessListener { profile ->
+                val author = profile.getString("displayName") ?: "مستخدم DOOSHAT"
+                val data = hashMapOf<String, Any>(
+                    "ownerUid" to user.uid,
+                    "authorName" to author,
+                    "content" to message,
+                    "visibility" to "public",
+                    "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                )
+                db.collection("posts").add(data)
+                    .addOnSuccessListener { toast("تم نشر منشورك"); onPublished() }
+                    .addOnFailureListener { toast("تعذر نشر المنشور. راجع قواعد Firestore") }
+            }
+            .addOnFailureListener { toast("تعذر قراءة بيانات حسابك") }
+    }
+
+    private fun loadFeed(feed: LinearLayout) {
+        feed.removeAllViews()
+        feed.addView(txt("آخر المنشورات", 17f, C.white, true).apply {
+            setPadding(dp(2), dp(14), dp(2), dp(10))
+        })
+        db.collection("posts")
+            .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+            .limit(50)
+            .get()
+            .addOnSuccessListener { snapshot ->
+                feed.removeViews(1, (feed.childCount - 1).coerceAtLeast(0))
+                if (snapshot.isEmpty) {
+                    feed.addView(panel().apply {
+                        setPadding(dp(14), dp(18), dp(14), dp(18))
+                        addView(txt("لسه مفيش منشورات. كن أول واحد يشارك حاجة!", 14f, C.silver))
+                    })
+                } else {
+                    for (doc in snapshot.documents) {
+                        val author = doc.getString("authorName") ?: "مستخدم DOOSHAT"
+                        val content = doc.getString("content") ?: ""
+                        feed.addView(post(author, content))
+                    }
+                }
+            }
+            .addOnFailureListener {
+                feed.addView(txt("تعذر تحميل المنشورات. تأكد من قواعد Firestore واتصال الإنترنت.", 13f, C.muted))
+            }
     }
 
     private fun post(author: String, message: String): View {
@@ -402,7 +452,11 @@ class MainActivity : Activity() {
         root.addView(txt("إنشاء منشور", 23f, C.white, true))
         val input = EditText(this).apply { hint = "بتفكر في إيه؟"; minLines = 4; gravity = Gravity.TOP; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFF294663.toInt(), 1); setPadding(dp(12), dp(12), dp(12), dp(12)) }
         root.addView(input, LinearLayout.LayoutParams(-1, dp(150)).apply { topMargin = dp(16) })
-        root.addView(action("نشر") { if (input.text.isNullOrBlank()) toast("اكتب محتوى المنشور") else toast("هنربط نشر المنشورات بقاعدة البيانات في الخطوة التالية") }, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(12) }); setContentView(root)
+        root.addView(action("نشر") {
+            val message = input.text.toString().trim()
+            if (message.isBlank()) toast("اكتب محتوى المنشور")
+            else publishPost(message) { home() }
+        }, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(12) }); setContentView(root)
     }
     private fun bottomBar(): View {
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(dp(4), dp(8), dp(4), dp(8)); setBackgroundColor(C.panel) }
