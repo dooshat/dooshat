@@ -333,15 +333,74 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(24), dp(28), dp(24), dp(24)); setBackgroundColor(C.bg) }
         root.addView(OrbitLogoView(this), LinearLayout.LayoutParams(dp(116), dp(116)))
         root.addView(txt("الدخول أو التسجيل برقم الهاتف", 21f, C.white, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(20)) })
-        val phone = EditText(this).apply { hint = "رقم الهاتف بصيغة دولية مثال +201xxxxxxxxx"; textSize = 14f; setSingleLine(true); inputType = android.text.InputType.TYPE_CLASS_PHONE; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(14), 0, dp(14), 0) }
-        root.addView(phone, LinearLayout.LayoutParams(-1, dp(54)))
+
+        val countryCode = EditText(this).apply {
+            setText("+20"); hint = "+20"; textSize = 16f; setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_PHONE
+            setTextColor(C.white); setHintTextColor(C.muted)
+            background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), 0, dp(12), 0)
+        }
+        countryCode.isFocusable = false
+        countryCode.isClickable = true
+        val phone = EditText(this).apply {
+            hint = "رقم الهاتف بدون كود الدولة"; textSize = 16f; setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_PHONE
+            setTextColor(C.white); setHintTextColor(C.muted)
+            background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(14), 0, dp(14), 0)
+        }
+        val countryRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        countryRow.addView(countryCode, LinearLayout.LayoutParams(dp(88), dp(54)).apply { marginEnd = dp(8) })
+        countryRow.addView(phone, LinearLayout.LayoutParams(0, dp(54), 1f))
+        root.addView(countryRow)
+
+        val inferredCountry = try { java.util.Locale.getDefault().country.uppercase() } catch (_: Exception) { "EG" }
+        val initialCode = if (inferredCountry == "EG" || inferredCountry.isBlank()) "+20" else countryDialCode(inferredCountry) ?: "+20"
+        countryCode.setText(initialCode)
+        var detectedRegion = inferredCountry.ifBlank { "EG" }
+        fun updateCountryFromNumber(raw: String) {
+            val digits = raw.filter { it.isDigit() }
+            if (raw.startsWith("+")) {
+                val match = listOf("971" to "AE", "966" to "SA", "965" to "KW", "974" to "QA", "973" to "BH", "968" to "OM", "962" to "JO", "961" to "LB", "20" to "EG", "1" to "US")
+                    .firstOrNull { digits.startsWith(it.first) }
+                if (match != null) { detectedRegion = match.second; countryCode.setText("+${match.first}") }
+            } else if (digits.startsWith("010") || digits.startsWith("011") || digits.startsWith("012") || digits.startsWith("015")) {
+                detectedRegion = "EG"; countryCode.setText("+20")
+            }
+        }
+        phone.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { updateCountryFromNumber(s?.toString().orEmpty()) }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        countryCode.setOnClickListener {
+            val choices = arrayOf("مصر +20", "السعودية +966", "الإمارات +971", "الكويت +965", "قطر +974", "الأردن +962", "الولايات المتحدة +1")
+            val codes = arrayOf("+20", "+966", "+971", "+965", "+974", "+962", "+1")
+            android.app.AlertDialog.Builder(this).setTitle("اختر كود الدولة")
+                .setItems(choices) { _, which -> countryCode.setText(codes[which]) }.show()
+        }
+        root.addView(txt("سيتم اختيار كود الدولة تلقائيًا حسب إعدادات الجهاز أو بادئة الرقم، ويمكنك تغييره بالضغط على الكود.", 12f, C.muted).apply { setPadding(0, dp(8), 0, dp(4)) })
         root.addView(action("إرسال كود التحقق") {
-            val value = phone.text.toString().trim().replace(" ", "")
-            if (!value.matches(Regex("^\\+[1-9][0-9]{7,14}$"))) toast("اكتب الرقم بالصيغة الدولية، مثال +201xxxxxxxxx")
-            else { phoneNumber = value; sendPhoneCode(value, null) }
+            val national = phone.text.toString().filter { it.isDigit() }
+            val code = countryCode.text.toString().trim()
+            val normalized = when {
+                national.isBlank() -> ""
+                code == "+20" && national.startsWith("0") -> code + national.drop(1)
+                else -> code + national
+            }
+            if (code.isBlank() || !code.matches(Regex("^\\+[1-9][0-9]{0,3}$")) || !normalized.matches(Regex("^\\+[1-9][0-9]{7,14}$"))) {
+                toast("راجع رقم الهاتف وكود الدولة")
+            } else { phoneNumber = normalized; showAuthLoading("جاري إرسال كود التحقق..."); sendPhoneCode(normalized, null) }
         }, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(14) })
         root.addView(txt("رجوع", 14f, C.blue).apply { gravity = Gravity.CENTER; setPadding(0, dp(20), 0, 0); setOnClickListener { loginScreen() } })
         showScreen(root)
+    }
+
+    private fun countryDialCode(region: String): String? = when (region) {
+        "EG" -> "+20"; "SA" -> "+966"; "AE" -> "+971"; "KW" -> "+965"; "QA" -> "+974"
+        "BH" -> "+973"; "OM" -> "+968"; "JO" -> "+962"; "LB" -> "+961"; "US", "CA" -> "+1"
+        "GB" -> "+44"; "DE" -> "+49"; "FR" -> "+33"; "IT" -> "+39"; "ES" -> "+34"
+        "TR" -> "+90"; "MA" -> "+212"; "DZ" -> "+213"; "TN" -> "+216"; "SD" -> "+249"
+        else -> null
     }
 
     private fun sendPhoneCode(number: String, token: PhoneAuthProvider.ForceResendingToken?) {
