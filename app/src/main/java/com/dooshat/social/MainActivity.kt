@@ -898,6 +898,11 @@ class MainActivity : Activity() {
         }
          .addOnFailureListener { e -> if (e.message?.contains("USERNAME_TAKEN") == true) toast("اسم المستخدم محجوز") else toast("تعذر حفظ الحساب") }
     }
+
+    private fun pullToRefresh(scroll: ScrollView, onRefresh: () -> Unit): View {
+        return PullRefreshContainer(this, scroll, dp(24), C.blue, onRefresh)
+    }
+
     private fun home() {
         lateinit var drawer: View
         lateinit var shade: View
@@ -955,7 +960,7 @@ class MainActivity : Activity() {
         body.addView(feed)
         loadFeed(feed)
         scroll.addView(body)
-        content.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        content.addView(pullToRefresh(scroll) { loadFeed(feed) }, LinearLayout.LayoutParams(-1, 0, 1f))
         content.addView(bottomBar())
         root.addView(content, FrameLayout.LayoutParams(-1, -1))
         shade = View(this).apply {
@@ -1297,7 +1302,20 @@ class MainActivity : Activity() {
         tab("طلبات مرسلة") { loadFriendRequests(user.uid, results, "outgoing") }
         tab("أصدقائي") { loadFriendRequests(user.uid, results, "friends") }
         root.addView(tabs)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(pullToRefresh(scroll) {
+            groupsList.removeAllViews()
+            db.collection("groups").whereArrayContains("memberUids", user.uid).limit(30).get()
+                .addOnSuccessListener { groups ->
+                    if (groups.isEmpty) groupsList.addView(txt("لم تنضم لأي مجموعة بعد.", 12f, C.muted))
+                    groups.documents.forEach { group ->
+                        groupsList.addView(action("👥  ${group.getString("name") ?: "مجموعة"}") {
+                            openGroupChat(group.id, group.getString("name") ?: "مجموعة")
+                        }, LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(6) })
+                    }
+                }
+            loadFriendRequests(user.uid, results, "friends")
+            loadFriendUids(user.uid) { ids -> friendCount.text = "عدد أصدقائك: ${ids.size}" }
+        }, LinearLayout.LayoutParams(-1, 0, 1f))
         showScreen(root)
         loadFriendRequests(user.uid, results, "friends")
     }
@@ -1580,7 +1598,11 @@ class MainActivity : Activity() {
         root.addView(txt("المحادثات", 23f, C.white, true).apply { setPadding(0, dp(6), 0, dp(10)) })
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this).apply { addView(list) }
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(pullToRefresh(scroll) {
+            db.collection("chats").whereArrayContains("participantUids", current.uid).limit(100).get()
+                .addOnSuccessListener { toast("تم تحديث قائمة المحادثات") }
+                .addOnFailureListener { toast("تعذر تحديث المحادثات") }
+        }, LinearLayout.LayoutParams(-1, 0, 1f))
         showScreen(root)
         db.collection("chats").whereArrayContains("participantUids", current.uid).limit(100)
             .addSnapshotListener { snapshot, error ->
@@ -1857,7 +1879,23 @@ class MainActivity : Activity() {
         root.addView(txt("المستخدمون المحظورون", 23f, C.white, true))
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this).apply { addView(list) }
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(pullToRefresh(scroll) {
+            list.removeAllViews()
+            db.collection("blocks").whereEqualTo("blockerUid", current.uid).get()
+                .addOnSuccessListener { docs ->
+                    if (docs.isEmpty) list.addView(txt("لا يوجد مستخدمون محظورون.", 14f, C.muted))
+                    docs.documents.forEach { block ->
+                        val target = block.getString("blockedUid") ?: return@forEach
+                        db.collection("users").document(target).get().addOnSuccessListener { profile ->
+                            val name = profile.getString("displayName") ?: "مستخدم"
+                            list.addView(action("إلغاء حظر $name") {
+                                block.reference.delete().addOnSuccessListener { toast("تم إلغاء الحظر"); blockedUsersScreen() }
+                                    .addOnFailureListener { toast("تعذر إلغاء الحظر") }
+                            }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+                        }
+                    }
+                }.addOnFailureListener { toast("تعذر تحديث القائمة") }
+        }, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(action("رجوع للإعدادات") { settingsScreen() }, LinearLayout.LayoutParams(-1, dp(46)))
         showScreen(root)
         db.collection("blocks").whereEqualTo("blockerUid", current.uid).get()
@@ -1883,7 +1921,22 @@ class MainActivity : Activity() {
         root.addView(txt("الإشعارات", 23f, C.white, true))
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this).apply { addView(list) }
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(pullToRefresh(scroll) {
+            list.removeAllViews()
+            db.collection("friendRequests").whereEqualTo("recipientUid", current.uid).limit(50).get()
+                .addOnSuccessListener { requests ->
+                    if (requests.isEmpty) list.addView(txt("لا توجد إشعارات طلبات صداقة حتى الآن.", 14f, C.muted))
+                    requests.documents.sortedByDescending { it.getTimestamp("createdAt")?.seconds ?: 0L }.forEach { request ->
+                        val senderUid = request.getString("senderUid") ?: return@forEach
+                        val status = request.getString("status") ?: "pending"
+                        db.collection("users").document(senderUid).get().addOnSuccessListener { profile ->
+                            val name = profile.getString("displayName") ?: "مستخدم"
+                            val message = if (status == "accepted") "$name أصبح صديقك" else "$name أرسل لك طلب صداقة"
+                            list.addView(txt(message, 14f, C.white).apply { setPadding(dp(12), dp(14), dp(12), dp(14)) })
+                        }
+                    }
+                }.addOnFailureListener { toast("تعذر تحديث الإشعارات") }
+        }, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(action("رجوع للرئيسية") { home() }, LinearLayout.LayoutParams(-1, dp(46)))
         showScreen(root)
         db.collection("friendRequests").whereEqualTo("recipientUid", current.uid).limit(50).get()
@@ -2547,6 +2600,114 @@ private class DooshatOrbitMarkView(context: android.content.Context) : View(cont
     }
 }
 
+
+
+private class PullRefreshContainer(
+    context: android.content.Context,
+    private val scroll: ScrollView,
+    private val iconSize: Int,
+    private val tint: Int,
+    private val refresh: () -> Unit
+) : FrameLayout(context) {
+    private val density = resources.displayMetrics.density
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = tint
+        style = Paint.Style.STROKE
+        strokeWidth = 2.6f * density
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+    private val trigger = 76f * density
+    private var downY = 0f
+    private var pull = 0f
+    private var dragging = false
+    private var refreshing = false
+
+    init {
+        clipChildren = false
+        clipToPadding = false
+        setWillNotDraw(false)
+        addView(scroll, LayoutParams(-1, -1))
+    }
+
+    override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downY = event.y
+                dragging = false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val distance = event.y - downY
+                if (!refreshing && scroll.scrollY <= 0 && distance > slop && distance > kotlin.math.abs(event.x - (event.getX(0)))) {
+                    dragging = true
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                    return true
+                }
+            }
+        }
+        return super.onInterceptTouchEvent(event)
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_MOVE -> {
+                if (dragging) {
+                    pull = ((event.y - downY) * 0.55f).coerceAtMost(trigger * 1.55f)
+                    invalidate()
+                    return true
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (dragging) {
+                    val shouldRefresh = pull >= trigger
+                    dragging = false
+                    if (shouldRefresh && !refreshing) {
+                        refreshing = true
+                        pull = trigger
+                        invalidate()
+                        refresh()
+                        postDelayed({
+                            refreshing = false
+                            pull = 0f
+                            invalidate()
+                        }, 1400)
+                    } else {
+                        pull = 0f
+                        invalidate()
+                    }
+                    parent?.requestDisallowInterceptTouchEvent(false)
+                    return true
+                }
+            }
+        }
+        return true
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        if (pull <= 0f) return
+        val cx = width / 2f
+        val cy = (18f * density + pull * 0.42f).coerceAtMost(82f * density)
+        val radius = 9f * density
+        val progress = (pull / trigger).coerceIn(0f, 1f)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 2.6f * density
+        canvas.drawArc(cx - radius, cy - radius, cx + radius, cy + radius,
+            -90f, 70f + 285f * progress, false, paint)
+        paint.style = Paint.Style.FILL
+        val angle = Math.toRadians((-90.0 + 70.0 + 285.0 * progress))
+        val ax = cx + kotlin.math.cos(angle).toFloat() * radius
+        val ay = cy + kotlin.math.sin(angle).toFloat() * radius
+        val path = android.graphics.Path().apply {
+            moveTo(ax, ay)
+            lineTo(ax - 5f * density, ay - 1f * density)
+            lineTo(ax - 1f * density, ay - 5f * density)
+            close()
+        }
+        canvas.drawPath(path, paint)
+        if (progress < 0.12f) canvas.drawCircle(cx, cy, 2.5f * density, paint)
+    }
+}
 
 private class ProfileCropView(
     context: android.content.Context,
