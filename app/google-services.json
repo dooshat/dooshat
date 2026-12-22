@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "372793964198",
+    "project_id": "eldoshm",
+    "storage_bucket": "eldoshm.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:372793964198:android:ed3397645609f4467e2667",
+        "android_client_info": {
+          "package_name": "com.dooshat.social"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAzWd-gGRn100MJnlvRFO-KsHlfCNCwfLE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
