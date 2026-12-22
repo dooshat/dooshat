@@ -104,7 +104,7 @@ class MainActivity : Activity() {
         root.addView(phone, LinearLayout.LayoutParams(-1, dp(54)))
         root.addView(action("إرسال كود التحقق") {
             val value = phone.text.toString().trim().replace(" ", "")
-            if (!value.matches(Regex("^\\\\+[1-9][0-9]{7,14}$"))) {
+            if (!value.matches(Regex("^\\+[1-9][0-9]{7,14}$"))) {
                 toast("اكتب الرقم بالصيغة الدولية، مثال +201xxxxxxxxx")
             } else {
                 phoneNumber = value
