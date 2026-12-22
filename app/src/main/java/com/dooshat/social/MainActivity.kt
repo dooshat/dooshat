@@ -300,10 +300,10 @@ class MainActivity : Activity() {
                     getSharedPreferences("dooshat_settings", MODE_PRIVATE).edit().putBoolean("remember_me", remember).apply()
                     val user = auth.currentUser
                     if (user != null && !user.isEmailVerified) {
-                        user.sendEmailVerification().addOnCompleteListener {
-                            emailVerificationScreen(email)
-                            toast("أكد بريدك الإلكتروني من الرسالة التي أرسلناها لك")
-                        }
+                        // لا تعِد إرسال رسالة التحقق تلقائيًا عند كل محاولة دخول؛
+                        // الإرسال المتكرر قد يفعّل حدود Firebase المؤقتة.
+                        emailVerificationScreen(email)
+                        toast("افتح رسالة التأكيد الموجودة في بريدك، أو اطلب إعادة الإرسال يدويًا")
                     } else handler.postDelayed({ checkProfile() }, 500)
                 } else { loginScreen(); toast("تعذر تسجيل الدخول. راجع البيانات وتفعيل Email/Password في Firebase") }
             }
@@ -463,8 +463,14 @@ class MainActivity : Activity() {
         root.addView(action("إعادة إرسال رسالة التأكيد") {
             val user = auth.currentUser
             if (user == null) { loginScreen(); return@action }
-            user.sendEmailVerification().addOnSuccessListener { toast("تم إرسال رسالة تأكيد جديدة") }
-                .addOnFailureListener { toast("تعذر الإرسال الآن. حاول بعد قليل") }
+            user.sendEmailVerification().addOnSuccessListener {
+                toast("تم إرسال رسالة تأكيد جديدة. راجع الوارد والرسائل غير المرغوب فيها")
+            }.addOnFailureListener { error ->
+                val code = (error as? com.google.firebase.auth.FirebaseAuthException)?.errorCode
+                    ?: error.javaClass.simpleName
+                val detail = error.localizedMessage ?: "خطأ غير معروف"
+                toast("فشل إرسال التأكيد ($code): $detail")
+            }
         }, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(10) })
         root.addView(txt("تسجيل الخروج والعودة", 14f, C.blue).apply {
             gravity = Gravity.CENTER; setPadding(0, dp(18), 0, 0)
