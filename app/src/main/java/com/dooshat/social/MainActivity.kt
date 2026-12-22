@@ -45,12 +45,13 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 private object C {
-    const val bg = 0xFFFFFFFF.toInt()
-    const val panel = 0xFFF1F5F9.toInt()
-    const val blue = 0xFF72D3A0.toInt()
-    const val silver = 0xFF527564.toInt()
-    const val muted = 0xFF71877A.toInt()
-    const val white = 0xFF172B42.toInt()
+    var darkMode = false
+    val bg: Int get() = if (darkMode) 0xFF101820.toInt() else 0xFFFFFFFF.toInt()
+    val panel: Int get() = if (darkMode) 0xFF1B2936.toInt() else 0xFFF1F5F9.toInt()
+    val blue: Int get() = 0xFF72D3A0.toInt()
+    val silver: Int get() = if (darkMode) 0xFFB7C9C0.toInt() else 0xFF527564.toInt()
+    val muted: Int get() = if (darkMode) 0xFF9BAEAA.toInt() else 0xFF71877A.toInt()
+    val white: Int get() = if (darkMode) 0xFFF3F7F5.toInt() else 0xFF172B42.toInt()
 }
 
 class MainActivity : Activity() {
@@ -104,6 +105,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        C.darkMode = getSharedPreferences("dooshat_settings", MODE_PRIVATE).getBoolean("dark_mode", false)
         window.statusBarColor = C.bg
         window.navigationBarColor = C.bg
         window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
@@ -921,14 +923,19 @@ class MainActivity : Activity() {
         val top = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(18), dp(8), dp(18), dp(8))
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            background = shape(C.panel, if (C.darkMode) 0xFF344B48.toInt() else 0xFFDDEFE4.toInt(), 1)
+            elevation = dp(3).toFloat()
         }
-        top.addView(txt("DOOSHAT", 23f, C.white, true).apply { letterSpacing = 0.10f },
-            LinearLayout.LayoutParams(0, dp(48), 1f))
+        top.addView(OrbitLogoView(this), LinearLayout.LayoutParams(dp(42), dp(42)))
+        top.addView(txt("DOOSHAT", 22f, C.white, true).apply { letterSpacing = 0.10f },
+            LinearLayout.LayoutParams(0, dp(48), 1f).apply { leftMargin = dp(7) })
         top.addView(topIcon("⌕") { toast("البحث هيتفعل في المرحلة القادمة") })
         top.addView(topIcon("♧") { notificationsScreen() })
         top.addView(topIcon("⚙") { root.performDrawerSwipe(true) })
-        content.addView(top)
+        content.addView(top, LinearLayout.LayoutParams(-1, dp(62)).apply {
+            leftMargin = dp(10); rightMargin = dp(10); topMargin = dp(6); bottomMargin = dp(8)
+        })
 
         val scroll = ScrollView(this)
         val body = LinearLayout(this).apply {
@@ -996,6 +1003,27 @@ class MainActivity : Activity() {
             }
             items.addView(item, LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(8) })
         }
+        val themeItem = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), 0, dp(14), 0)
+            background = shape(C.panel, if (C.darkMode) 0xFF344B48.toInt() else 0xFFDDEFE4.toInt(), 1)
+            val label = txt("الوضع الداكن", 15f, C.white, true)
+            addView(label, LinearLayout.LayoutParams(0, -1, 1f))
+            val switch = Switch(this@MainActivity).apply {
+                isChecked = C.darkMode
+                text = if (C.darkMode) "مفعّل" else "متوقف"
+                setOnCheckedChangeListener { _, checked ->
+                    C.darkMode = checked
+                    getSharedPreferences("dooshat_settings", MODE_PRIVATE).edit().putBoolean("dark_mode", checked).apply()
+                    window.statusBarColor = C.bg
+                    window.navigationBarColor = C.bg
+                    home()
+                }
+            }
+            addView(switch)
+        }
+        items.addView(themeItem, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(10) })
         scroll.addView(items)
         panel.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         val versionName = try {
@@ -2207,21 +2235,25 @@ private class OrbitLogoView(activity: Activity) : View(activity) {
         super.onDraw(canvas)
         val cx = width / 2f; val cy = height / 2f
         val radius = width.coerceAtMost(height) * 0.34f
-        paint.style = Paint.Style.STROKE; paint.strokeWidth = 2.5f; paint.color = 0x5572D3A0
-        canvas.drawCircle(cx, cy, radius + 15f, paint)
-        paint.strokeWidth = 1.5f; paint.color = 0x6688BDA0
-        canvas.drawCircle(cx, cy, radius - 12f, paint)
-        paint.style = Paint.Style.FILL; paint.textAlign = Paint.Align.CENTER
+        paint.style = Paint.Style.STROKE
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeWidth = 2.8f
+        paint.color = if (C.darkMode) 0xFFEAF4EF.toInt() else 0xFF72B994.toInt()
+        canvas.drawCircle(cx, cy, radius + 13f, paint)
+        paint.strokeWidth = 1.8f
+        canvas.drawArc(cx - radius + 3f, cy - radius + 3f, cx + radius - 3f, cy + radius - 3f,
+            angle, 245f, false, paint)
+        paint.style = Paint.Style.FILL
+        paint.textAlign = Paint.Align.CENTER
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        paint.textSize = radius * 1.65f; paint.color = C.white
-        canvas.drawText("D", cx, cy + radius * 0.55f, paint)
-        for (i in 0 until 8) {
-            val a = Math.toRadians(angle + i * 45.0)
-            val orbit = radius + 15f
-            val x = cx + cos(a).toFloat() * orbit
-            val y = cy + sin(a).toFloat() * orbit
-            paint.color = if (i % 2 == 0) 0xFF72D3A0.toInt() else 0xFFD5EBDD.toInt()
-            canvas.drawCircle(x, y, if (i % 2 == 0) 5.5f else 3.5f, paint)
+        paint.textSize = radius * 1.72f
+        paint.color = if (C.darkMode) 0xFFFFFFFF.toInt() else 0xFF172B25.toInt()
+        canvas.drawText("D", cx, cy + radius * 0.56f, paint)
+        // ثلاث نقاط تمثل المستخدمين داخل الشعار.
+        val dotY = cy + radius * 0.03f
+        for (i in -1..1) {
+            paint.color = if (C.darkMode) 0xFFEAF4EF.toInt() else 0xFF72B994.toInt()
+            canvas.drawCircle(cx + i * radius * 0.43f, dotY, radius * 0.105f, paint)
         }
     }
 
