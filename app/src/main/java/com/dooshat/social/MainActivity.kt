@@ -94,11 +94,6 @@ class MainActivity : Activity() {
     }
 
     private fun authOrNull(): FirebaseAuth? = if (::auth.isInitialized) auth else null
-    override fun onResume() {
-        super.onResume()
-        if (::auth.isInitialized && auth.currentUser != null) startPresence()
-    }
-
     override fun onPause() {
         stopPresence()
         super.onPause()
@@ -223,6 +218,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (::auth.isInitialized && auth.currentUser != null) startPresence()
         val file = pendingUpdateFile
         if (file != null && file.exists() && (android.os.Build.VERSION.SDK_INT < 26 || packageManager.canRequestPackageInstalls())) {
             pendingUpdateFile = null
@@ -1671,7 +1667,7 @@ class MainActivity : Activity() {
                                 val name = profile.getString("displayName") ?: "مستخدم DOOSHAT"
                                 val username = profile.getString("username") ?: ""
                                 when (mode) {
-                                    "incoming" -> results.addView(friendUserRow(name, username, "قبول الطلب") {
+                                    "incoming" -> results.addView(friendUserRow(name, username, "قبول الطلب", {
                                         request.reference.update("status", "accepted", "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
                                             .addOnSuccessListener { toast("تم قبول طلب الصداقة"); loadFriendRequests(uid, results, mode) }
                                             .addOnFailureListener { toast("تعذر قبول الطلب. راجع قواعد Firestore") }
