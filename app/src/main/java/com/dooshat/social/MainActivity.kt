@@ -11,6 +11,8 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.view.Gravity
 import android.view.View
+import android.view.MotionEvent
+import android.widget.FrameLayout
 import android.view.animation.LinearInterpolator
 import android.widget.*
 import android.graphics.drawable.GradientDrawable
@@ -243,7 +245,24 @@ class MainActivity : Activity() {
          .addOnFailureListener { e -> if (e.message?.contains("USERNAME_TAKEN") == true) toast("اسم المستخدم محجوز") else toast("تعذر حفظ الحساب") }
     }
     private fun home() {
-        val root = LinearLayout(this).apply {
+        lateinit var drawer: View
+        lateinit var shade: View
+        var drawerOpen = false
+        val root = SwipeFrameLayout(this) { open ->
+            if (open && !drawerOpen) {
+                drawerOpen = true
+                shade.visibility = View.VISIBLE
+                shade.animate().alpha(1f).setDuration(180).start()
+                drawer.animate().translationX(0f).setDuration(220).start()
+            } else if (!open && drawerOpen) {
+                drawerOpen = false
+                drawer.animate().translationX(dp(310).toFloat()).setDuration(220).withEndAction {
+                    shade.visibility = View.GONE
+                }.start()
+                shade.animate().alpha(0f).setDuration(180).start()
+            }
+        }.apply { setBackgroundColor(C.bg) }
+        val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(C.bg)
         }
@@ -256,8 +275,8 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(0, dp(48), 1f))
         top.addView(topIcon("⌕") { toast("البحث هيتفعل في المرحلة القادمة") })
         top.addView(topIcon("♧") { toast("الإشعارات هتتربط قريبًا") })
-        top.addView(topIcon("⚙") { settingsScreen() })
-        root.addView(top)
+        top.addView(topIcon("⚙") { root.performDrawerSwipe(true) })
+        content.addView(top)
 
         val scroll = ScrollView(this)
         val body = LinearLayout(this).apply {
@@ -277,9 +296,65 @@ class MainActivity : Activity() {
         body.addView(feed)
         loadFeed(feed)
         scroll.addView(body)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(bottomBar())
+        content.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        content.addView(bottomBar())
+        root.addView(content, FrameLayout.LayoutParams(-1, -1))
+        shade = View(this).apply {
+            setBackgroundColor(0x66000000)
+            alpha = 0f
+            visibility = View.GONE
+            setOnClickListener { root.performDrawerSwipe(false) }
+        }
+        root.addView(shade, FrameLayout.LayoutParams(-1, -1))
+        drawer = settingsDrawer()
+        drawer.translationX = dp(310).toFloat()
+        root.addView(drawer, FrameLayout.LayoutParams(dp(300), -1, Gravity.RIGHT))
         setContentView(root)
+    }
+
+    private fun settingsDrawer(): View {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(C.bg)
+            elevation = dp(12).toFloat()
+            setPadding(dp(16), dp(26), dp(16), dp(14))
+        }
+        panel.addView(txt("الإعدادات والخصوصية", 21f, C.white, true).apply {
+            setPadding(0, 0, 0, dp(18))
+        })
+        val scroll = ScrollView(this)
+        val items = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val labels = listOf("حسابي", "تعديل الملف الشخصي", "الخصوصية", "الأمان وتسجيل الدخول", "الإشعارات", "حظر المستخدمين", "المساعدة والإبلاغ", "حول DOOSHAT")
+        labels.forEach { label ->
+            val item = TextView(this).apply {
+                text = label
+                textSize = 15f
+                setTextColor(C.white)
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(14), 0, dp(14), 0)
+                background = shape(C.panel, 0xFFE2E8F0.toInt(), 1)
+                setOnClickListener {
+                    when (label) {
+                        "حسابي" -> accountScreen()
+                        else -> simpleSection(label, "إعدادات هذا القسم سيتم تفعيلها في المراحل القادمة.")
+                    }
+                }
+            }
+            items.addView(item, LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(8) })
+        }
+        scroll.addView(items)
+        panel.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        val versionName = try {
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0.1"
+        } catch (_: Exception) { "1.0.1" }
+        panel.addView(View(this).apply { setBackgroundColor(0xFFE2E8F0.toInt()) },
+            LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(10); bottomMargin = dp(12) })
+        panel.addView(txt("DOOSHAT", 13f, C.blue, true).apply { gravity = Gravity.CENTER })
+        panel.addView(txt("الإصدار $versionName", 12f, C.muted).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(5), 0, dp(4))
+        })
+        return panel
     }
 
     private fun stories(): View {
@@ -540,6 +615,49 @@ class MainActivity : Activity() {
         handler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
+}
+
+private class SwipeFrameLayout(
+    context: android.content.Context,
+    private val onDrawerSwipe: (Boolean) -> Unit
+) : FrameLayout(context) {
+    private var downX = 0f
+    private var downY = 0f
+    private var handledSwipe = false
+
+    fun performDrawerSwipe(open: Boolean) = onDrawerSwipe(open)
+
+    override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = event.x
+                downY = event.y
+                handledSwipe = false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = event.x - downX
+                val dy = event.y - downY
+                if (kotlin.math.abs(dx) > dp(42) && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.25f) {
+                    handledSwipe = true
+                    return true
+                }
+            }
+        }
+        return super.onInterceptTouchEvent(event)
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_UP && handledSwipe) {
+            val dx = event.x - downX
+            if (dx < -dp(42)) onDrawerSwipe(true)
+            else if (dx > dp(42)) onDrawerSwipe(false)
+            handledSwipe = false
+            return true
+        }
+        return true
+    }
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 }
 
 private class OrbitLogoView(activity: Activity) : View(activity) {
