@@ -1081,7 +1081,13 @@ class MainActivity : Activity() {
             setPadding(dp(18), dp(22), dp(18), dp(18))
             setBackgroundColor(C.bg)
         }
+        root.addView(homeShortcut())
         root.addView(txt("الأصدقاء", 24f, C.white, true))
+        val friendCount = txt("عدد أصدقائك: ...", 13f, C.silver)
+        root.addView(friendCount.apply { setPadding(0, dp(5), 0, dp(8)) })
+        loadFriendUids(user.uid) { ids -> friendCount.text = "عدد أصدقائك: ${ids.size}" }
+        root.addView(action("＋ إنشاء مجموعة") { createGroupScreen(user.uid) },
+            LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(4) })
         val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val searchRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val search = EditText(this).apply {
@@ -1109,9 +1115,49 @@ class MainActivity : Activity() {
         tab("أصدقائي") { loadFriendRequests(user.uid, results, "friends") }
         root.addView(tabs)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(action("رجوع للرئيسية") { home() }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(10) })
         showScreen(root)
-        loadFriendRequests(user.uid, results, "incoming")
+        loadFriendRequests(user.uid, results, "friends")
+    }
+
+    private fun createGroupScreen(currentUid: String) {
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(16)); setBackgroundColor(C.bg) }
+        root.addView(homeShortcut())
+        root.addView(txt("إنشاء مجموعة", 22f, C.white, true))
+        val groupName = EditText(this).apply {
+            hint = "اسم المجموعة"; setSingleLine(true); setTextColor(C.white); setHintTextColor(C.muted)
+            background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), 0, dp(12), 0)
+        }
+        root.addView(groupName, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(12) })
+        root.addView(txt("اختار الأصدقاء اللي هتضيفهم", 14f, C.silver).apply { setPadding(0, dp(12), 0, dp(8)) })
+        val selected = mutableSetOf<String>()
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(action("إنشاء المجموعة") {
+            val title = groupName.text.toString().trim()
+            if (title.length < 2) toast("اكتب اسم المجموعة")
+            else if (selected.isEmpty()) toast("اختار صديقًا واحدًا على الأقل")
+            else db.collection("groups").add(hashMapOf(
+                "name" to title, "memberUids" to (selected + currentUid).toList(),
+                "createdBy" to currentUid, "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+            )).addOnSuccessListener { toast("تم إنشاء المجموعة"); friendsScreen() }
+                .addOnFailureListener { e -> toast("تعذر إنشاء المجموعة: ${e.localizedMessage ?: "راجع قواعد Firestore"}") }
+        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+        loadFriendUids(currentUid) { ids ->
+            if (ids.isEmpty()) list.addView(txt("لا يوجد أصدقاء لإضافتهم للمجموعة.", 13f, C.muted))
+            ids.forEach { friendUid ->
+                db.collection("users").document(friendUid).get().addOnSuccessListener { profile ->
+                    if (profile.exists()) {
+                        val check = CheckBox(this).apply {
+                            text = profile.getString("displayName") ?: "صديق"
+                            setTextColor(C.white)
+                            setOnCheckedChangeListener { _, checked -> if (checked) selected.add(friendUid) else selected.remove(friendUid) }
+                        }
+                        list.addView(check)
+                    }
+                }
+            }
+        }
+        showScreen(root)
     }
 
     private fun searchFriends(raw: String, results: LinearLayout) {
@@ -1474,7 +1520,8 @@ class MainActivity : Activity() {
         db.collection("users").document(uid).get().addOnSuccessListener { doc ->
             if (!doc.exists()) { toast("الملف الشخصي غير موجود"); return@addOnSuccessListener }
             val own = auth.currentUser?.uid == uid
-            val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(C.bg) }
+            val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(C.bg); setPadding(dp(14), dp(6), dp(14), 0) }
+            root.addView(homeShortcut())
             val scroll = ScrollView(this)
             val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(20)) }
             val cover = ImageView(this).apply {
@@ -1522,7 +1569,7 @@ class MainActivity : Activity() {
                 }.addOnFailureListener { posts.addView(txt("تعذر تحميل المنشورات.", 13f, C.muted)) }
             scroll.addView(body)
             root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-            root.addView(action("رجوع") { if (own) accountScreen() else friendsScreen() }, LinearLayout.LayoutParams(-1, dp(48)))
+            root.addView(action("⌂ الرئيسية") { screenStack.clear(); home() }, LinearLayout.LayoutParams(-1, dp(48)))
             showScreen(root)
         }.addOnFailureListener { toast("تعذر تحميل الملف الشخصي") }
     }
@@ -1623,15 +1670,30 @@ class MainActivity : Activity() {
 
 
     private fun bottomBar(): View {
-        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(dp(4), dp(8), dp(4), dp(8)); setBackgroundColor(C.panel) }
-        val labels = listOf("⌂\nالرئيسية", "♧\nالأصدقاء", "+\nإضافة", "✉\nالرسائل", "◉\nحسابي")
-        labels.forEachIndexed { index, title ->
+        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(dp(4), dp(5), dp(4), dp(5)); setBackgroundColor(C.panel) }
+        val icons = listOf("⌂", "♧", "＋", "✉", "◉")
+        val descriptions = listOf("الرئيسية", "الأصدقاء", "إضافة منشور", "الرسائل", "حسابي")
+        icons.forEachIndexed { index, symbol ->
             bar.addView(TextView(this).apply {
-                text = title; gravity = Gravity.CENTER; textSize = 11f; setTextColor(if (index == 0) C.blue else C.muted)
-                setOnClickListener { when (index) { 0 -> { screenStack.clear(); home() }; 1 -> friendsScreen(); 2 -> createPostScreen(); 3 -> simpleSection("الرسائل", "محادثاتك الخاصة."); 4 -> accountScreen() } }
+                text = symbol; contentDescription = descriptions[index]; gravity = Gravity.CENTER; textSize = 27f
+                setTextColor(if (index == 0) C.blue else C.muted)
+                setOnClickListener { when (index) {
+                    0 -> { screenStack.clear(); home() }
+                    1 -> friendsScreen()
+                    2 -> createPostScreen()
+                    3 -> simpleSection("الرسائل", "افتح محادثة من بروفايل صديقك.")
+                    4 -> accountScreen()
+                } }
             }, LinearLayout.LayoutParams(0, dp(48), 1f))
         }
         return bar
+    }
+
+    private fun homeShortcut(): View {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, dp(8)) }
+        row.addView(txt("DOOSHAT", 19f, C.white, true), LinearLayout.LayoutParams(0, dp(44), 1f))
+        row.addView(topIcon("⌂") { screenStack.clear(); home() })
+        return row
     }
     private fun topIcon(symbol: String, click: () -> Unit): View =
         TextView(this).apply {
