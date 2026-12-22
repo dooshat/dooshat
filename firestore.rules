@@ -180,18 +180,20 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // رسائل المحادثة: صلاحية الوصول تعتمد على عضوية المستخدم في مستند المحادثة.
+    // رسائل المحادثة الخاصة: القراءة للطرفين المسجلين في مستند المحادثة فقط.
     match /chats/{chatId}/messages/{messageId} {
-      function isChatParticipant() {
+      function chatExists() {
         return request.auth != null
-          && exists(/databases/$(database)/documents/chats/$(chatId))
-          && get(/databases/$(database)/documents/chats/$(chatId))
-            .data.participantUids is list
-          && get(/databases/$(database)/documents/chats/$(chatId))
-            .data.participantUids.hasAny([request.auth.uid]);
+          && exists(/databases/$(database)/documents/chats/$(chatId));
       }
 
-      allow read: if isChatParticipant();
+      function isChatParticipant() {
+        return chatExists()
+          && get(/databases/$(database)/documents/chats/$(chatId)).data.participantUids is list
+          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantUids;
+      }
+
+      allow get, list: if isChatParticipant();
 
       allow create: if isChatParticipant()
         && request.resource.data.keys().hasAll([
@@ -203,8 +205,7 @@ service cloud.firestore {
         && request.resource.data.senderUid == request.auth.uid
         && request.resource.data.recipientUid is string
         && request.resource.data.recipientUid != request.auth.uid
-        && get(/databases/$(database)/documents/chats/$(chatId))
-          .data.participantUids.hasAny([request.resource.data.recipientUid])
+        && request.resource.data.recipientUid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantUids
         && request.resource.data.text is string
         && request.resource.data.text.size() > 0
         && request.resource.data.text.size() <= 5000
