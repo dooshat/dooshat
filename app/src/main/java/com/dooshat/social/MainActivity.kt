@@ -1188,43 +1188,128 @@ class MainActivity : Activity() {
     private fun refreshFriendButton(targetUid: String, container: LinearLayout) {
         val currentUid = auth.currentUser?.uid ?: return
         container.removeAllViews()
-        val requestIds = listOf("${currentUid}_${targetUid}", "${targetUid}_${currentUid}")
-        val refs = requestIds.map { db.collection("friendRequests").document(it) }
+        val queries = listOf(
+            db.collection("friendRequests").whereEqualTo("senderUid", currentUid).whereEqualTo("recipientUid", targetUid),
+            db.collection("friendRequests").whereEqualTo("senderUid", targetUid).whereEqualTo("recipientUid", currentUid)
+        )
+        val found = mutableListOf<com.google.firebase.firestore.DocumentSnapshot>()
         var completed = 0
-        var accepted = false
-        var incomingPending = false
-        var outgoingPending = false
-        refs.forEachIndexed { index, ref ->
-            ref.get().addOnSuccessListener { doc ->
-                if (doc.exists()) when (doc.getString("status")) {
-                    "accepted" -> accepted = true
-                    "pending" -> if (index == 0) outgoingPending = true else incomingPending = true
-                }
+        queries.forEach { query ->
+            query.limit(1).get().addOnSuccessListener { snapshot ->
+                found.addAll(snapshot.documents)
                 completed++
-                if (completed == refs.size) {
-                    container.removeAllViews()
-                    val label = when {
-                        accepted -> "✓ صديق"
-                        incomingPending -> "قبول طلب الصداقة"
-                        outgoingPending -> "✓ طلب مُرسل"
-                        else -> "＋ إضافة صديق"
+                if (completed == queries.size) {
+                    val accepted = found.firstOrNull { it.getString("status") == "accepted" }
+                    val incoming = found.firstOrNull {
+                        it.getString("status") == "pending" && it.getString("recipientUid") == currentUid
                     }
-                    container.addView(action(label) {
-                        when {
-                            accepted -> toast("هذا الشخص ضمن أصدقائك بالفعل")
-                            incomingPending -> refs[1].update("status", "accepted", "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
-                                .addOnSuccessListener { toast("أصبحتما أصدقاء"); refreshFriendButton(targetUid, container) }
-                                .addOnFailureListener { toast("تعذر قبول الطلب") }
-                            outgoingPending -> toast("طلب الصداقة قيد الانتظار")
-                            else -> sendFriendRequest(targetUid).also { container.postDelayed({ refreshFriendButton(targetUid, container) }, 900) }
-                        }
-                    }, LinearLayout.LayoutParams(-1, dp(48)))
+                    val outgoing = found.firstOrNull {
+                        it.getString("status") == "pending" && it.getString("senderUid") == currentUid
+                    }
+                    container.removeAllViews()
+                    if (accepted != null) {
+                        container.addView(action("✓ صديق") { toast("هذا الشخص ضمن أصدقائك بالفعل") },
+                            LinearLayout.LayoutParams(-1, dp(46)))
+                        container.addView(action("مراسلة") { openChat(targetUid) },
+                            LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+                    } else if (incoming != null) {
+                        container.addView(action("قبول طلب الصداقة") {
+                            it@ run {
+                                incoming.reference.update(
+                                    "status", "accepted",
+                                    "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp()
+                                ).addOnSuccessListener {
+                                    toast("تم قبول طلب الصداقة")
+                                    refreshFriendButton(targetUid, container)
+                                }.addOnFailureListener { e ->
+                                    toast("فشل قبول الطلب: ${e.localizedMessage ?: "تحقق من قواعد Firestore"}")
+                                }
+                            }
+                        }, LinearLayout.LayoutParams(-1, dp(46)))
+                    } else if (outgoing != null) {
+                        container.addView(action("✓ طلب مُرسل") { toast("طلب الصداقة قيد الانتظار") },
+                            LinearLayout.LayoutParams(-1, dp(46)))
+                    } else {
+                        container.addView(action("＋ إضافة صديق") { sendFriendRequest(targetUid) },
+                            LinearLayout.LayoutParams(-1, dp(46)))
+                    }
                 }
-            }.addOnFailureListener {
+            }.addOnFailureListener { e ->
                 completed++
-                if (completed == refs.size) container.addView(action("＋ إضافة صديق") { sendFriendRequest(targetUid) }, LinearLayout.LayoutParams(-1, dp(48)))
+                if (completed == queries.size) {
+                    container.removeAllViews()
+                    container.addView(txt("تعذر التحقق من حالة الصداقة: ${e.localizedMessage ?: "راجع قواعد Firestore"}", 12f, C.muted))
+                }
             }
         }
+    }
+
+    private fun openChat(otherUid: String) {
+        val current = auth.currentUser ?: run { loginScreen(); return }
+        if (current.uid == otherUid) { toast("لا يمكنك مراسلة نفسك"); return }
+        val chatId = listOf(current.uid, otherUid).sorted().joinToString("_")
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(16), dp(14), dp(12))
+            setBackgroundColor(C.bg)
+        }
+        root.addView(txt("المراسلة", 22f, C.white, true))
+        val messages = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val scroll = ScrollView(this).apply { addView(messages) }
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(12) })
+        val composer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val input = EditText(this).apply {
+            hint = "اكتب رسالتك..."
+            setTextColor(C.white); setHintTextColor(C.muted); textSize = 14f
+            background = shape(C.panel, 0xFFD6EEE0.toInt(), 1)
+            setPadding(dp(10), 0, dp(10), 0)
+        }
+        composer.addView(input, LinearLayout.LayoutParams(0, dp(48), 1f))
+        composer.addView(action("إرسال") {
+            val message = input.text.toString().trim()
+            if (message.isNotEmpty()) {
+                val data = hashMapOf<String, Any>(
+                    "senderUid" to current.uid,
+                    "recipientUid" to otherUid,
+                    "text" to message,
+                    "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                )
+                db.collection("chats").document(chatId).collection("messages").add(data)
+                    .addOnSuccessListener { input.setText("") }
+                    .addOnFailureListener { e -> toast("تعذر إرسال الرسالة: ${e.localizedMessage ?: "تحقق من قواعد Firestore"}") }
+            }
+        }, LinearLayout.LayoutParams(dp(78), dp(48)).apply { marginStart = dp(8) })
+        root.addView(composer, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(8) })
+        root.addView(action("رجوع للبروفايل") { profileScreen(otherUid) },
+            LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+        showScreen(root)
+        db.collection("chats").document(chatId).collection("messages")
+            .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.ASCENDING)
+            .limit(200).addSnapshotListener { snapshot, error ->
+                messages.removeAllViews()
+                if (error != null) {
+                    messages.addView(txt("تعذر تحميل المحادثة. راجع قواعد Firestore.", 13f, C.muted))
+                    return@addSnapshotListener
+                }
+                if (snapshot == null || snapshot.isEmpty) {
+                    messages.addView(txt("ابدأ المحادثة برسالة لطيفة.", 13f, C.muted))
+                } else {
+                    snapshot.documents.forEach { item ->
+                        val mine = item.getString("senderUid") == current.uid
+                        val bubble = panel().apply {
+                            setPadding(dp(12), dp(9), dp(12), dp(9))
+                            addView(txt(item.getString("text") ?: "", 14f, C.white))
+                        }
+                        val params = LinearLayout.LayoutParams(-1, -2).apply {
+                            bottomMargin = dp(7)
+                            marginStart = if (mine) dp(34) else 0
+                            marginEnd = if (mine) 0 else dp(34)
+                        }
+                        messages.addView(bubble, params)
+                    }
+                    scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+                }
+            }
     }
 
     private fun sendFriendRequest(recipientUid: String) {
@@ -1418,9 +1503,9 @@ class MainActivity : Activity() {
             if (own) {
                 body.addView(action("تعديل الملف الشخصي") { editProfileScreen(uid) }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(14) })
             } else {
-                val friendAction = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-                body.addView(friendAction, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(14) })
-                refreshFriendButton(uid, friendAction)
+                val profileActions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                body.addView(profileActions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+                refreshFriendButton(uid, profileActions)
                 body.addView(action("حظر هذا المستخدم") { confirmBlockUser(uid, name) }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
             }
             body.addView(txt("المنشورات", 17f, C.white, true).apply { setPadding(0, dp(20), 0, dp(10)) })
