@@ -28,11 +28,12 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.DOOSHAT_KEYSTORE_BASE64 }}
         run: |
           test -n "$KEYSTORE_BASE64"
-          echo "$KEYSTORE_BASE64" | base64 --decode > dooshat-release.jks
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$GITHUB_WORKSPACE/dooshat-release.jks"
+          test -s "$GITHUB_WORKSPACE/dooshat-release.jks"
 
       - name: Build signed release APK
         env:
-          DOOSHAT_KEYSTORE_FILE: dooshat-release.jks
+          DOOSHAT_KEYSTORE_FILE: ${{ github.workspace }}/dooshat-release.jks
           DOOSHAT_KEYSTORE_PASSWORD: ${{ secrets.DOOSHAT_KEYSTORE_PASSWORD }}
           DOOSHAT_KEY_ALIAS: ${{ secrets.DOOSHAT_KEY_ALIAS }}
           DOOSHAT_KEY_PASSWORD: ${{ secrets.DOOSHAT_KEY_PASSWORD }}
