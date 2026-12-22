@@ -136,10 +136,13 @@ service cloud.firestore {
     }
 
     // بيانات قائمة المحادثات الخاصة وآخر رسالة
+    // بيانات قائمة المحادثات الخاصة وآخر رسالة
     match /chats/{chatId} {
-      allow get: if request.auth != null
-        && (
-          chatId.matches('^' + request.auth.uid + '_.*
+      // الاستعلام في التطبيق يستخدم whereArrayContains(participantUids, uid)
+      // لذلك لا يسمح بالقراءة إلا إذا كان المستخدم أحد طرفي المحادثة.
+      allow get, list: if request.auth != null
+        && resource.data.participantUids is list
+        && resource.data.participantUids.hasAny([request.auth.uid]);
 
       allow create: if request.auth != null
         && request.resource.data.keys().hasOnly([
@@ -153,6 +156,7 @@ service cloud.firestore {
         && request.resource.data.lastMessageAt == request.time;
 
       allow update: if request.auth != null
+        && resource.data.participantUids is list
         && resource.data.participantUids.hasAny([request.auth.uid])
         && request.resource.data.participantUids == resource.data.participantUids
         && request.resource.data.lastMessage is string
@@ -165,7 +169,7 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // المحادثات الخاصة: صلاحية القراءة مرتبطة بمسار المحادثة نفسه
+    // المحادثات الخاصة: السماح لطرفي المحادثة فقط بقراءة الرسائل وإرسالها.
     match /chats/{chatId}/messages/{messageId} {
       allow read: if request.auth != null
         && (
