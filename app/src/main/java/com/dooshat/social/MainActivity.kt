@@ -59,7 +59,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setBackgroundColor(C.bg)
         }
-        root.addView(OrbitLogoView(this), LinearLayout.LayoutParams(dp(190), dp(190)))
+        root.addView(ImageView(this).apply { setImageResource(R.drawable.dooshat_logo); scaleType = ImageView.ScaleType.FIT_CENTER }, LinearLayout.LayoutParams(dp(210), dp(210)))
         root.addView(txt("DOOSHAT", 30f, C.white, true).apply {
             gravity = Gravity.CENTER
             letterSpacing = 0.18f
