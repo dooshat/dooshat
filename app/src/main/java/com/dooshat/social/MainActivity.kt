@@ -60,7 +60,9 @@ class MainActivity : Activity() {
     private var pendingUpdateFile: File? = null
     private val screenStack = java.util.ArrayDeque<View>()
     private var pendingProfileImageField: String? = null
+    private var pendingPostImageData: String? = null
     private val profileImageRequest = 4107
+    private val postImageRequest = 4108
 
     private fun showScreen(screen: View, rememberCurrent: Boolean = true) {
         val content = findViewById<FrameLayout>(android.R.id.content)
@@ -473,9 +475,28 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Android")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != profileImageRequest || resultCode != RESULT_OK) return
-        val field = pendingProfileImageField ?: return
+        if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
+        if (requestCode == postImageRequest) {
+            try {
+                contentResolver.openInputStream(uri).use { stream ->
+                    val bitmap = BitmapFactory.decodeStream(stream) ?: throw IllegalStateException("الصورة غير صالحة")
+                    val scale = minOf(1f, 900f / maxOf(bitmap.width, bitmap.height))
+                    val resized = Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1), (bitmap.height * scale).toInt().coerceAtLeast(1), true)
+                    val output = ByteArrayOutputStream()
+                    var quality = 78
+                    do { output.reset(); resized.compress(android.graphics.Bitmap.CompressFormat.JPEG, quality, output); quality -= 8 } while (output.size() > 220_000 && quality >= 38)
+                    if (output.size() > 240_000) throw IllegalStateException("الصورة كبيرة؛ اختار صورة أصغر")
+                    pendingPostImageData = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+                    if (resized !== bitmap) resized.recycle()
+                    bitmap.recycle()
+                }
+                toast("تم إرفاق الصورة بالمنشور")
+            } catch (e: Exception) { toast(e.localizedMessage ?: "تعذر قراءة الصورة") }
+            return
+        }
+        if (requestCode != profileImageRequest) return
+        val field = pendingProfileImageField ?: return
         try {
             contentResolver.openInputStream(uri).use { stream ->
                 val original = BitmapFactory.decodeStream(stream) ?: throw IllegalStateException("الصورة غير صالحة")
@@ -483,31 +504,29 @@ class MainActivity : Activity() {
                 val bitmap = Bitmap.createScaledBitmap(original, (original.width * scale).toInt().coerceAtLeast(1), (original.height * scale).toInt().coerceAtLeast(1), true)
                 val output = ByteArrayOutputStream()
                 var quality = 78
-                do {
-                    output.reset()
-                    bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, quality, output)
-                    quality -= 8
-                } while (output.size() > 240_000 && quality >= 38)
-                if (output.size() > 260_000) throw IllegalStateException("حجم الصورة كبير، اختار صورة أصغر")
+                do { output.reset(); bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, quality, output); quality -= 8 } while (output.size() > 220_000 && quality >= 38)
+                if (output.size() > 240_000) throw IllegalStateException("حجم الصورة كبير، اختار صورة أصغر")
                 val encoded = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
                 val user = auth.currentUser ?: return
                 db.collection("users").document(user.uid).update(field, encoded, "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
                     .addOnSuccessListener { toast("تم تحديث الصورة"); profileScreen(user.uid) }
-                    .addOnFailureListener { toast("تعذر حفظ الصورة. قد تحتاج تحديث قواعد Firestore") }
+                    .addOnFailureListener { toast("تعذر حفظ الصورة. راجع قواعد Firestore") }
                 if (bitmap !== original) bitmap.recycle()
                 original.recycle()
             }
-        } catch (e: Exception) {
-            toast(e.localizedMessage ?: "تعذر قراءة الصورة")
-        } finally {
-            pendingProfileImageField = null
-        }
+        } catch (e: Exception) { toast(e.localizedMessage ?: "تعذر قراءة الصورة") }
+        finally { pendingProfileImageField = null }
     }
 
     private fun chooseProfileImage(field: String) {
         pendingProfileImageField = field
         val intent = Intent(Intent.ACTION_GET_CONTENT).apply { type = "image/*" }
-        startActivityForResult(Intent.createChooser(intent, "اختار صورة"), profileImageRequest)
+        startActivityForResult(Intent.createChooser(intent, if (field == "photoData") "اختار صورة شخصية" else "اختار صورة الغلاف"), profileImageRequest)
+    }
+
+    private fun choosePostImage() {
+        val intent = Intent(Intent.ACTION_GET_CONTENT).apply { type = "image/*" }
+        startActivityForResult(Intent.createChooser(intent, "اختار صورة للمنشور"), postImageRequest)
     }
 
     private fun decodeProfileImage(value: String?): android.graphics.Bitmap? {
@@ -714,47 +733,32 @@ class MainActivity : Activity() {
         card.orientation = LinearLayout.VERTICAL
         card.setPadding(dp(14), dp(14), dp(14), dp(14))
         card.addView(txt("شارك حاجة جديدة", 16f, C.white, true))
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(12), 0, 0)
-        }
-        val input = EditText(this).apply {
-            hint = "بتفكر في إيه؟"
-            textSize = 14f
-            setTextColor(C.white)
-            setHintTextColor(C.muted)
-            background = shape(C.bg, 0xFFD6EEE0.toInt(), 1)
-            setPadding(dp(12), 0, dp(12), 0)
-            isSingleLine = true
-        }
-        row.addView(input, LinearLayout.LayoutParams(0, dp(46), 1f))
+        val input = EditText(this).apply { hint = "بتفكر في إيه؟"; textSize = 14f; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.bg, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), dp(8), dp(12), dp(8)); minLines = 2; gravity = Gravity.TOP }
+        card.addView(input, LinearLayout.LayoutParams(-1, dp(76)).apply { topMargin = dp(10) })
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(8), 0, 0) }
+        row.addView(action("إضافة صورة") { choosePostImage() }, LinearLayout.LayoutParams(0, dp(44), 1f))
         row.addView(action("نشر") {
             val message = input.text.toString().trim()
-            if (message.isBlank()) toast("اكتب حاجة الأول")
-            else publishPost(message) { input.setText(""); home() }
-        }, LinearLayout.LayoutParams(dp(76), dp(46)).apply { marginStart = dp(8) })
+            val image = pendingPostImageData
+            if (message.isBlank() && image.isNullOrBlank()) toast("اكتب حاجة أو أرفق صورة")
+            else publishPost(message, image) { pendingPostImageData = null; input.setText(""); home() }
+        }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(8) })
         card.addView(row)
+        if (pendingPostImageData != null) card.addView(txt("✓ صورة مرفقة وجاهزة للنشر", 12f, C.blue).apply { setPadding(0, dp(7), 0, 0) })
         return card
     }
 
-    private fun publishPost(message: String, onPublished: () -> Unit) {
+
+
+    private fun publishPost(message: String, imageData: String? = null, onPublished: () -> Unit) {
         val user = auth.currentUser ?: run { loginScreen(); return }
-        db.collection("users").document(user.uid).get()
-            .addOnSuccessListener { profile ->
-                val author = profile.getString("displayName") ?: "مستخدم DOOSHAT"
-                val data = hashMapOf<String, Any>(
-                    "ownerUid" to user.uid,
-                    "authorName" to author,
-                    "content" to message,
-                    "visibility" to "public",
-                    "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
-                )
-                db.collection("posts").add(data)
-                    .addOnSuccessListener { toast("تم نشر منشورك"); onPublished() }
-                    .addOnFailureListener { toast("تعذر نشر المنشور. راجع قواعد Firestore") }
-            }
-            .addOnFailureListener { toast("تعذر قراءة بيانات حسابك") }
+        db.collection("users").document(user.uid).get().addOnSuccessListener { profile ->
+            val author = profile.getString("displayName") ?: "مستخدم DOOSHAT"
+            val data = hashMapOf<String, Any>("ownerUid" to user.uid, "authorName" to author, "content" to message, "visibility" to "public", "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())
+            if (!imageData.isNullOrBlank()) data["imageData"] = imageData
+            db.collection("posts").add(data).addOnSuccessListener { toast("تم نشر منشورك"); onPublished() }
+                .addOnFailureListener { toast("تعذر نشر المنشور. راجع قواعد Firestore وحجم الصورة") }
+        }.addOnFailureListener { toast("تعذر قراءة بيانات حسابك") }
     }
 
     private fun loadFeed(feed: LinearLayout) {
@@ -777,7 +781,7 @@ class MainActivity : Activity() {
                     for (doc in snapshot.documents) {
                         val author = doc.getString("authorName") ?: "مستخدم DOOSHAT"
                         val content = doc.getString("content") ?: ""
-                        feed.addView(post(doc.id, author, content))
+                        feed.addView(post(doc.id, author, content, doc.getString("ownerUid"), doc.getString("imageData")))
                     }
                 }
             }
@@ -786,19 +790,30 @@ class MainActivity : Activity() {
             }
     }
 
-    private fun post(postId: String, author: String, message: String): View {
+    private fun post(postId: String, author: String, message: String, ownerUid: String? = null, imageData: String? = null): View {
         val card = panel()
         card.orientation = LinearLayout.VERTICAL
         card.setPadding(dp(14), dp(14), dp(14), dp(12))
+        val openProfile = { if (!ownerUid.isNullOrBlank()) profileScreen(ownerUid) }
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val avatar = TextView(this).apply { text = "D"; gravity = Gravity.CENTER; textSize = 18f; setTextColor(C.white); background = shape(0xFFE5F7EC.toInt(), C.blue, 2) }
-        head.addView(avatar, LinearLayout.LayoutParams(dp(42), dp(42)))
-        val names = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, 0, 0) }
+        val avatar = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFFE5F7EC.toInt()); setStroke(dp(2), C.blue) }
+            clipToOutline = true
+            setOnClickListener { openProfile() }
+        }
+        head.addView(avatar, LinearLayout.LayoutParams(dp(44), dp(44)))
+        val names = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, 0, 0); setOnClickListener { openProfile() } }
         names.addView(txt(author, 14f, C.white, true))
         names.addView(txt("منشور عام", 11f, C.muted))
-        head.addView(names)
+        head.addView(names, LinearLayout.LayoutParams(0, -2, 1f))
         card.addView(head)
-        card.addView(txt(message, 14f, C.silver).apply { setPadding(0, dp(14), 0, dp(14)) })
+        if (!ownerUid.isNullOrBlank()) db.collection("users").document(ownerUid).get().addOnSuccessListener { profile -> decodeProfileImage(profile.getString("photoData"))?.let { avatar.setImageBitmap(it) } }
+        if (message.isNotBlank()) card.addView(txt(message, 14f, C.silver).apply { setPadding(0, dp(14), 0, dp(8)) })
+        decodeProfileImage(imageData)?.let { bitmap ->
+            val image = ImageView(this).apply { setImageBitmap(bitmap); scaleType = ImageView.ScaleType.CENTER_CROP; adjustViewBounds = true }
+            card.addView(image, LinearLayout.LayoutParams(-1, dp(230)).apply { topMargin = dp(8); bottomMargin = dp(10) })
+        }
         card.addView(View(this).apply { setBackgroundColor(0xFFDDEFE4.toInt()) }, LinearLayout.LayoutParams(-1, dp(1)))
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         val likeButton = TextView(this).apply { text = "♡ إعجاب"; textSize = 12f; gravity = Gravity.CENTER; setTextColor(C.muted) }
@@ -807,10 +822,12 @@ class MainActivity : Activity() {
         likeButton.setOnClickListener { toggleLike(postId, likeButton) }
         actions.addView(likeButton, LinearLayout.LayoutParams(0, dp(42), 1f))
         actions.addView(TextView(this).apply { text = "◯ تعليق"; textSize = 12f; gravity = Gravity.CENTER; setTextColor(C.muted); setOnClickListener { commentsDialog(postId) } }, LinearLayout.LayoutParams(0, dp(42), 1f))
-        actions.addView(TextView(this).apply { text = "↗ مشاركة"; textSize = 12f; gravity = Gravity.CENTER; setTextColor(C.muted); setOnClickListener { toast("مشاركة المنشور هتتضاف في مرحلة قادمة") } }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        actions.addView(TextView(this).apply { text = "↗ مشاركة"; textSize = 12f; gravity = Gravity.CENTER; setTextColor(C.muted); setOnClickListener { toast("مشاركة المنشور هتتضاف لاحقًا") } }, LinearLayout.LayoutParams(0, dp(42), 1f))
         card.addView(actions)
         return card
     }
+
+
 
     private fun toggleLike(postId: String, button: TextView) {
         val user = auth.currentUser ?: run { loginScreen(); return }
@@ -1097,14 +1114,17 @@ class MainActivity : Activity() {
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 setBackground(shape(C.panel, 0xFFD6EEE0.toInt(), 1))
                 decodeProfileImage(doc.getString("coverData"))?.let { setImageBitmap(it) }
+                setOnClickListener { if (own) editProfileScreen(uid) }
             }
             body.addView(cover, LinearLayout.LayoutParams(-1, dp(170)))
             val avatar = ImageView(this).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
-                background = shape(C.panel, C.blue, 2)
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(C.panel); setStroke(dp(3), C.blue) }
+                clipToOutline = true
                 decodeProfileImage(doc.getString("photoData"))?.let { setImageBitmap(it) }
+                setOnClickListener { if (own) editProfileScreen(uid) }
             }
-            body.addView(avatar, LinearLayout.LayoutParams(dp(104), dp(104)).apply { topMargin = dp(8); marginStart = dp(14) })
+            body.addView(avatar, LinearLayout.LayoutParams(dp(112), dp(112)).apply { topMargin = dp(-42); marginStart = dp(14) })
             val name = doc.getString("displayName") ?: "مستخدم DOOSHAT"
             val username = doc.getString("username") ?: ""
             body.addView(txt(name, 22f, C.white, true).apply { setPadding(0, dp(8), 0, dp(2)) })
@@ -1124,7 +1144,7 @@ class MainActivity : Activity() {
                 .addOnSuccessListener { result ->
                     if (result.isEmpty) posts.addView(txt("لا توجد منشورات حتى الآن.", 13f, C.muted))
                     result.documents.forEach { item ->
-                        posts.addView(post(item.id, item.getString("authorName") ?: name, item.getString("content") ?: ""))
+                        posts.addView(post(item.id, item.getString("authorName") ?: name, item.getString("content") ?: "", uid, item.getString("imageData")))
                     }
                 }.addOnFailureListener { posts.addView(txt("تعذر تحميل المنشورات.", 13f, C.muted)) }
             scroll.addView(body)
@@ -1201,12 +1221,18 @@ class MainActivity : Activity() {
         root.addView(txt("إنشاء منشور", 23f, C.white, true))
         val input = EditText(this).apply { hint = "بتفكر في إيه؟"; minLines = 4; gravity = Gravity.TOP; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), dp(12), dp(12), dp(12)) }
         root.addView(input, LinearLayout.LayoutParams(-1, dp(150)).apply { topMargin = dp(16) })
+        root.addView(action(if (pendingPostImageData == null) "إضافة صورة من الجهاز" else "✓ صورة مرفقة - تغيير الصورة") { choosePostImage() }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
         root.addView(action("نشر") {
             val message = input.text.toString().trim()
-            if (message.isBlank()) toast("اكتب محتوى المنشور")
-            else publishPost(message) { home() }
-        }, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(12) }); showScreen(root)
+            val image = pendingPostImageData
+            if (message.isBlank() && image.isNullOrBlank()) toast("اكتب محتوى أو أرفق صورة")
+            else publishPost(message, image) { pendingPostImageData = null; home() }
+        }, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(12) })
+        showScreen(root)
     }
+
+
+
     private fun bottomBar(): View {
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(dp(4), dp(8), dp(4), dp(8)); setBackgroundColor(C.panel) }
         val labels = listOf("⌂\nالرئيسية", "♧\nالأصدقاء", "+\nإضافة", "✉\nالرسائل", "◉\nحسابي")
