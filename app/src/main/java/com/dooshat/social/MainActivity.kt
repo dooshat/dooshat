@@ -2308,6 +2308,16 @@ private class ZoomablePostImageView(context: android.content.Context) : ImageVie
 
     init { scaleType = ScaleType.MATRIX; imageMatrix = imageMatrixValue }
 
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        val d = drawable ?: return
+        val rect = android.graphics.RectF(0f, 0f, d.intrinsicWidth.toFloat(), d.intrinsicHeight.toFloat())
+        val target = android.graphics.RectF(0f, 0f, w.toFloat(), h.toFloat())
+        imageMatrixValue.setRectToRect(rect, target, android.graphics.Matrix.ScaleToFit.CENTER)
+        currentScale = 1f
+        imageMatrix = imageMatrixValue
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         scaleDetector.onTouchEvent(event)
         when (event.actionMasked) {
