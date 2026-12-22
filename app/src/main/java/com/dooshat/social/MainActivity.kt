@@ -678,6 +678,161 @@ class MainActivity : Activity() {
         }
         loadComments(); dialog.show()
     }
+    private fun friendsScreen() {
+        val user = auth.currentUser ?: run { loginScreen(); return }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(22), dp(18), dp(18))
+            setBackgroundColor(C.bg)
+        }
+        root.addView(txt("الأصدقاء", 24f, C.white, true))
+        val searchRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val search = EditText(this).apply {
+            hint = "ابحث باسم المستخدم"
+            setSingleLine(true)
+            textSize = 14f
+            setTextColor(C.white)
+            setHintTextColor(C.muted)
+            background = shape(C.panel, 0xFFD6EEE0.toInt(), 1)
+            setPadding(dp(12), 0, dp(12), 0)
+        }
+        searchRow.addView(search, LinearLayout.LayoutParams(0, dp(48), 1f))
+        searchRow.addView(action("بحث") { searchFriends(search.text.toString(), results) },
+            LinearLayout.LayoutParams(dp(76), dp(48)).apply { marginStart = dp(8) })
+        root.addView(searchRow, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(14) })
+        val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val scroll = ScrollView(this).apply { addView(results) }
+        fun tab(label: String, load: () -> Unit) {
+            tabs.addView(action(label, load), LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                marginStart = dp(3); marginEnd = dp(3); topMargin = dp(10); bottomMargin = dp(10)
+            })
+        }
+        tab("طلبات واردة") { loadFriendRequests(user.uid, results, "incoming") }
+        tab("طلبات مرسلة") { loadFriendRequests(user.uid, results, "outgoing") }
+        tab("أصدقائي") { loadFriendRequests(user.uid, results, "friends") }
+        root.addView(tabs)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(action("رجوع للرئيسية") { home() }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(10) })
+        showScreen(root)
+        loadFriendRequests(user.uid, results, "incoming")
+    }
+
+    private fun searchFriends(raw: String, results: LinearLayout) {
+        val term = raw.trim().removePrefix("@").lowercase()
+        results.removeAllViews()
+        if (term.length < 2) {
+            results.addView(txt("اكتب حرفين على الأقل للبحث عن مستخدم.", 13f, C.muted))
+            return
+        }
+        db.collection("users").orderBy("username").startAt(term).endAt(term + "\uf8ff").limit(20).get()
+            .addOnSuccessListener { snapshot ->
+                results.removeAllViews()
+                val currentUid = auth.currentUser?.uid
+                val people = snapshot.documents.filter { it.id != currentUid }
+                if (people.isEmpty()) results.addView(txt("مفيش مستخدمين بالاسم ده.", 13f, C.muted))
+                people.forEach { person ->
+                    val uid = person.id
+                    val requestId = "${currentUid}_${uid}"
+                    db.collection("friendRequests").document(requestId).get().addOnSuccessListener { request ->
+                        val status = request.getString("status")
+                        val label = when (status) {
+                            "pending" -> "تم إرسال الطلب"
+                            "accepted" -> "أصدقاء"
+                            "rejected" -> "الطلب مرفوض"
+                            else -> "إضافة صديق"
+                        }
+                        results.addView(friendUserRow(
+                            person.getString("displayName") ?: "مستخدم DOOSHAT",
+                            person.getString("username") ?: "",
+                            label,
+                            if (status == null) ({ sendFriendRequest(uid) }) else null
+                        ))
+                    }
+                }
+            }
+            .addOnFailureListener { results.addView(txt("تعذر البحث. راجع اتصال الإنترنت وقواعد Firestore.", 13f, C.muted)) }
+    }
+
+    private fun sendFriendRequest(recipientUid: String) {
+        val sender = auth.currentUser ?: run { loginScreen(); return }
+        if (sender.uid == recipientUid) { toast("مينفعش تضيف نفسك"); return }
+        val requestId = "${sender.uid}_${recipientUid}"
+        val ref = db.collection("friendRequests").document(requestId)
+        ref.get().addOnSuccessListener { existing ->
+            if (existing.exists()) {
+                toast("يوجد طلب سابق بينكما")
+            } else {
+                val data = hashMapOf<String, Any>(
+                    "senderUid" to sender.uid,
+                    "recipientUid" to recipientUid,
+                    "status" to "pending",
+                    "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                )
+                ref.set(data).addOnSuccessListener { toast("تم إرسال طلب الصداقة") }
+                    .addOnFailureListener { toast("تعذر إرسال الطلب. يلزم تحديث قواعد Firestore") }
+            }
+        }.addOnFailureListener { toast("تعذر التحقق من الطلب السابق") }
+    }
+
+    private fun loadFriendRequests(uid: String, results: LinearLayout, mode: String) {
+        results.removeAllViews()
+        val query = when (mode) {
+            "incoming" -> db.collection("friendRequests").whereEqualTo("recipientUid", uid).whereEqualTo("status", "pending")
+            "outgoing" -> db.collection("friendRequests").whereEqualTo("senderUid", uid).whereEqualTo("status", "pending")
+            else -> db.collection("friendRequests").whereEqualTo("status", "accepted")
+        }
+        query.limit(50).get().addOnSuccessListener { snapshot ->
+            val docs = snapshot.documents.filter {
+                mode != "friends" || it.getString("senderUid") == uid || it.getString("recipientUid") == uid
+            }
+            if (docs.isEmpty()) {
+                results.addView(txt(when(mode) {
+                    "incoming" -> "مفيش طلبات صداقة واردة حاليًا."
+                    "outgoing" -> "مفيش طلبات صداقة مرسلة."
+                    else -> "قائمة أصدقائك لسه فاضية."
+                }, 13f, C.muted))
+                return@addOnSuccessListener
+            }
+            docs.forEach { request ->
+                val senderUid = request.getString("senderUid") ?: return@forEach
+                val recipientUid = request.getString("recipientUid") ?: return@forEach
+                val otherUid = if (senderUid == uid) recipientUid else senderUid
+                db.collection("users").document(otherUid).get().addOnSuccessListener { profile ->
+                    if (!profile.exists()) return@addOnSuccessListener
+                    val name = profile.getString("displayName") ?: "مستخدم DOOSHAT"
+                    val username = profile.getString("username") ?: ""
+                    when (mode) {
+                        "incoming" -> results.addView(friendUserRow(name, username, "قبول الطلب") {
+                            request.reference.update("status", "accepted",
+                                "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
+                                .addOnSuccessListener { toast("تم قبول طلب الصداقة"); loadFriendRequests(uid, results, mode) }
+                                .addOnFailureListener { toast("تعذر قبول الطلب. راجع قواعد Firestore") }
+                        })
+                        "outgoing" -> results.addView(friendUserRow(name, username, "طلب مُرسل", null))
+                        else -> results.addView(friendUserRow(name, username, "صديق", null))
+                    }
+                }
+            }
+        }.addOnFailureListener {
+            results.addView(txt("تعذر تحميل القائمة. يلزم نشر قواعد الصداقة في Firestore.", 13f, C.muted))
+        }
+    }
+
+    private fun friendUserRow(name: String, username: String, buttonText: String, click: (() -> Unit)?): View {
+        val row = panel().apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        details.addView(txt(name, 14f, C.white, true))
+        details.addView(txt(if (username.isBlank()) "" else "@$username", 12f, C.muted))
+        row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(action(buttonText) { click?.invoke() }, LinearLayout.LayoutParams(dp(112), dp(40)))
+        return row
+    }
+
     private fun simpleSection(title: String, message: String) {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(24), dp(20), dp(20)); setBackgroundColor(C.bg) }
         root.addView(txt(title, 24f, C.white, true)); root.addView(txt(message, 14f, C.silver).apply { setPadding(0, dp(12), 0, dp(20)) })
@@ -724,7 +879,7 @@ class MainActivity : Activity() {
         labels.forEachIndexed { index, title ->
             bar.addView(TextView(this).apply {
                 text = title; gravity = Gravity.CENTER; textSize = 11f; setTextColor(if (index == 0) C.blue else C.muted)
-                setOnClickListener { when (index) { 0 -> { screenStack.clear(); home() }; 1 -> simpleSection("الأصدقاء", "طلبات الصداقة وقائمة أصدقائك."); 2 -> createPostScreen(); 3 -> simpleSection("الرسائل", "محادثاتك الخاصة."); 4 -> accountScreen() } }
+                setOnClickListener { when (index) { 0 -> { screenStack.clear(); home() }; 1 -> friendsScreen(); 2 -> createPostScreen(); 3 -> simpleSection("الرسائل", "محادثاتك الخاصة."); 4 -> accountScreen() } }
             }, LinearLayout.LayoutParams(0, dp(48), 1f))
         }
         return bar
