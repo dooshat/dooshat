@@ -680,6 +680,7 @@ class MainActivity : Activity() {
     private fun openProfileCropper(original: Bitmap, field: String) {
         val circular = field == "photoData"
         val cropView = ProfileCropView(this, original, circular)
+        lateinit var dialog: android.app.AlertDialog
         val wrapper = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(12), dp(16), dp(8))
@@ -707,12 +708,11 @@ class MainActivity : Activity() {
                     if (scaled !== cropped) scaled.recycle()
                     cropped.recycle()
                     original.recycle()
-                    (wrapper.parent as? android.view.ViewGroup)?.let { (it as? android.widget.FrameLayout)?.removeView(wrapper) }
                     dialog.dismiss()
                 } catch (e: Exception) { toast(e.localizedMessage ?: "تعذر تجهيز الصورة") }
             }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(12) })
         }
-        val dialog = android.app.AlertDialog.Builder(this)
+        dialog = android.app.AlertDialog.Builder(this)
             .setView(wrapper)
             .setNegativeButton("إلغاء") { _, _ -> original.recycle() }
             .create()
