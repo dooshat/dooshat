@@ -642,19 +642,10 @@ class MainActivity : Activity() {
         val uri = data?.data ?: return
         if (requestCode == postImageRequest) {
             try {
-                contentResolver.openInputStream(uri).use { stream ->
-                    val bitmap = BitmapFactory.decodeStream(stream) ?: throw IllegalStateException("الصورة غير صالحة")
-                    val scale = minOf(1f, 900f / maxOf(bitmap.width, bitmap.height))
-                    val resized = Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1), (bitmap.height * scale).toInt().coerceAtLeast(1), true)
-                    val output = ByteArrayOutputStream()
-                    var quality = 78
-                    do { output.reset(); resized.compress(android.graphics.Bitmap.CompressFormat.JPEG, quality, output); quality -= 8 } while (output.size() > 220_000 && quality >= 38)
-                    if (output.size() > 240_000) throw IllegalStateException("الصورة كبيرة؛ اختار صورة أصغر")
-                    pendingPostImageData = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
-                    if (resized !== bitmap) resized.recycle()
-                    bitmap.recycle()
+                val bitmap = contentResolver.openInputStream(uri).use { stream ->
+                    BitmapFactory.decodeStream(stream) ?: throw IllegalStateException("الصورة غير صالحة")
                 }
-                toast("تم إرفاق الصورة بالمنشور")
+                openPostCropper(bitmap)
             } catch (e: Exception) { toast(e.localizedMessage ?: "تعذر قراءة الصورة") }
             return
         }
@@ -722,6 +713,46 @@ class MainActivity : Activity() {
     private fun choosePostImage() {
         val intent = Intent(Intent.ACTION_GET_CONTENT).apply { type = "image/*" }
         startActivityForResult(Intent.createChooser(intent, "اختار صورة للمنشور"), postImageRequest)
+    }
+
+    private fun openPostCropper(original: Bitmap) {
+        val cropView = ProfileCropView(this, original, false, 1f)
+        lateinit var dialog: android.app.AlertDialog
+        val wrapper = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(8))
+            setBackgroundColor(C.bg)
+            addView(txt("تعديل صورة المنشور", 19f, C.white, true))
+            addView(txt("حرّك الصورة وكبّرها أو صغّرها بإصبعين، وبعدها اضغط اعتماد الصورة.", 12f, C.silver).apply { setPadding(0, dp(6), 0, dp(10)) })
+            addView(cropView, LinearLayout.LayoutParams(-1, dp(280)))
+            addView(action("اعتماد الصورة") {
+                try {
+                    val cropped = cropView.getCroppedBitmap()
+                    val scale = minOf(1f, 900f / maxOf(cropped.width, cropped.height))
+                    val resized = Bitmap.createScaledBitmap(cropped, (cropped.width * scale).toInt().coerceAtLeast(1), (cropped.height * scale).toInt().coerceAtLeast(1), true)
+                    val output = ByteArrayOutputStream()
+                    var quality = 82
+                    do {
+                        output.reset()
+                        resized.compress(Bitmap.CompressFormat.JPEG, quality, output)
+                        quality -= 6
+                    } while (output.size() > 220_000 && quality >= 40)
+                    if (output.size() > 240_000) throw IllegalStateException("الصورة كبيرة؛ اختار صورة أصغر")
+                    pendingPostImageData = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+                    if (resized !== cropped) resized.recycle()
+                    cropped.recycle()
+                    original.recycle()
+                    dialog.dismiss()
+                    toast("تم اعتماد الصورة. تقدر تكتب المنشور وتنشره.")
+                    createPostScreen()
+                } catch (e: Exception) { toast(e.localizedMessage ?: "تعذر تجهيز الصورة") }
+            }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+        }
+        dialog = android.app.AlertDialog.Builder(this)
+            .setView(wrapper)
+            .setNegativeButton("إلغاء") { _, _ -> original.recycle() }
+            .create()
+        dialog.show()
     }
 
     private fun decodeProfileImage(value: String?): android.graphics.Bitmap? {
@@ -1018,10 +1049,13 @@ class MainActivity : Activity() {
         if (!ownerUid.isNullOrBlank()) db.collection("users").document(ownerUid).get().addOnSuccessListener { profile -> decodeProfileImage(profile.getString("photoData"))?.let { avatar.setImageBitmap(it) } }
         if (message.isNotBlank()) card.addView(txt(message, 14f, C.silver).apply { setPadding(0, dp(14), 0, dp(8)) })
         decodeProfileImage(imageData)?.let { bitmap ->
-            val image = ImageView(this).apply { setImageBitmap(bitmap); scaleType = ImageView.ScaleType.CENTER_CROP; adjustViewBounds = true }
+            val image = ImageView(this).apply {
+                setImageBitmap(bitmap); scaleType = ImageView.ScaleType.CENTER_CROP; adjustViewBounds = true
+                setOnClickListener { showImageViewer(bitmap) }
+            }
             card.addView(image, LinearLayout.LayoutParams(-1, dp(230)).apply { topMargin = dp(8); bottomMargin = dp(10) })
         }
-        card.addView(View(this).apply { setBackgroundColor(0xFFDDEFE4.toInt()) }, LinearLayout.LayoutParams(-1, dp(1)))
+        card.addView(View(this).apply { setBackgroundColor(C.panel) }, LinearLayout.LayoutParams(-1, dp(1)))
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         val likeButton = TextView(this).apply { text = "♡ إعجاب"; textSize = 12f; gravity = Gravity.CENTER; setTextColor(C.muted) }
         val likeRef = db.collection("posts").document(postId).collection("likes").document(auth.currentUser?.uid ?: "_")
@@ -1586,17 +1620,17 @@ class MainActivity : Activity() {
             val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(20)) }
             val cover = ImageView(this).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
-                setBackground(shape(C.panel, 0xFFD6EEE0.toInt(), 1))
+                setBackground(shape(C.panel, C.panel, 0))
                 decodeProfileImage(doc.getString("coverData"))?.let { setImageBitmap(it) }
-                setOnClickListener { if (own) editProfileScreen(uid) }
+                setOnClickListener { decodeProfileImage(doc.getString("coverData"))?.let { showImageViewer(it) } }
             }
             body.addView(cover, LinearLayout.LayoutParams(-1, dp(170)))
             val avatar = ImageView(this).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
-                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(C.panel); setStroke(dp(3), C.blue) }
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(C.panel) }
                 clipToOutline = true
                 decodeProfileImage(doc.getString("photoData"))?.let { setImageBitmap(it) }
-                setOnClickListener { if (own) editProfileScreen(uid) }
+                setOnClickListener { decodeProfileImage(doc.getString("photoData"))?.let { showImageViewer(it) } }
             }
             body.addView(avatar, LinearLayout.LayoutParams(dp(112), dp(112)).apply { topMargin = dp(-42); marginStart = dp(14) })
             val name = doc.getString("displayName") ?: "مستخدم DOOSHAT"
@@ -1772,8 +1806,21 @@ class MainActivity : Activity() {
         }
 
     private fun panel(): LinearLayout = LinearLayout(this).apply {
-        background = shape(C.panel, 0xFF203956.toInt(), 1)
+        background = shape(C.panel, C.panel, 0)
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
+    }
+
+    private fun showImageViewer(bitmap: Bitmap) {
+        val image = ImageView(this).apply {
+            setImageBitmap(bitmap)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setBackgroundColor(Color.BLACK)
+            setOnClickListener { (parent as? android.view.ViewGroup)?.let { } }
+        }
+        val dialog = android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        image.setOnClickListener { dialog.dismiss() }
+        dialog.setContentView(image)
+        dialog.show()
     }
 
     private fun txt(text: String, size: Float, color: Int, bold: Boolean = false): TextView =
@@ -1882,7 +1929,8 @@ private class OrbitLogoView(activity: Activity) : View(activity) {
 private class ProfileCropView(
     context: android.content.Context,
     private val source: Bitmap,
-    private val circular: Boolean
+    private val circular: Boolean,
+    private val cropAspect: Float = 2.35f
 ) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val matrix = android.graphics.Matrix()
@@ -1921,8 +1969,10 @@ private class ProfileCropView(
             rectWidth = side
             rectHeight = side
         } else {
-            rectWidth = width.toFloat() - dp(20)
-            rectHeight = minOf(dp(122).toFloat(), rectWidth / 2.35f)
+            val availableWidth = width.toFloat() - dp(20)
+            val availableHeight = height.toFloat() - dp(24)
+            rectWidth = minOf(availableWidth, availableHeight * cropAspect)
+            rectHeight = rectWidth / cropAspect
         }
         val left = (width - rectWidth) / 2f
         val top = (height - rectHeight) / 2f
