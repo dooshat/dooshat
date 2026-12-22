@@ -25,12 +25,12 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 private object C {
-    const val bg = 0xFF071326.toInt()
-    const val panel = 0xFF10223B.toInt()
-    const val blue = 0xFF38A8FF.toInt()
-    const val silver = 0xFFC8D5E5.toInt()
-    const val muted = 0xFF91A5BF.toInt()
-    const val white = 0xFFF5F8FC.toInt()
+    const val bg = 0xFFFFFFFF.toInt()
+    const val panel = 0xFFF1F5F9.toInt()
+    const val blue = 0xFF247FD1.toInt()
+    const val silver = 0xFF536477.toInt()
+    const val muted = 0xFF718096.toInt()
+    const val white = 0xFF172B42.toInt()
 }
 
 class MainActivity : Activity() {
@@ -527,7 +527,7 @@ private class OrbitLogoView(activity: Activity) : View(activity) {
         canvas.drawCircle(cx, cy, radius - 12f, paint)
         paint.style = Paint.Style.FILL; paint.textAlign = Paint.Align.CENTER
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        paint.textSize = radius * 1.65f; paint.color = Color.WHITE
+        paint.textSize = radius * 1.65f; paint.color = C.white
         canvas.drawText("D", cx, cy + radius * 0.55f, paint)
         for (i in 0 until 8) {
             val a = Math.toRadians(angle + i * 45.0)
