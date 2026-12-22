@@ -1214,16 +1214,14 @@ class MainActivity : Activity() {
                             LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
                     } else if (incoming != null) {
                         container.addView(action("قبول طلب الصداقة") {
-                            it@ run {
-                                incoming.reference.update(
-                                    "status", "accepted",
-                                    "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp()
-                                ).addOnSuccessListener {
-                                    toast("تم قبول طلب الصداقة")
-                                    refreshFriendButton(targetUid, container)
-                                }.addOnFailureListener { e ->
-                                    toast("فشل قبول الطلب: ${e.localizedMessage ?: "تحقق من قواعد Firestore"}")
-                                }
+                            incoming.reference.update(
+                                "status", "accepted",
+                                "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp()
+                            ).addOnSuccessListener {
+                                toast("تم قبول طلب الصداقة")
+                                refreshFriendButton(targetUid, container)
+                            }.addOnFailureListener { e ->
+                                toast("فشل قبول الطلب: ${e.localizedMessage ?: "تحقق من قواعد Firestore"}")
                             }
                         }, LinearLayout.LayoutParams(-1, dp(46)))
                     } else if (outgoing != null) {
