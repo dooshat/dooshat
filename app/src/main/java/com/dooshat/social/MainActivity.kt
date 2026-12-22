@@ -777,45 +777,53 @@ class MainActivity : Activity() {
 
     private fun loadFriendRequests(uid: String, results: LinearLayout, mode: String) {
         results.removeAllViews()
-        val query = when (mode) {
-            "incoming" -> db.collection("friendRequests").whereEqualTo("recipientUid", uid).whereEqualTo("status", "pending")
-            "outgoing" -> db.collection("friendRequests").whereEqualTo("senderUid", uid).whereEqualTo("status", "pending")
-            else -> db.collection("friendRequests").whereEqualTo("status", "accepted")
+        val queries: List<com.google.firebase.firestore.Query> = when (mode) {
+            "incoming" -> listOf(db.collection("friendRequests").whereEqualTo("recipientUid", uid).whereEqualTo("status", "pending"))
+            "outgoing" -> listOf(db.collection("friendRequests").whereEqualTo("senderUid", uid).whereEqualTo("status", "pending"))
+            else -> listOf(
+                db.collection("friendRequests").whereEqualTo("senderUid", uid).whereEqualTo("status", "accepted"),
+                db.collection("friendRequests").whereEqualTo("recipientUid", uid).whereEqualTo("status", "accepted")
+            )
         }
-        query.limit(50).get().addOnSuccessListener { snapshot ->
-            val docs = snapshot.documents.filter {
-                mode != "friends" || it.getString("senderUid") == uid || it.getString("recipientUid") == uid
-            }
-            if (docs.isEmpty()) {
-                results.addView(txt(when(mode) {
-                    "incoming" -> "مفيش طلبات صداقة واردة حاليًا."
-                    "outgoing" -> "مفيش طلبات صداقة مرسلة."
-                    else -> "قائمة أصدقائك لسه فاضية."
-                }, 13f, C.muted))
-                return@addOnSuccessListener
-            }
-            docs.forEach { request ->
-                val senderUid = request.getString("senderUid") ?: return@forEach
-                val recipientUid = request.getString("recipientUid") ?: return@forEach
-                val otherUid = if (senderUid == uid) recipientUid else senderUid
-                db.collection("users").document(otherUid).get().addOnSuccessListener { profile ->
-                    if (!profile.exists()) return@addOnSuccessListener
-                    val name = profile.getString("displayName") ?: "مستخدم DOOSHAT"
-                    val username = profile.getString("username") ?: ""
-                    when (mode) {
-                        "incoming" -> results.addView(friendUserRow(name, username, "قبول الطلب") {
-                            request.reference.update("status", "accepted",
-                                "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
-                                .addOnSuccessListener { toast("تم قبول طلب الصداقة"); loadFriendRequests(uid, results, mode) }
-                                .addOnFailureListener { toast("تعذر قبول الطلب. راجع قواعد Firestore") }
-                        })
-                        "outgoing" -> results.addView(friendUserRow(name, username, "طلب مُرسل", null))
-                        else -> results.addView(friendUserRow(name, username, "صديق", null))
+        val collected = mutableListOf<com.google.firebase.firestore.DocumentSnapshot>()
+        var finished = 0
+        queries.forEach { query ->
+            query.limit(50).get().addOnSuccessListener { snapshot ->
+                collected.addAll(snapshot.documents)
+                finished++
+                if (finished == queries.size) {
+                    val docs = collected.distinctBy { it.id }
+                    if (docs.isEmpty()) {
+                        results.addView(txt(when (mode) {
+                            "incoming" -> "مفيش طلبات صداقة واردة حاليًا."
+                            "outgoing" -> "مفيش طلبات صداقة مرسلة."
+                            else -> "قائمة أصدقائك لسه فاضية."
+                        }, 13f, C.muted))
+                    } else {
+                        docs.forEach { request ->
+                            val senderUid = request.getString("senderUid") ?: return@forEach
+                            val recipientUid = request.getString("recipientUid") ?: return@forEach
+                            val otherUid = if (senderUid == uid) recipientUid else senderUid
+                            db.collection("users").document(otherUid).get().addOnSuccessListener { profile ->
+                                if (!profile.exists()) return@addOnSuccessListener
+                                val name = profile.getString("displayName") ?: "مستخدم DOOSHAT"
+                                val username = profile.getString("username") ?: ""
+                                when (mode) {
+                                    "incoming" -> results.addView(friendUserRow(name, username, "قبول الطلب") {
+                                        request.reference.update("status", "accepted", "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
+                                            .addOnSuccessListener { toast("تم قبول طلب الصداقة"); loadFriendRequests(uid, results, mode) }
+                                            .addOnFailureListener { toast("تعذر قبول الطلب. راجع قواعد Firestore") }
+                                    })
+                                    "outgoing" -> results.addView(friendUserRow(name, username, "طلب مُرسل", null))
+                                    else -> results.addView(friendUserRow(name, username, "صديق", null))
+                                }
+                            }
+                        }
                     }
                 }
+            }.addOnFailureListener {
+                results.addView(txt("تعذر تحميل القائمة. يلزم نشر قواعد الصداقة في Firestore.", 13f, C.muted))
             }
-        }.addOnFailureListener {
-            results.addView(txt("تعذر تحميل القائمة. يلزم نشر قواعد الصداقة في Firestore.", 13f, C.muted))
         }
     }
 
