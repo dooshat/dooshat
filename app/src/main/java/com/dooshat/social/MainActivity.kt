@@ -1560,7 +1560,7 @@ class MainActivity : Activity() {
                     .addOnSuccessListener {
                         input.setText("")
                         db.collection("chats").document(chatId).set(mapOf(
-                            "participantUids" to listOf(current.uid, otherUid),
+                            "participantUids" to listOf(current.uid, otherUid).sorted(),
                             "lastMessage" to message,
                             "lastMessageAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
                             "lastSenderUid" to current.uid
@@ -1575,7 +1575,7 @@ class MainActivity : Activity() {
         showScreen(root)
         db.collection("chats").document(chatId).get().addOnSuccessListener { chatDoc ->
             if (!chatDoc.exists()) db.collection("chats").document(chatId).set(mapOf(
-                "participantUids" to listOf(current.uid, otherUid),
+                "participantUids" to listOf(current.uid, otherUid).sorted(),
                 "lastMessage" to "",
                 "lastMessageAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
             ))
