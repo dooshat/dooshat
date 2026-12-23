@@ -3437,19 +3437,13 @@ class MainActivity : Activity() {
 
     private data class YouTubeStory(val id: String, val title: String)
 
+    // روابط Shorts عمودية قصيرة؛ ليست فيديوهات يوتيوب الطويلة التجريبية.
     private val youtubeStoryPool = listOf(
-        YouTubeStory("jNQXAC9IVRw", "أول فيديو على يوتيوب"),
-        YouTubeStory("aqz-KE-bpKQ", "فيديو تجريبي"),
-        YouTubeStory("M7lc1UVf-VE", "YouTube Player"),
-        YouTubeStory("YE7VzlLtp-4", "Big Buck Bunny"),
-        YouTubeStory("ScMzIvxBSi4", "فيديو من يوتيوب"),
-        YouTubeStory("ysz5S6PUM-U", "مشاهدة ممتعة"),
-        YouTubeStory("L_jWHffIx5E", "فيديو موسيقي"),
-        YouTubeStory("kJQP7kiw5Fk", "فيديو مشهور"),
-        YouTubeStory("fJ9rUzIMcZQ", "فيديو ترفيهي"),
-        YouTubeStory("RgKAFK5djSk", "فيديو مميز"),
-        YouTubeStory("CevxZvSJLk8", "فيديو عشوائي"),
-        YouTubeStory("hT_nvWreIhg", "فيديو من يوتيوب")
+        YouTubeStory("I0ZJtSYkiJ0", "تحدي حلوى Squid Game 🍬"),
+        YouTubeStory("jNTSX4aASbI", "بيت Minecraft على شكل قلب ❤️"),
+        YouTubeStory("39iVFbSoYZ0", "كواليس مضحكة 🎬"),
+        YouTubeStory("XzcOjWbOHPw", "رقصة قصيرة 💃"),
+        YouTubeStory("twi1CibPnvM", "أكل ممتع 🍔")
     )
 
     private fun youtubeStoriesScreen() {
@@ -3466,7 +3460,7 @@ class MainActivity : Activity() {
         header.addView(txt("ستوريات يوتيوب", 21f, C.white, true), LinearLayout.LayoutParams(0, dp(48), 1f))
         header.addView(topIcon("⤮") { youtubeStoriesScreen() })
         root.addView(header, LinearLayout.LayoutParams(-1, dp(58)))
-        root.addView(txt("فيديوهات مختارة عشوائيًا من YouTube", 13f, C.muted).apply {
+        root.addView(txt("مقاطع Shorts قصيرة وممتعة", 13f, C.muted).apply {
             setPadding(dp(16), dp(2), dp(16), dp(12))
         })
         val scroll = ScrollView(this)
@@ -3499,7 +3493,7 @@ class MainActivity : Activity() {
                 }
             }
             thumb.addView(play, FrameLayout.LayoutParams(dp(52), dp(38), Gravity.CENTER))
-            card.addView(thumb, LinearLayout.LayoutParams(-1, dp(112)))
+            card.addView(thumb, LinearLayout.LayoutParams(-1, dp(190)))
             card.addView(txt(story.title, 13f, C.white, true).apply {
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
@@ -3507,7 +3501,7 @@ class MainActivity : Activity() {
             })
             val params = GridLayout.LayoutParams().apply {
                 width = 0
-                height = dp(158)
+                height = dp(236)
                 columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
                 setMargins(dp(5), dp(5), dp(5), dp(5))
             }
@@ -3544,8 +3538,8 @@ class MainActivity : Activity() {
             webViewClient = android.webkit.WebViewClient()
             val html = """
                 <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1"></head>
-                <body style="margin:0;background:#000;display:flex;align-items:center;justify-content:center;height:100vh">
-                <iframe style="width:100vw;height:56.25vw;max-height:100vh;max-width:177.78vh;border:0"
+                <body style="margin:0;background:#000;display:flex;align-items:center;justify-content:center;width:100vw;height:100vh;overflow:hidden">
+                <iframe style="width:min(100vw,56.25vh);height:min(100vh,177.78vw);border:0;flex:none"
                 src="https://www.youtube.com/embed/${story.id}?autoplay=1&playsinline=1&rel=0"
                 title="YouTube video player" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
                 </body></html>
