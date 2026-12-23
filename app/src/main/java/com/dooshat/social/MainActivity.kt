@@ -2276,25 +2276,49 @@ class MainActivity : Activity() {
     }
 
     private fun shareCurrentLocation() {
-        if (checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(android.Manifest.permission.ACCESS_COARSE_LOCATION), chatLocationPermissionRequest)
-            toast("اسمح بالوصول للموقع لإرساله في المحادثة")
+        val fine = android.Manifest.permission.ACCESS_FINE_LOCATION
+        val coarse = android.Manifest.permission.ACCESS_COARSE_LOCATION
+        if (checkSelfPermission(fine) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(fine, coarse), chatLocationPermissionRequest)
+            toast("اسمح بالموقع الدقيق عشان نحدد مكانك صح")
             return
         }
         sendCurrentLocation()
     }
 
+    @Suppress("MissingPermission")
     private fun sendCurrentLocation() {
+        toast("جاري تحديد موقعك بدقة من GPS...")
         try {
-            val manager = getSystemService(LOCATION_SERVICE) as android.location.LocationManager
-            val location = manager.getProviders(true).asSequence().mapNotNull { provider ->
-                try { manager.getLastKnownLocation(provider) } catch (_: SecurityException) { null }
-            }.maxByOrNull { it.time }
-            if (location == null) { toast("فعّل الموقع على الموبايل وحاول مرة تانية"); return }
-            sendActiveChatPayload("موقعي الحالي", mapOf(
-                "mediaType" to "location", "latitude" to location.latitude, "longitude" to location.longitude
-            ))
-        } catch (_: Exception) { toast("تعذر تحديد موقعك؛ تأكد من تشغيل GPS") }
+            val client = com.google.android.gms.location.LocationServices.getFusedLocationProviderClient(this)
+            val tokenSource = com.google.android.gms.tasks.CancellationTokenSource()
+            client.getCurrentLocation(
+                com.google.android.gms.location.Priority.PRIORITY_HIGH_ACCURACY,
+                tokenSource.token
+            ).addOnSuccessListener { location ->
+                if (location == null) {
+                    toast("ملقيناش موقع حالي. شغّل GPS وحاول في مكان مفتوح.")
+                    return@addOnSuccessListener
+                }
+                val accuracy = location.accuracy
+                if (accuracy > 80f) {
+                    toast("دقة الموقع ضعيفة حاليًا (حوالي ${accuracy.toInt()} متر). استنى شوية وجرب تاني عشان ما نبعتش مكان غلط.")
+                    return@addOnSuccessListener
+                }
+                sendActiveChatPayload("موقعي الحالي", mapOf(
+                    "mediaType" to "location",
+                    "latitude" to location.latitude,
+                    "longitude" to location.longitude
+                ))
+                toast("تم تحديد موقعك بدقة ±${accuracy.toInt()} متر")
+            }.addOnFailureListener {
+                toast("تعذر تحديد الموقع. تأكد من تشغيل GPS وخدمات Google.")
+            }
+        } catch (_: SecurityException) {
+            toast("اسمح بإذن الموقع الدقيق من إعدادات التطبيق")
+        } catch (_: Exception) {
+            toast("تعذر تحديد موقعك؛ تأكد من تشغيل GPS")
+        }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -2310,7 +2334,13 @@ class MainActivity : Activity() {
                 val button = activeChatMicButton ?: TextView(this)
                 startChatVoiceRecording(chatId, recipient, button)
             }
-            chatLocationPermissionRequest -> sendCurrentLocation()
+            chatLocationPermissionRequest -> {
+                if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    sendCurrentLocation()
+                } else {
+                    toast("لازم تسمح بالموقع الدقيق، مش التقريبي، عشان نحدد مكانك صح")
+                }
+            }
         }
     }
 
