@@ -186,15 +186,35 @@ class MainActivity : Activity() {
             startPresence()
             startIncomingCallListener()
         }
-        val savedUpdate = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "dooshat-update.apk")
-        if ((pendingUpdateFile == null || pendingUpdateFile?.exists() != true) && savedUpdate.exists() && savedUpdate.length() > 100000) {
-            pendingUpdateFile = savedUpdate
+        if (!clearUpdatePanelIfInstalled()) {
+            val savedUpdate = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "dooshat-update.apk")
+            if ((pendingUpdateFile == null || pendingUpdateFile?.exists() != true) && savedUpdate.exists() && savedUpdate.length() > 100000) {
+                pendingUpdateFile = savedUpdate
+            }
+            if (pendingUpdateFile?.exists() == true && (pendingUpdateFile?.length() ?: 0L) > 100000) {
+                showUpdateProgressPanel(100, true)
+                updateProgressLabel?.text = if (android.os.Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls())
+                    "التحديث جاهز — اسمح بالتثبيت ثم اضغط تثبيت" else "التحديث جاهز للتثبيت"
+            }
         }
-        if (pendingUpdateFile?.exists() == true && (pendingUpdateFile?.length() ?: 0L) > 100000) {
-            showUpdateProgressPanel(100, true)
-            updateProgressLabel?.text = if (android.os.Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls())
-                "التحديث جاهز — اسمح بالتثبيت ثم اضغط تثبيت" else "التحديث جاهز للتثبيت"
-        }
+    }
+
+    private fun clearUpdatePanelIfInstalled(): Boolean {
+        val prefs = getSharedPreferences("dooshat_update", MODE_PRIVATE)
+        val targetVersion = prefs.getString("pending_update_version", null) ?: return false
+        val installedVersion = packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0.0"
+        if (compareVersions(installedVersion, targetVersion) < 0) return false
+
+        File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "dooshat-update.apk").delete()
+        pendingUpdateFile = null
+        updateProgressPanel?.let { panel -> (panel.parent as? ViewGroup)?.removeView(panel) }
+        updateProgressPanel = null
+        updateProgressBar = null
+        updateProgressLabel = null
+        updateInstallButton = null
+        updateProgressHost?.visibility = View.GONE
+        prefs.edit().remove("pending_update_version").apply()
+        return true
     }
 
     private fun showInAppMessageBanner(title: String, body: String, senderUid: String) {
@@ -381,7 +401,7 @@ class MainActivity : Activity() {
             }
             setOnClickListener {
                 dialog.dismiss()
-                downloadAndInstallUpdate(apkUrl)
+                downloadAndInstallUpdate(apkUrl, latest)
             }
         }
         card.addView(updateButton, LinearLayout.LayoutParams(-1, dp(52)))
@@ -464,7 +484,9 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun downloadAndInstallUpdate(apkUrl: String) {
+    private fun downloadAndInstallUpdate(apkUrl: String, targetVersion: String) {
+        getSharedPreferences("dooshat_update", MODE_PRIVATE).edit()
+            .putString("pending_update_version", targetVersion).apply()
         showUpdateProgressPanel(1, false)
         toast("جاري تنزيل تحديث DOOSHAT")
         updateExecutor.execute {
