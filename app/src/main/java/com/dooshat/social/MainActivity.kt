@@ -1394,24 +1394,34 @@ class MainActivity : Activity() {
         val themes = arrayOf("الافتراضي", "أزرق ليلي", "بنفسجي", "أخضر")
         val current = getSharedPreferences("dooshat_chat_themes", MODE_PRIVATE).getInt(chatId, 0)
         android.app.AlertDialog.Builder(this)
-            .setTitle("مظهر المحادثة")
-            .setSingleChoiceItems(themes, current) { dialog, which ->
-                getSharedPreferences("dooshat_chat_themes", MODE_PRIVATE).edit().putInt(chatId, which).apply()
-                dialog.dismiss()
-                toast("تم تغيير سكن المحادثة على جهازك")
-                if (isGroup) {
-                    db.collection("groups").document(chatId).get().addOnSuccessListener { doc ->
-                        openGroupChat(chatId, doc.getString("name") ?: "مجموعة")
-                    }
-                } else {
-                    val parts = chatId.split("_")
-                    val me = auth.currentUser?.uid
-                    val other = parts.firstOrNull { it != me }
-                    if (other != null) openChat(other)
+            .setTitle(if (isGroup) "إعدادات المجموعة" else "إعدادات المحادثة الخاصة")
+            .setItems(arrayOf("تغيير مظهر المحادثة", "إدارة الرسائل", "الخصوصية والوسائط")) { _, choice ->
+                when (choice) {
+                    0 -> android.app.AlertDialog.Builder(this)
+                        .setTitle("اختار مظهر المحادثة")
+                        .setSingleChoiceItems(themes, current) { dialog, which ->
+                            getSharedPreferences("dooshat_chat_themes", MODE_PRIVATE).edit().putInt(chatId, which).apply()
+                            dialog.dismiss()
+                            toast("تم تغيير سكن المحادثة على جهازك")
+                            if (isGroup) {
+                                db.collection("groups").document(chatId).get().addOnSuccessListener { doc ->
+                                    openGroupChat(chatId, doc.getString("name") ?: "مجموعة")
+                                }
+                            } else {
+                                val other = chatId.split("_").firstOrNull { it != auth.currentUser?.uid }
+                                if (other != null) openChat(other)
+                            }
+                        }.setNegativeButton("إلغاء", null).show()
+                    1 -> android.app.AlertDialog.Builder(this)
+                        .setTitle("إدارة الرسائل")
+                        .setMessage("لحذف رسالة أرسلتها لدى الطرفين، اضغط ضغطة مطولة على الرسالة ثم اختر «حذف لدى الجميع». ستظهر عبارة «تم حذف هذه الرسالة» دون إظهار المحتوى.")
+                        .setPositiveButton("حسنًا", null).show()
+                    2 -> android.app.AlertDialog.Builder(this)
+                        .setTitle("الخصوصية والوسائط")
+                        .setMessage("تُعرض الرسائل داخل هذه المحادثة للمشاركين فيها فقط. دعم إرسال الصور والرسائل الصوتية سيتم تفعيله في تحديث مستقل.")
+                        .setPositiveButton("حسنًا", null).show()
                 }
-            }
-            .setNegativeButton("إلغاء", null)
-            .show()
+            }.setNegativeButton("إغلاق", null).show()
     }
 
     private fun groupSettingsDialog(groupId: String) {
@@ -2016,6 +2026,21 @@ class MainActivity : Activity() {
                                 gravity = Gravity.END
                                 setPadding(0, dp(4), 0, 0)
                             })
+                        }
+                        if (mine && item.getBoolean("deleted") != true) {
+                            bubble.setOnLongClickListener {
+                                android.app.AlertDialog.Builder(this)
+                                    .setTitle("حذف الرسالة")
+                                    .setMessage("هل تريد حذف هذه الرسالة لدى الطرفين؟ سيظهر للطرف الآخر أنها حُذفت دون عرض محتواها.")
+                                    .setNegativeButton("إلغاء", null)
+                                    .setPositiveButton("حذف لدى الجميع") { _, _ ->
+                                        db.collection("chats").document(chatId).collection("messages").document(item.id)
+                                            .update(mapOf("deleted" to true, "text" to ""))
+                                            .addOnSuccessListener { toast("تم حذف الرسالتين لدى الطرفين") }
+                                            .addOnFailureListener { toast("تعذر الحذف؛ انشر قواعد Firestore الجديدة") }
+                                    }.show()
+                                true
+                            }
                         }
                         val params = LinearLayout.LayoutParams(-1, -2).apply {
                             bottomMargin = dp(7)
