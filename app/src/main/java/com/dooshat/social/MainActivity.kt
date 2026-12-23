@@ -101,6 +101,19 @@ class MainActivity : Activity() {
     private var activeCallStatusText: TextView? = null
     private var callMuted = false
     private var callSpeakerEnabled = true
+    private var inAppMessageReceiverRegistered = false
+    private var inAppMessageBanner: View? = null
+    private val inAppMessageReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            val data = intent ?: return
+            if (data.getStringExtra("type") != "message") return
+            val senderUid = data.getStringExtra("senderUid").orEmpty()
+            val chatId = data.getStringExtra("targetId").orEmpty()
+            if (senderUid.isBlank() || senderUid == authOrNull()?.currentUser?.uid) return
+            if (activeChatRecipient == senderUid && activeChatId == chatId) return
+            showInAppMessageBanner(data.getStringExtra("title") ?: "رسالة جديدة", data.getStringExtra("body") ?: "وصلك رسالة جديدة", senderUid)
+        }
+    }
 
     private fun showScreen(screen: View, rememberCurrent: Boolean = true) {
         val content = findViewById<FrameLayout>(android.R.id.content)
@@ -125,6 +138,12 @@ class MainActivity : Activity() {
 
     private fun authOrNull(): FirebaseAuth? = if (::auth.isInitialized) auth else null
     override fun onPause() {
+        if (inAppMessageReceiverRegistered) {
+            try { unregisterReceiver(inAppMessageReceiver) } catch (_: Exception) {}
+            inAppMessageReceiverRegistered = false
+        }
+        inAppMessageBanner?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+        inAppMessageBanner = null
         stopPresence()
         incomingCallsListener?.remove()
         incomingCallsListener = null
@@ -133,6 +152,12 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (!inAppMessageReceiverRegistered) {
+            val filter = android.content.IntentFilter("com.dooshat.social.IN_APP_MESSAGE")
+            if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(inAppMessageReceiver, filter, RECEIVER_NOT_EXPORTED)
+            else registerReceiver(inAppMessageReceiver, filter)
+            inAppMessageReceiverRegistered = true
+        }
         if (::auth.isInitialized && auth.currentUser != null) {
             registerFcmDevice()
             requestNotificationPermissionIfNeeded()
@@ -145,6 +170,49 @@ class MainActivity : Activity() {
             pendingUpdateFile = null
             handler.postDelayed({ if (!isFinishing) installUpdateFile(file) }, 350)
         }
+    }
+
+    private fun showInAppMessageBanner(title: String, body: String, senderUid: String) {
+        val decor = window.decorView as? android.view.ViewGroup ?: return
+        inAppMessageBanner?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+        val banner = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = GradientDrawable().apply {
+                setColor(if (C.darkMode) 0xFF26343B.toInt() else 0xFFFFFFFF.toInt())
+                cornerRadius = dp(16).toFloat()
+                setStroke(dp(1), if (C.darkMode) 0xFF49645A.toInt() else 0xFFD7E2DB.toInt())
+            }
+            elevation = dp(12).toFloat()
+            isClickable = true
+            isFocusable = true
+        }
+        banner.addView(txt(title, 14f, if (C.darkMode) 0xFFFFFFFF.toInt() else 0xFF173B2C.toInt(), true))
+        banner.addView(txt(body, 13f, if (C.darkMode) 0xFFE2E8E5.toInt() else 0xFF53635A.toInt()).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
+        banner.setOnClickListener { decor.removeView(banner); inAppMessageBanner = null; openChat(senderUid) }
+        banner.setOnTouchListener(object : View.OnTouchListener {
+            private var downX = 0f
+            override fun onTouch(v: View, event: android.view.MotionEvent): Boolean {
+                when (event.action) {
+                    android.view.MotionEvent.ACTION_DOWN -> { downX = event.rawX; return true }
+                    android.view.MotionEvent.ACTION_UP -> {
+                        val delta = event.rawX - downX
+                        if (kotlin.math.abs(delta) > dp(55)) {
+                            banner.animate().translationX(if (delta < 0) -banner.width.toFloat() else banner.width.toFloat()).alpha(0f).setDuration(170).withEndAction { (banner.parent as? android.view.ViewGroup)?.removeView(banner); if (inAppMessageBanner === banner) inAppMessageBanner = null }.start()
+                        } else v.performClick()
+                        return true
+                    }
+                    android.view.MotionEvent.ACTION_CANCEL -> return true
+                }
+                return true
+            }
+        })
+        val params = FrameLayout.LayoutParams(-1, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { leftMargin = dp(12); rightMargin = dp(12); topMargin = dp(12) }
+        decor.addView(banner, params)
+        inAppMessageBanner = banner
+        banner.translationY = -dp(100).toFloat()
+        banner.animate().translationY(0f).setDuration(260).start()
+        handler.postDelayed({ if (inAppMessageBanner === banner) banner.animate().translationY(-dp(110).toFloat()).alpha(0f).setDuration(200).withEndAction { (banner.parent as? android.view.ViewGroup)?.removeView(banner); if (inAppMessageBanner === banner) inAppMessageBanner = null }.start() }, 5000)
     }
 
     private fun requestNotificationPermissionIfNeeded(force: Boolean = false) {
@@ -2118,18 +2186,19 @@ class MainActivity : Activity() {
 
     private fun friendAvatar(uid: String, sizeDp: Int = 58, onClick: () -> Unit): View {
         val frame = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(C.panel)
-                setStroke(dp(2), C.blue)
-            }
-            clipToOutline = true
+            layoutParams = LinearLayout.LayoutParams(dp(sizeDp + 7), dp(sizeDp + 7))
+            clipChildren = false
+            clipToPadding = false
             isClickable = true
             setOnClickListener { onClick() }
         }
+        val photoFrame = FrameLayout(this).apply {
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(C.panel); setStroke(dp(2), C.blue) }
+            clipToOutline = true
+        }
+        frame.addView(photoFrame, FrameLayout.LayoutParams(dp(sizeDp), dp(sizeDp), Gravity.TOP or Gravity.START))
         val photo = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-        frame.addView(photo, FrameLayout.LayoutParams(-1, -1))
+        photoFrame.addView(photo, FrameLayout.LayoutParams(-1, -1))
         val fallback = txt("D", (sizeDp * 0.42f), C.blue, true).apply { gravity = Gravity.CENTER }
         frame.addView(fallback, FrameLayout.LayoutParams(-1, -1))
         val dot = View(this).apply {
@@ -2141,6 +2210,8 @@ class MainActivity : Activity() {
             visibility = View.GONE
         }
         frame.addView(dot, FrameLayout.LayoutParams(dp(14), dp(14), Gravity.BOTTOM or Gravity.END))
+        dot.translationX = dp(5).toFloat()
+        dot.translationY = dp(5).toFloat()
         db.collection("users").document(uid).addSnapshotListener { profile, _ ->
             if (profile != null && profile.exists()) {
                 val bitmap = decodeProfileImage(profile.getString("photoData"))
