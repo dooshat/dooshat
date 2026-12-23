@@ -252,7 +252,7 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['deliveredTo', 'readBy'])
           && (
-            !('deliveredTo' in request.resource.data)
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['deliveredTo'])
             || (
               request.resource.data.deliveredTo is list
               && request.auth.uid in request.resource.data.deliveredTo
@@ -261,7 +261,7 @@ service cloud.firestore {
             )
           )
           && (
-            !('readBy' in request.resource.data)
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['readBy'])
             || (
               request.resource.data.readBy is list
               && request.auth.uid in request.resource.data.readBy
