@@ -1256,18 +1256,16 @@ class MainActivity : Activity() {
         }
         if (message.isNotBlank()) card.addView(txt(message, 14f, C.silver).apply { setPadding(0, dp(14), 0, dp(8)) })
         decodeProfileImage(imageData)?.let { bitmap ->
-            // احسب ارتفاع الصورة بالبكسل الفعلي؛ خلط dp مع px كان يصغّر الصورة بشدة.
-            val availableWidthPx = (resources.displayMetrics.widthPixels - dp(68)).coerceAtLeast(1)
-            val imageHeightPx = ((availableWidthPx.toFloat() * bitmap.height) / bitmap.width)
-                .toInt().coerceAtLeast(dp(180)).coerceAtMost(dp(720))
+            // Match the card's real measured width; let Android derive height from bitmap ratio.
+            // This avoids screen-width/DP mismatches and keeps the complete image visible.
             val image = ImageView(this).apply {
                 setImageBitmap(bitmap)
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                adjustViewBounds = false
+                adjustViewBounds = true
                 setBackgroundColor(C.panel)
                 setOnClickListener { showImageViewer(bitmap, postId, message) }
             }
-            card.addView(image, LinearLayout.LayoutParams(-1, imageHeightPx).apply {
+            card.addView(image, LinearLayout.LayoutParams(-1, -2).apply {
                 topMargin = dp(8)
                 bottomMargin = dp(8)
             })
@@ -1293,7 +1291,7 @@ class MainActivity : Activity() {
         likeButton.setOnClickListener { toggleLike(postId, likeButton) }
         actions.addView(likeButton, LinearLayout.LayoutParams(0, dp(42), 1f))
         val commentLabel = TextView(this).apply {
-            text = "◯ تعليق"; textSize = 12f; gravity = Gravity.CENTER; setTextColor(C.muted)
+            text = "💬 تعليق"; textSize = 13f; gravity = Gravity.CENTER; setTextColor(C.muted)
         }
         actions.addView(commentLabel, LinearLayout.LayoutParams(0, dp(42), 1f))
         actions.addView(TextView(this).apply {
