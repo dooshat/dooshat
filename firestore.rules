@@ -386,6 +386,26 @@ service cloud.firestore {
       }
     }
 
+    // قائمة الحظر: كل مستخدم يدير سجلات الحظر الخاصة به فقط.
+    match /blocks/{blockId} {
+      allow get, list: if request.auth != null
+        && resource.data.blockerUid == request.auth.uid;
+
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly([
+          'blockerUid', 'blockedUid', 'createdAt'
+        ])
+        && request.resource.data.blockerUid == request.auth.uid
+        && request.resource.data.blockedUid is string
+        && request.resource.data.blockedUid != request.auth.uid
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if request.auth != null
+        && resource.data.blockerUid == request.auth.uid;
+    }
+
     // الأدمن
     match /admins/{adminId} {
       allow read: if request.auth != null
