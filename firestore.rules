@@ -193,7 +193,8 @@ service cloud.firestore {
           && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantUids;
       }
 
-      allow get, list: if isChatParticipant();
+      allow get, list: if isChatParticipant()
+        || (request.auth != null && resource.data.recipientUid == request.auth.uid);
 
       allow create: if isChatParticipant()
         && request.resource.data.keys().hasAll([
