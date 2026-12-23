@@ -1352,23 +1352,27 @@ class MainActivity : Activity() {
         val strip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val horizontal = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(strip) }
         fun storyBubble(title: String, storyId: String?, own: Boolean) {
-            val item = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(5), 0, dp(5), 0) }
-            val circle = TextView(this).apply {
-                text = if (own) "+" else title.take(1).uppercase()
-                textSize = 22f; gravity = Gravity.CENTER; setTextColor(C.white)
+            val tile = TextView(this).apply {
+                text = if (own) "＋\\nإنشاء ستوري" else "STORY\\n$title"
+                textSize = if (own) 13f else 11f
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                maxLines = 2
                 background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(if (own) 0xFF285B43.toInt() else C.panel)
-                    setStroke(dp(2), C.blue)
+                    shape = GradientDrawable.RECTANGLE
+                    setColor(Color.BLACK)
+                    cornerRadius = dp(12).toFloat()
+                    setStroke(dp(1), 0xFF343434.toInt())
                 }
+                setPadding(dp(6), dp(8), dp(6), dp(8))
                 setOnClickListener {
                     if (storyId == null) startActivity(Intent(this@MainActivity, StoryActivity::class.java))
                     else startActivity(Intent(this@MainActivity, StoryActivity::class.java).putExtra("openStoryId", storyId))
                 }
             }
-            item.addView(circle, LinearLayout.LayoutParams(dp(54), dp(54)))
-            item.addView(txt(title, 10f, C.silver).apply { gravity = Gravity.CENTER; maxLines = 1 })
-            strip.addView(item, LinearLayout.LayoutParams(dp(68), -2))
+            strip.addView(tile, LinearLayout.LayoutParams(dp(92), dp(112)).apply {
+                marginStart = dp(5); marginEnd = dp(5)
+            })
         }
         storyBubble("قصتك", null, true)
         card.addView(horizontal)
