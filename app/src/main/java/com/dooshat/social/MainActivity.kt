@@ -1539,12 +1539,26 @@ class MainActivity : Activity() {
             ids.forEach { friendUid ->
                 db.collection("users").document(friendUid).get().addOnSuccessListener { profile ->
                     if (profile.exists()) {
+                        val memberRow = LinearLayout(this).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            setPadding(dp(8), dp(5), dp(8), dp(5))
+                            background = shape(C.panel, 0xFFDDEFE4.toInt(), 1)
+                        }
+                        val avatar = ImageView(this).apply {
+                            scaleType = ImageView.ScaleType.CENTER_CROP
+                            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(C.bg) }
+                            clipToOutline = true
+                        }
+                        decodeProfileImage(profile.getString("photoData"))?.let { avatar.setImageBitmap(it) }
+                        memberRow.addView(avatar, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(10) })
                         val check = CheckBox(this).apply {
                             text = profile.getString("displayName") ?: "صديق"
                             setTextColor(C.white)
                             setOnCheckedChangeListener { _, checked -> if (checked) selected.add(friendUid) else selected.remove(friendUid) }
                         }
-                        list.addView(check)
+                        memberRow.addView(check, LinearLayout.LayoutParams(0, -2, 1f))
+                        list.addView(memberRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
                     }
                 }
             }
@@ -2152,6 +2166,15 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
+        val avatar = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(C.panel); setStroke(dp(1), C.blue) }
+            clipToOutline = true
+        }
+        row.addView(avatar, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(10) })
+        if (uid.isNotBlank()) db.collection("users").document(uid).get().addOnSuccessListener { profile ->
+            if (profile.exists()) decodeProfileImage(profile.getString("photoData"))?.let { avatar.setImageBitmap(it) }
+        }
         val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         details.addView(txt(name, 14f, C.white, true))
         details.addView(txt(if (username.isBlank()) "" else "@$username", 12f, C.muted))
@@ -2233,7 +2256,21 @@ class MainActivity : Activity() {
                         db.collection("users").document(senderUid).get().addOnSuccessListener { profile ->
                             val name = profile.getString("displayName") ?: "مستخدم"
                             val message = if (status == "accepted") "$name أصبح صديقك" else "$name أرسل لك طلب صداقة"
-                            list.addView(txt(message, 14f, C.white).apply { setPadding(dp(12), dp(14), dp(12), dp(14)) })
+                            val row = LinearLayout(this).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                                gravity = Gravity.CENTER_VERTICAL
+                                setPadding(dp(10), dp(10), dp(10), dp(10))
+                                background = shape(C.panel, 0xFFDDEFE4.toInt(), 1)
+                            }
+                            val avatar = ImageView(this).apply {
+                                scaleType = ImageView.ScaleType.CENTER_CROP
+                                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(C.bg) }
+                                clipToOutline = true
+                            }
+                            decodeProfileImage(profile.getString("photoData"))?.let { avatar.setImageBitmap(it) }
+                            row.addView(avatar, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(10) })
+                            row.addView(txt(message, 14f, C.white, true), LinearLayout.LayoutParams(0, -2, 1f))
+                            list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
                         }
                     }
                 }.addOnFailureListener { toast("تعذر تحديث الإشعارات") }
@@ -2249,7 +2286,21 @@ class MainActivity : Activity() {
                     db.collection("users").document(senderUid).get().addOnSuccessListener { profile ->
                         val name = profile.getString("displayName") ?: "مستخدم"
                         val message = if (status == "accepted") "$name أصبح صديقك" else "$name أرسل لك طلب صداقة"
-                        list.addView(txt(message, 14f, C.white).apply { setPadding(dp(12), dp(14), dp(12), dp(14)) })
+                        val row = LinearLayout(this).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                                gravity = Gravity.CENTER_VERTICAL
+                                setPadding(dp(10), dp(10), dp(10), dp(10))
+                                background = shape(C.panel, 0xFFDDEFE4.toInt(), 1)
+                            }
+                            val avatar = ImageView(this).apply {
+                                scaleType = ImageView.ScaleType.CENTER_CROP
+                                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(C.bg) }
+                                clipToOutline = true
+                            }
+                            decodeProfileImage(profile.getString("photoData"))?.let { avatar.setImageBitmap(it) }
+                            row.addView(avatar, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(10) })
+                            row.addView(txt(message, 14f, C.white, true), LinearLayout.LayoutParams(0, -2, 1f))
+                            list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
                     }
                 }
             }.addOnFailureListener { list.addView(txt("تعذر تحميل الإشعارات؛ تحقق من قواعد Firestore.", 13f, C.muted)) }
