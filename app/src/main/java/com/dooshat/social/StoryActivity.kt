@@ -207,7 +207,7 @@ class StoryActivity : Activity() {
         musicVolume = (data["musicVolume"] as? Number)?.toInt()?.coerceIn(0,100) ?: 100
         page(if (editingId == null) "إنشاء ستوري جديدة" else "تعديل الستوري")
         root.addView(label("صورة أو فيديو، نص، موسيقى، وخصوصية.", 13f, 0xFFB8C8C0.toInt()))
-        root.addView(btn("اختيار صورة أو فيديو") { pick(7201, "*/*", arrayOf("image/*", "video/*")) })
+        root.addView(btn("اختيار صورة أو فيديو") { startActivityForResult(Intent(this, DooshatMediaPickerActivity::class.java), 7201) })
         val previewFrame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         mediaPreview = ImageView(this).apply {
             setBackgroundColor(Color.BLACK)
@@ -315,7 +315,7 @@ class StoryActivity : Activity() {
             setSelection(when (data["visibility"] as? String) { "friends" -> 1; "private" -> 2; else -> 0 })
         }
         root.addView(privacy)
-        root.addView(btn("＋ إضافة موسيقى / صوت") { pick(7202, "audio/*", null) })
+        root.addView(btn("＋ إضافة موسيقى / صوت") { startActivityForResult(Intent(this, DooshatMediaPickerActivity::class.java).putExtra("kind", "audio"), 7202) })
         musicInfo = label(if (musicUrl != null) "موسيقى مضافة بالفعل" else "اختياري: ملف صوت مرخّص أو تملكه", 12f, green)
         root.addView(musicInfo)
         root.addView(btn(if (editingId == null) "نشر الستوري" else "حفظ التعديلات") { save() })
