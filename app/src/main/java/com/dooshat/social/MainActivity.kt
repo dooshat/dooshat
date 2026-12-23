@@ -84,6 +84,7 @@ class MainActivity : Activity() {
     private var activeChatRecipient: String? = null
     private var voiceRecorder: android.media.MediaRecorder? = null
     private var voiceRecordingFile: File? = null
+    private var activeChatMicButton: TextView? = null
 
     private fun showScreen(screen: View, rememberCurrent: Boolean = true) {
         val content = findViewById<FrameLayout>(android.R.id.content)
@@ -2058,6 +2059,11 @@ class MainActivity : Activity() {
             recorder.setAudioEncodingBitRate(24000)
             recorder.setAudioSamplingRate(22050)
             recorder.setMaxDuration(20000)
+            recorder.setOnInfoListener { _, what, _ ->
+                if (what == android.media.MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED) {
+                    runOnUiThread { stopChatVoiceRecording(chatId, recipientUid, button) }
+                }
+            }
             recorder.setOutputFile(file.absolutePath)
             recorder.prepare()
             recorder.start()
@@ -2159,8 +2165,8 @@ class MainActivity : Activity() {
             chatVoicePermissionRequest -> {
                 val chatId = activeChatId ?: return
                 val recipient = activeChatRecipient ?: return
-                val dummyButton = TextView(this)
-                startChatVoiceRecording(chatId, recipient, dummyButton)
+                val button = activeChatMicButton ?: TextView(this)
+                startChatVoiceRecording(chatId, recipient, button)
             }
             chatLocationPermissionRequest -> sendCurrentLocation()
         }
@@ -2229,6 +2235,7 @@ class MainActivity : Activity() {
             if (voiceRecorder == null) startChatVoiceRecording(chatId, otherUid, label)
             else stopChatVoiceRecording(chatId, otherUid, label)
         }
+        activeChatMicButton = micButton as TextView
         composer.addView(micButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(5) })
         root.addView(composer, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(8) })
         showScreen(root)
