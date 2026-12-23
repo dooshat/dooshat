@@ -352,7 +352,7 @@ class StoryActivity : Activity() {
         tool("النص", "T") {
             val input = EditText(this).apply {
                 hint = "اكتب النص على الستوري"
-                setText(overlay?.getText()?.toString().orEmpty())
+                setText(data["overlayText"] as? String ?: "")
                 setTextColor(Color.WHITE)
             }
             AlertDialog.Builder(this).setTitle("إضافة نص")
