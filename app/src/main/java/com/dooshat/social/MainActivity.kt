@@ -2315,10 +2315,10 @@ class MainActivity : Activity() {
                                 when (item.getString("mediaType")) {
                                     "image" -> {
                                         decodeProfileImage(item.getString("imageData"))?.let { bitmap ->
-                                            val preview = ImageView(this).apply { setImageBitmap(bitmap); adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER }
+                                            val preview = ImageView(this@MainActivity).apply { setImageBitmap(bitmap); adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER }
                                             addView(preview, LinearLayout.LayoutParams(dp(220), dp(220)))
                                             preview.setOnClickListener {
-                                                val imageDialog = ImageView(this).apply { setImageBitmap(bitmap); adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER }
+                                                val imageDialog = ImageView(this@MainActivity).apply { setImageBitmap(bitmap); adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER }
                                                 android.app.AlertDialog.Builder(this@MainActivity).setView(imageDialog).setPositiveButton("إغلاق", null).show()
                                             }
                                         }
