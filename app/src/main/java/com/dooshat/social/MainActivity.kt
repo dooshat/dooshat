@@ -3154,7 +3154,7 @@ class MainActivity : Activity() {
                             orientation = LinearLayout.VERTICAL
                             setPadding(dp(12), dp(9), dp(12), dp(7))
                             val theme = chatTheme(chatId)
-                            val bubbleColor = if (mine) theme.mine else theme.theirs
+                            val bubbleColor = if (mine) theme.mine else if (!C.darkMode && getSharedPreferences("dooshat_chat_themes", MODE_PRIVATE).getInt(chatId, 0) == 0) 0xFFE1E4E8.toInt() else theme.theirs
                             background = shape(bubbleColor, bubbleColor, 0)
                             if (item.getBoolean("deleted") == true) {
                                 addView(txt("🚫 تم حذف هذه الرسالة", 13f, C.muted))
