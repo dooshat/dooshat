@@ -83,6 +83,7 @@ class MainActivity : Activity() {
     private var updateProgressBar: ProgressBar? = null
     private var updateProgressLabel: TextView? = null
     private var updateInstallButton: TextView? = null
+    private var updateProgressHost: LinearLayout? = null
     private var presenceRunnable: Runnable? = null
     private var presenceUid: String? = null
     private val screenStack = java.util.ArrayDeque<View>()
@@ -416,7 +417,6 @@ class MainActivity : Activity() {
     }
 
     private fun showUpdateProgressPanel(percent: Int, complete: Boolean) {
-        val decor = window.decorView as? FrameLayout ?: return
         var panel = updateProgressPanel
         if (panel == null) {
             panel = LinearLayout(this).apply {
@@ -424,10 +424,8 @@ class MainActivity : Activity() {
                 setPadding(dp(12), dp(10), dp(12), dp(10))
                 background = GradientDrawable().apply {
                     setColor(if (C.darkMode) 0xFF1B2936.toInt() else Color.WHITE)
-                    cornerRadius = dp(18).toFloat()
-                    setStroke(dp(1), if (C.darkMode) 0xFF3B594B.toInt() else 0xFFD6E9DE.toInt())
+                    cornerRadius = dp(16).toFloat()
                 }
-                elevation = dp(12).toFloat()
             }
             val title = TextView(this).apply {
                 text = "تحديث DOOSHAT"; textSize = 13f; setTextColor(C.white)
@@ -443,7 +441,7 @@ class MainActivity : Activity() {
                 progressTintList = android.content.res.ColorStateList.valueOf(C.blue)
                 progressBackgroundTintList = android.content.res.ColorStateList.valueOf(if (C.darkMode) 0xFF34443D.toInt() else 0xFFE4EEE8.toInt())
             }
-            panel.addView(updateProgressBar, LinearLayout.LayoutParams(-1, dp(7)).apply { topMargin = dp(4); bottomMargin = dp(5) })
+            panel.addView(updateProgressBar, LinearLayout.LayoutParams(-1, dp(7)).apply { topMargin = dp(4); bottomMargin = dp(7) })
             updateInstallButton = TextView(this).apply {
                 text = "تثبيت التحديث"; textSize = 12f; gravity = Gravity.CENTER
                 typeface = Typeface.DEFAULT_BOLD; setTextColor(0xFF10251B.toInt())
@@ -456,13 +454,13 @@ class MainActivity : Activity() {
         }
         updateProgressBar?.isIndeterminate = false
         updateProgressBar?.progress = percent.coerceIn(0, 100)
-        updateProgressLabel?.text = if (complete) "اكتمل التحميل — 100%" else "جاري التحميل — \${percent.coerceIn(1, 99)}%"
+        updateProgressLabel?.text = if (complete) "اكتمل التحميل — 100%" else "جاري التحميل — ${percent.coerceIn(1, 99)}%"
         updateInstallButton?.visibility = if (complete) View.VISIBLE else View.GONE
-        if (panel.parent == null) {
-            val params = FrameLayout.LayoutParams(dp(205), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL).apply {
-                marginEnd = dp(8); leftMargin = dp(8)
-            }
-            decor.addView(panel, params)
+        val host = updateProgressHost
+        if (host != null) {
+            (panel.parent as? ViewGroup)?.removeView(panel)
+            if (panel.parent == null) host.addView(panel, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+            host.visibility = View.VISIBLE
         }
     }
 
@@ -546,8 +544,7 @@ class MainActivity : Activity() {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             startActivity(intent)
-            updateProgressLabel?.text = "لو شاشة التثبيت ما ظهرتش، اضغط تثبيت مرة تانية"
-            updateInstallButton?.visibility = View.VISIBLE
+            updateProgressHost?.visibility = View.GONE
         } catch (e: Exception) {
             updateProgressLabel?.text = "تعذر فتح التثبيت — اضغط إعادة المحاولة"
             updateInstallButton?.text = "إعادة فتح التثبيت"
@@ -1438,6 +1435,18 @@ class MainActivity : Activity() {
         items.addView(themeItem, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(10) })
         scroll.addView(items)
         panel.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        updateProgressHost = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
+        updateProgressPanel?.let { existing ->
+            (existing.parent as? ViewGroup)?.removeView(existing)
+            updateProgressHost?.addView(existing, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+            updateProgressHost?.visibility = View.VISIBLE
+        }
+        panel.addView(updateProgressHost, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(8)
+        })
         val versionName = try {
             packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0.1"
         } catch (_: Exception) { "1.0.1" }
