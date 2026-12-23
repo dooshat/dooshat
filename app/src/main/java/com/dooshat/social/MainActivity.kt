@@ -3435,20 +3435,154 @@ class MainActivity : Activity() {
 
 
 
+    private data class YouTubeStory(val id: String, val title: String)
+
+    private val youtubeStoryPool = listOf(
+        YouTubeStory("jNQXAC9IVRw", "أول فيديو على يوتيوب"),
+        YouTubeStory("aqz-KE-bpKQ", "فيديو تجريبي"),
+        YouTubeStory("M7lc1UVf-VE", "YouTube Player"),
+        YouTubeStory("YE7VzlLtp-4", "Big Buck Bunny"),
+        YouTubeStory("ScMzIvxBSi4", "فيديو من يوتيوب"),
+        YouTubeStory("ysz5S6PUM-U", "مشاهدة ممتعة"),
+        YouTubeStory("L_jWHffIx5E", "فيديو موسيقي"),
+        YouTubeStory("kJQP7kiw5Fk", "فيديو مشهور"),
+        YouTubeStory("fJ9rUzIMcZQ", "فيديو ترفيهي"),
+        YouTubeStory("RgKAFK5djSk", "فيديو مميز"),
+        YouTubeStory("CevxZvSJLk8", "فيديو عشوائي"),
+        YouTubeStory("hT_nvWreIhg", "فيديو من يوتيوب")
+    )
+
+    private fun youtubeStoriesScreen() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(C.bg)
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+        }
+        header.addView(topIcon("‹") { onBackPressed() })
+        header.addView(txt("ستوريات يوتيوب", 21f, C.white, true), LinearLayout.LayoutParams(0, dp(48), 1f))
+        header.addView(topIcon("⤮") { youtubeStoriesScreen() })
+        root.addView(header, LinearLayout.LayoutParams(-1, dp(58)))
+        root.addView(txt("فيديوهات مختارة عشوائيًا من YouTube", 13f, C.muted).apply {
+            setPadding(dp(16), dp(2), dp(16), dp(12))
+        })
+        val scroll = ScrollView(this)
+        val grid = GridLayout(this).apply {
+            columnCount = 2
+            setPadding(dp(10), dp(4), dp(10), dp(18))
+            useDefaultMargins = false
+        }
+        youtubeStoryPool.shuffled().forEach { story ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(6), dp(6), dp(6), dp(8))
+                background = shape(C.panel, if (C.darkMode) 0xFF30453B.toInt() else 0xFFE0EAE3.toInt(), 1)
+                setOnClickListener { openYouTubeStory(story) }
+            }
+            val thumb = FrameLayout(this).apply {
+                background = shape(0xFF17221D.toInt(), 0xFF17221D.toInt(), 0)
+                clipToOutline = true
+            }
+            val image = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+            thumb.addView(image, FrameLayout.LayoutParams(-1, -1))
+            val play = TextView(this).apply {
+                text = "▶"
+                textSize = 23f
+                gravity = Gravity.CENTER
+                setTextColor(0xFFFFFFFF.toInt())
+                background = GradientDrawable().apply {
+                    setColor(0xCCDA2525.toInt())
+                    cornerRadius = dp(14).toFloat()
+                }
+            }
+            thumb.addView(play, FrameLayout.LayoutParams(dp(52), dp(38), Gravity.CENTER))
+            card.addView(thumb, LinearLayout.LayoutParams(-1, dp(112)))
+            card.addView(txt(story.title, 13f, C.white, true).apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(dp(3), dp(8), dp(3), 0)
+            })
+            val params = GridLayout.LayoutParams().apply {
+                width = 0
+                height = dp(158)
+                columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                setMargins(dp(5), dp(5), dp(5), dp(5))
+            }
+            grid.addView(card, params)
+            Thread {
+                try {
+                    val connection = (URL("https://img.youtube.com/vi/${story.id}/hqdefault.jpg").openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 9000
+                        readTimeout = 9000
+                    }
+                    val bitmap = connection.inputStream.use { BitmapFactory.decodeStream(it) }
+                    connection.disconnect()
+                    if (bitmap != null) runOnUiThread { if (!isFinishing && image.isAttachedToWindow) image.setImageBitmap(bitmap) }
+                } catch (_: Exception) {}
+            }.start()
+        }
+        scroll.addView(grid)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        showScreen(root)
+    }
+
+    private fun openYouTubeStory(story: YouTubeStory) {
+        val dialog = android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        val layout = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()) }
+        val web = android.webkit.WebView(this).apply {
+            setBackgroundColor(0xFF000000.toInt())
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = false
+            settings.javaScriptCanOpenWindowsAutomatically = true
+            settings.loadWithOverviewMode = true
+            settings.useWideViewPort = true
+            webChromeClient = android.webkit.WebChromeClient()
+            val html = """
+                <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1"></head>
+                <body style="margin:0;background:#000;display:flex;align-items:center;justify-content:center;height:100vh">
+                <iframe style="width:100vw;height:56.25vw;max-height:100vh;max-width:177.78vh;border:0"
+                src="https://www.youtube.com/embed/${story.id}?autoplay=1&playsinline=1&rel=0"
+                title="YouTube video player" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
+                </body></html>
+            """.trimIndent()
+            loadDataWithBaseURL("https://www.youtube.com", html, "text/html", "UTF-8", null)
+        }
+        layout.addView(web, FrameLayout.LayoutParams(-1, -1))
+        val close = TextView(this).apply {
+            text = "✕"
+            textSize = 22f
+            gravity = Gravity.CENTER
+            setTextColor(0xFFFFFFFF.toInt())
+            background = GradientDrawable().apply { setColor(0x99000000.toInt()); shape = GradientDrawable.OVAL }
+            setOnClickListener { dialog.dismiss() }
+        }
+        layout.addView(close, FrameLayout.LayoutParams(dp(46), dp(46), Gravity.TOP or Gravity.END).apply {
+            topMargin = dp(18); marginEnd = dp(16)
+        })
+        dialog.setContentView(layout)
+        dialog.setOnDismissListener { web.destroy() }
+        dialog.show()
+        dialog.window?.setLayout(-1, -1)
+    }
+
     private fun bottomBar(): View {
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(dp(4), dp(5), dp(4), dp(5)); setBackgroundColor(C.panel) }
-        val icons = listOf("⌂", "♧", "＋", "✉", "◉")
-        val descriptions = listOf("الرئيسية", "الأصدقاء", "إضافة منشور", "الرسائل", "حسابي")
+        val icons = listOf("⌂", "♧", "▣", "✉", "＋")
+        val descriptions = listOf("الرئيسية", "الأصدقاء", "ستوريات", "الرسائل", "إضافة منشور")
         icons.forEachIndexed { index, symbol ->
             bar.addView(TextView(this).apply {
-                text = symbol; contentDescription = descriptions[index]; gravity = Gravity.CENTER; textSize = 27f
-                setTextColor(if (index == 0) C.blue else C.muted)
+                text = symbol; contentDescription = descriptions[index]; gravity = Gravity.CENTER; textSize = if (index == 2) 25f else 27f
+                setTextColor(if (index == 0) C.blue else if (index == 2) 0xFFE53935.toInt() else C.muted)
                 setOnClickListener { when (index) {
                     0 -> { screenStack.clear(); home() }
                     1 -> friendsScreen()
-                    2 -> createPostScreen()
+                    2 -> youtubeStoriesScreen()
                     3 -> privateMessagesScreen()
-                    4 -> accountScreen()
+                    4 -> createPostScreen()
                 } }
             }, LinearLayout.LayoutParams(0, dp(48), 1f))
         }
