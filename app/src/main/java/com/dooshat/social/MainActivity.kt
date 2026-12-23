@@ -1881,6 +1881,7 @@ class MainActivity : Activity() {
 
     private fun privateMessagesScreen() {
         val current = auth.currentUser ?: run { loginScreen(); return }
+        markIncomingMessagesDelivered(current.uid)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(12), dp(16), dp(12))
@@ -2085,6 +2086,22 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun markIncomingMessagesDelivered(uid: String) {
+        db.collectionGroup("messages").whereEqualTo("recipientUid", uid).get()
+            .addOnSuccessListener { snapshot ->
+                val pending = snapshot.documents.filter {
+                    !((it.get("deliveredTo") as? List<*>)?.contains(uid) ?: false)
+                }.take(400)
+                if (pending.isEmpty()) return@addOnSuccessListener
+                val batch = db.batch()
+                pending.forEach { message ->
+                    batch.update(message.reference, "deliveredTo",
+                        com.google.firebase.firestore.FieldValue.arrayUnion(uid))
+                }
+                batch.commit()
+            }
+    }
+
     private fun sendChatPayload(chatId: String, recipientUid: String, text: String, extra: Map<String, Any>, done: (() -> Unit)? = null) {
         val user = auth.currentUser ?: return
         val preview = when (extra["mediaType"]) {
@@ -2099,7 +2116,9 @@ class MainActivity : Activity() {
             "senderUid" to user.uid,
             "recipientUid" to recipientUid,
             "text" to text,
-            "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+            "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+            "deliveredTo" to emptyList<String>(),
+            "readBy" to emptyList<String>()
         )
         data.putAll(extra)
         val chatRef = db.collection("chats").document(chatId)
@@ -2331,6 +2350,11 @@ class MainActivity : Activity() {
                     messages.addView(txt("ابدأ المحادثة برسالة لطيفة.", 13f, C.muted))
                 } else {
                     snapshot.documents.forEach { item ->
+                        if (item.getString("recipientUid") == current.uid &&
+                            !((item.get("readBy") as? List<*>)?.contains(current.uid) ?: false)) {
+                            item.reference.update("readBy",
+                                com.google.firebase.firestore.FieldValue.arrayUnion(current.uid))
+                        }
                         val mine = item.getString("senderUid") == current.uid
                         val bubble = LinearLayout(this).apply {
                             orientation = LinearLayout.VERTICAL
@@ -2364,7 +2388,16 @@ class MainActivity : Activity() {
                                     else -> addView(txt(item.getString("text") ?: "", 14f, theme.text))
                                 }
                             }
-                            addView(txt(formatChatTime(item.getTimestamp("createdAt")), 10f, 0xFF718096.toInt()).apply {
+                            val recipientUid = item.getString("recipientUid")
+                            val delivered = !recipientUid.isNullOrBlank() &&
+                                ((item.get("deliveredTo") as? List<*>)?.contains(recipientUid) ?: false)
+                            val read = !recipientUid.isNullOrBlank() &&
+                                ((item.get("readBy") as? List<*>)?.contains(recipientUid) ?: false)
+                            val receipt = if (mine && !recipientUid.isNullOrBlank()) {
+                                when { read -> "  ✓✓"; delivered -> "  ✓✓"; else -> "  ✓" }
+                            } else ""
+                            addView(txt(formatChatTime(item.getTimestamp("createdAt")) + receipt, 10f,
+                                if (mine && read) 0xFF2196F3.toInt() else 0xFF718096.toInt()).apply {
                                 gravity = Gravity.END
                                 setPadding(0, dp(4), 0, 0)
                             })
