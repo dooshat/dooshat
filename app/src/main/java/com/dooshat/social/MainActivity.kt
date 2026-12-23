@@ -1322,7 +1322,7 @@ class MainActivity : Activity() {
 
     private fun openGroupChat(groupId: String, groupName: String) {
         val current = auth.currentUser ?: run { loginScreen(); return }
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12)); setBackgroundColor(C.bg) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12)); setBackgroundColor(chatTheme(groupId).background) }
         root.addView(homeShortcut())
         val groupHeader = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val groupTitle = txt("👥  $groupName", 19f, C.white, true)
@@ -1361,12 +1361,12 @@ class MainActivity : Activity() {
                 else snapshot.documents.forEach { item ->
                     val mine = item.getString("senderUid") == current.uid
                     val theme = chatTheme(groupId)
-                    val bubbleColor = if (mine) theme.second else theme.third
+                    val bubbleColor = if (mine) theme.mine else theme.theirs
                     val bubble = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
                         setPadding(dp(12), dp(9), dp(12), dp(9))
                         background = shape(bubbleColor, bubbleColor, 0)
-                        addView(txt(item.getString("text") ?: "", 14f, theme.fourth))
+                        addView(txt(item.getString("text") ?: "", 14f, theme.text))
                     }
                     messages.addView(bubble, LinearLayout.LayoutParams(-1, -2).apply {
                         bottomMargin = dp(7); marginStart = if (mine) dp(34) else 0; marginEnd = if (mine) 0 else dp(34)
@@ -1916,7 +1916,7 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(16), dp(14), dp(12))
-            setBackgroundColor(C.bg)
+            setBackgroundColor(chatTheme(chatId).background)
         }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -2013,9 +2013,9 @@ class MainActivity : Activity() {
                             orientation = LinearLayout.VERTICAL
                             setPadding(dp(12), dp(9), dp(12), dp(7))
                             val theme = chatTheme(chatId)
-                            val bubbleColor = if (mine) theme.second else theme.third
+                            val bubbleColor = if (mine) theme.mine else theme.theirs
                             background = shape(bubbleColor, bubbleColor, 0)
-                            addView(txt(item.getString("text") ?: "", 14f, theme.fourth))
+                            addView(txt(item.getString("text") ?: "", 14f, theme.text))
                             addView(txt(formatChatTime(item.getTimestamp("createdAt")), 10f, 0xFF718096.toInt()).apply {
                                 gravity = Gravity.END
                                 setPadding(0, dp(4), 0, 0)
