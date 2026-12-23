@@ -439,7 +439,7 @@ class StoryActivity : Activity() {
         preview.visibility = View.INVISIBLE
         val input = EditText(this).apply {
             tag = "dooshat_inline_story_text"
-            setText(overlay?.text?.toString().orEmpty())
+            setText(overlay?.getText()?.toString().orEmpty())
             setTextColor(overlayColor); textSize = overlaySize; setSingleLine(false)
             minWidth = dp(120); maxWidth = frame.width * 4 / 5
             setPadding(dp(8), dp(5), dp(8), dp(5))
