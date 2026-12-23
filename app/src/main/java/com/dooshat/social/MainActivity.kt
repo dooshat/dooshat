@@ -1230,9 +1230,9 @@ class MainActivity : Activity() {
         val card = panel()
         card.orientation = LinearLayout.VERTICAL
         card.setPadding(dp(14), dp(14), dp(14), dp(12))
-        // الصورة قد تمتد خارج حواف البطاقة حتى تصل إلى عرض الشاشة بالكامل.
-        card.clipChildren = false
-        card.clipToPadding = false
+        // كل عناصر المنشور، بما فيها الصورة وشريط التفاعل، تظل داخل حدود البطاقة.
+        card.clipChildren = true
+        card.clipToPadding = true
         val openProfile = { if (!ownerUid.isNullOrBlank()) profileScreen(ownerUid) }
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val avatar = ImageView(this).apply {
@@ -1259,13 +1259,15 @@ class MainActivity : Activity() {
         }
         if (message.isNotBlank()) card.addView(txt(message, 14f, C.silver).apply { setPadding(0, dp(14), 0, dp(8)) })
         decodeProfileImage(imageData)?.let { bitmap ->
-            val availableWidth = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt() - 60
-            val imageHeight = (availableWidth.toFloat() * bitmap.height / bitmap.width)
-                .toInt().coerceIn(dp(180), dp(420))
+            val availableWidth = ((resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt() - 60).coerceAtLeast(1)
+            // احسب الارتفاع من أبعاد الصورة الأصلية، ولا تقص أي جزء منها.
+            val imageHeight = ((availableWidth.toFloat() * bitmap.height) / bitmap.width)
+                .toInt().coerceAtLeast(dp(1)).coerceAtMost(dp(560))
             val image = ImageView(this).apply {
                 setImageBitmap(bitmap)
-                scaleType = ImageView.ScaleType.CENTER_CROP
+                scaleType = ImageView.ScaleType.FIT_CENTER
                 adjustViewBounds = false
+                setBackgroundColor(C.panel)
                 setOnClickListener { showImageViewer(bitmap, postId, message) }
             }
             card.addView(image, LinearLayout.LayoutParams(-1, imageHeight).apply {
@@ -3127,10 +3129,10 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(10), dp(12), dp(10))
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(C.panel)
         }
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        top.addView(txt("عرض الصورة", 18f, Color.WHITE, true), LinearLayout.LayoutParams(0, dp(48), 1f))
+        top.addView(txt("عرض الصورة", 18f, C.white, true), LinearLayout.LayoutParams(0, dp(48), 1f))
         top.addView(action("⬇ تحميل") { savePostImage(bitmap) }, LinearLayout.LayoutParams(dp(100), dp(42)))
         top.addView(action("✕") { (root.parent as? android.view.View)?.let { } ; (root.getTag() as? android.app.Dialog)?.dismiss() },
             LinearLayout.LayoutParams(dp(48), dp(42)).apply { marginStart = dp(6) })
@@ -3138,12 +3140,12 @@ class MainActivity : Activity() {
 
         val zoomImage = ZoomablePostImageView(this).apply {
             setImageBitmap(bitmap)
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(C.panel)
         }
         root.addView(zoomImage, LinearLayout.LayoutParams(-1, 0, 1f))
 
         if (caption.isNotBlank()) {
-            root.addView(txt(caption, 15f, Color.WHITE).apply {
+            root.addView(txt(caption, 15f, C.white).apply {
                 setPadding(dp(8), dp(10), dp(8), dp(10))
             })
         } else {
@@ -3152,7 +3154,7 @@ class MainActivity : Activity() {
             })
         }
 
-        root.addView(txt("التعليقات", 16f, Color.WHITE, true).apply {
+        root.addView(txt("التعليقات", 16f, C.white, true).apply {
             setPadding(dp(8), dp(8), dp(8), dp(6))
         })
         val commentList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -3163,8 +3165,8 @@ class MainActivity : Activity() {
         val commentRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val commentInput = EditText(this).apply {
             hint = "اكتب تعليقك على الصورة..."
-            setTextColor(Color.WHITE); setHintTextColor(0xFFB8C7C0.toInt())
-            background = shape(0xFF202A32.toInt(), 0xFF52645A.toInt(), 1)
+            setTextColor(C.white); setHintTextColor(C.muted)
+            background = shape(C.bg, C.silver, 1)
             setPadding(dp(10), 0, dp(10), 0)
             textSize = 14f
         }
@@ -3188,7 +3190,7 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(dp(76), dp(46)).apply { marginStart = dp(7) })
         root.addView(commentRow, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
 
-        val dialog = android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        val dialog = android.app.Dialog(this, android.R.style.Theme_Material_NoActionBar_Fullscreen)
         root.setTag(dialog)
         dialog.setContentView(root)
         dialog.show()
@@ -3200,11 +3202,11 @@ class MainActivity : Activity() {
         db.collection("posts").document(postId).collection("comments")
             .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.ASCENDING).limit(100).get()
             .addOnSuccessListener { result ->
-                if (result.isEmpty) target.addView(txt("لسه مفيش تعليقات. اكتب أول تعليق.", 13f, 0xFFB8C7C0.toInt()))
+                if (result.isEmpty) target.addView(txt("لسه مفيش تعليقات. اكتب أول تعليق.", 13f, C.silver))
                 result.documents.forEach { item ->
                     val block = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(5), dp(8), dp(5)) }
-                    block.addView(txt(item.getString("authorName") ?: "مستخدم DOOSHAT", 13f, Color.WHITE, true))
-                    block.addView(txt(item.getString("content") ?: "", 13f, 0xFFD5DED9.toInt()))
+                    block.addView(txt(item.getString("authorName") ?: "مستخدم DOOSHAT", 13f, C.white, true))
+                    block.addView(txt(item.getString("content") ?: "", 13f, C.silver))
                     target.addView(block)
                 }
             }.addOnFailureListener { e ->
