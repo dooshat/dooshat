@@ -2992,7 +2992,7 @@ class MainActivity : Activity() {
             val report = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_SUBJECT, "ملاحظة أو بلاغ عن DOOSHAT")
-                putExtra(Intent.EXTRA_TEXT, "بلاغ أو ملاحظة عن تطبيق DOOSHAT\nالإصدار: " + BuildConfig.VERSION_NAME + "\n\nاكتب تفاصيل المشكلة هنا:")
+                putExtra(Intent.EXTRA_TEXT, "بلاغ أو ملاحظة عن تطبيق DOOSHAT\nالإصدار: " + "1.3.5" + "\n\nاكتب تفاصيل المشكلة هنا:")
             }
             try { startActivity(Intent.createChooser(report, "إرسال ملاحظة")) }
             catch (_: Exception) { toast("لا يوجد تطبيق مناسب لإرسال البلاغ") }
@@ -3006,7 +3006,7 @@ class MainActivity : Activity() {
         root.addView(homeShortcut())
         root.addView(txt("حول DOOSHAT", 23f, C.white, true))
         root.addView(txt("DOOSHAT — مساحتك للتواصل والمشاركة", 15f, C.silver, true).apply { setPadding(0, dp(12), 0, dp(8)) })
-        root.addView(txt("الإصدار " + BuildConfig.VERSION_NAME, 13f, C.muted))
+        root.addView(txt("الإصدار " + "1.3.5", 13f, C.muted))
         root.addView(txt("منصة للتواصل ومشاركة المنشورات والصور والرسائل.", 13f, C.silver).apply { setPadding(0, dp(10), 0, dp(16)) })
         root.addView(action("رجوع للإعدادات") { settingsScreen() }, LinearLayout.LayoutParams(-1, dp(48)))
         showScreen(root)
