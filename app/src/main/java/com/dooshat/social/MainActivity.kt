@@ -75,6 +75,15 @@ class MainActivity : Activity() {
     private val profileImageRequest = 4107
     private val postImageRequest = 4108
     private val googleSignInRequest = 4109
+    private val chatImageRequest = 4110
+    private val chatFileRequest = 4111
+    private val chatContactRequest = 4112
+    private val chatVoicePermissionRequest = 4113
+    private val chatLocationPermissionRequest = 4114
+    private var activeChatId: String? = null
+    private var activeChatRecipient: String? = null
+    private var voiceRecorder: android.media.MediaRecorder? = null
+    private var voiceRecordingFile: File? = null
 
     private fun showScreen(screen: View, rememberCurrent: Boolean = true) {
         val content = findViewById<FrameLayout>(android.R.id.content)
@@ -1972,7 +1981,11 @@ class MainActivity : Activity() {
         val messages = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this).apply { addView(messages) }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(12) })
+        activeChatId = chatId
+        activeChatRecipient = otherUid
         val composer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val attachButton = action("+") { showChatAttachmentMenu(chatId, otherUid) }
+        composer.addView(attachButton, LinearLayout.LayoutParams(dp(42), dp(48)).apply { marginEnd = dp(5) })
         val input = EditText(this).apply {
             hint = "اكتب رسالتك..."
             setTextColor(C.white); setHintTextColor(C.muted); textSize = 14f
@@ -1983,28 +1996,14 @@ class MainActivity : Activity() {
         composer.addView(action("إرسال") {
             val message = input.text.toString().trim()
             if (message.isNotEmpty()) {
-                val data = hashMapOf<String, Any>(
-                    "senderUid" to current.uid,
-                    "recipientUid" to otherUid,
-                    "text" to message,
-                    "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
-                )
-                val chatRef = db.collection("chats").document(chatId)
-                // تأكد من وجود مستند المحادثة وتحديث آخر رسالة قبل إضافة الرسالة الفرعية.
-                chatRef.set(mapOf(
-                    "participantUids" to listOf(current.uid, otherUid).sorted(),
-                    "lastMessage" to message,
-                    "lastMessageAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
-                    "lastSenderUid" to current.uid
-                ), com.google.firebase.firestore.SetOptions.merge())
-                    .addOnSuccessListener {
-                        chatRef.collection("messages").add(data)
-                            .addOnSuccessListener { input.setText("") }
-                            .addOnFailureListener { e -> toast("تعذر حفظ الرسالة: ${e.localizedMessage ?: "تحقق من صلاحيات المحادثة"}") }
-                    }
-                    .addOnFailureListener { e -> toast("تعذر تحديث المحادثة: ${e.localizedMessage ?: "تحقق من قواعد Firestore"}") }
+                sendChatPayload(chatId, otherUid, message, emptyMap()) { input.setText("") }
             }
-        }, LinearLayout.LayoutParams(dp(78), dp(48)).apply { marginStart = dp(8) })
+        }, LinearLayout.LayoutParams(dp(66), dp(48)).apply { marginStart = dp(5) })
+        val micButton = action("🎙") {
+            if (voiceRecorder == null) startChatVoiceRecording(chatId, otherUid, it as TextView)
+            else stopChatVoiceRecording(chatId, otherUid, it as TextView)
+        }
+        composer.addView(micButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(5) })
         root.addView(composer, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(8) })
         showScreen(root)
         val chatRef = db.collection("chats").document(chatId)
@@ -2038,7 +2037,28 @@ class MainActivity : Activity() {
                             if (item.getBoolean("deleted") == true) {
                                 addView(txt("🚫 تم حذف هذه الرسالة", 13f, C.muted))
                             } else {
-                                addView(txt(item.getString("text") ?: "", 14f, theme.text))
+                                when (item.getString("mediaType")) {
+                                    "image" -> {
+                                        decodeProfileImage(item.getString("imageData"))?.let { bitmap ->
+                                            val preview = ImageView(this).apply { setImageBitmap(bitmap); adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER }
+                                            addView(preview, LinearLayout.LayoutParams(dp(220), dp(220)))
+                                            preview.setOnClickListener {
+                                                val imageDialog = ImageView(this).apply { setImageBitmap(bitmap); adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER }
+                                                android.app.AlertDialog.Builder(this).setView(imageDialog).setPositiveButton("إغلاق", null).show()
+                                            }
+                                        }
+                                    }
+                                    "audio" -> addView(action("▶ تشغيل الرسالة الصوتية") { playChatAudio(item.getString("audioData")) })
+                                    "file" -> addView(action("📎 ${item.getString("fileName") ?: "ملف مرفق"}") {
+                                        openChatFile(item.getString("fileData"), item.getString("fileName"), item.getString("mimeType"))
+                                    })
+                                    "contact" -> addView(txt("👤 ${item.getString("contactName") ?: "جهة اتصال"}\n${item.getString("contactPhone") ?: ""}", 14f, theme.text))
+                                    "location" -> addView(action("📍 عرض الموقع على الخريطة") {
+                                        val lat = item.getDouble("latitude"); val lon = item.getDouble("longitude")
+                                        if (lat != null && lon != null) try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lon?q=$lat,$lon"))) } catch (_: Exception) { toast("لا يوجد تطبيق خرائط") }
+                                    })
+                                    else -> addView(txt(item.getString("text") ?: "", 14f, theme.text))
+                                }
                             }
                             addView(txt(formatChatTime(item.getTimestamp("createdAt")), 10f, 0xFF718096.toInt()).apply {
                                 gravity = Gravity.END
