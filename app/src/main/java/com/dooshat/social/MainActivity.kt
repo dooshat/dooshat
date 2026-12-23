@@ -1285,7 +1285,7 @@ class MainActivity : Activity() {
         }
         val likeRef = db.collection("posts").document(postId).collection("likes").document(auth.currentUser?.uid ?: "_")
         likeRef.get().addOnSuccessListener { liked ->
-            val reaction = liked.getString("reaction") ?: "like"
+            val reaction = liked.getString("reaction") ?: "love"
             likeButton.text = if (liked.exists()) (reactionEmoji(reaction)) else "♡"
             likeButton.textSize = 29f
             likeButton.setTextColor(if (liked.exists()) reactionColor(reaction) else C.muted)
@@ -1395,7 +1395,7 @@ class MainActivity : Activity() {
             if (doc.exists()) ref.delete().addOnSuccessListener {
                 button.text = "♡"; button.textSize = 29f; button.setTextColor(C.muted)
             }.addOnFailureListener { toast("تعذر إلغاء الإعجاب") }
-            else applyPostReaction(postId, button, "like")
+            else applyPostReaction(postId, button, "love")
         }.addOnFailureListener { toast("تعذر التحقق من الإعجاب") }
     }
 
