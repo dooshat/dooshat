@@ -86,6 +86,11 @@ class MainActivity : Activity() {
     private var voiceRecorder: android.media.MediaRecorder? = null
     private var voiceRecordingFile: File? = null
     private var activeChatMicButton: TextView? = null
+    private var activeChatRecordingBar: View? = null
+    private var activeChatRecordingTime: TextView? = null
+    private var activeChatWaveform: VoiceWaveformView? = null
+    private var voiceUiRunnable: Runnable? = null
+    private var voiceRecordingStartedAt: Long = 0L
 
     private fun showScreen(screen: View, rememberCurrent: Boolean = true) {
         val content = findViewById<FrameLayout>(android.R.id.content)
@@ -1420,7 +1425,8 @@ class MainActivity : Activity() {
         }
         activeChatMicButton = groupMicButton as TextView
         row.addView(groupMicButton, LinearLayout.LayoutParams(dp(46), dp(48)).apply { marginStart = dp(4) })
-        root.addView(row, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(8) })
+        root.addView(createVoiceRecordingBar(), LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+        root.addView(row, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(4) })
         root.addView(action("العودة للأصدقاء") { friendsScreen() }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
         showScreen(root)
         db.collection("groups").document(groupId).collection("messages")
@@ -2135,6 +2141,51 @@ class MainActivity : Activity() {
             .addOnFailureListener { e -> showChatSendDiagnostic("تعذر تحديث المحادثة", "chats/$chatId", extra["mediaType"]?.toString() ?: "text", e) }
     }
 
+    private fun createVoiceRecordingBar(): View {
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(7), dp(12), dp(7))
+            background = shape(if (C.darkMode) 0xFF263449.toInt() else 0xFFEAF5EF.toInt(), if (C.darkMode) 0xFF355C7D.toInt() else 0xFFC8E5D5.toInt(), 1)
+            visibility = View.GONE
+        }
+        bar.addView(txt("●", 12f, 0xFFE53935.toInt(), true), LinearLayout.LayoutParams(dp(16), -2))
+        bar.addView(txt("تسجيل صوتي", 12f, C.white, true), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(4) })
+        val wave = VoiceWaveformView(this)
+        activeChatWaveform = wave
+        bar.addView(wave, LinearLayout.LayoutParams(0, dp(34), 1f).apply { marginStart = dp(8); marginEnd = dp(8) })
+        val timer = txt("00:00", 12f, C.white, true).apply { gravity = Gravity.CENTER }
+        activeChatRecordingTime = timer
+        bar.addView(timer, LinearLayout.LayoutParams(dp(42), -2))
+        activeChatRecordingBar = bar
+        return bar
+    }
+
+    private fun startVoiceRecordingUi() {
+        voiceRecordingStartedAt = android.os.SystemClock.elapsedRealtime()
+        activeChatRecordingBar?.visibility = View.VISIBLE
+        activeChatWaveform?.setActive(true)
+        voiceUiRunnable?.let { handler.removeCallbacks(it) }
+        val tick = object : Runnable {
+            override fun run() {
+                if (voiceRecorder == null) return
+                val seconds = ((android.os.SystemClock.elapsedRealtime() - voiceRecordingStartedAt) / 1000L).coerceAtMost(20L)
+                activeChatRecordingTime?.text = String.format(java.util.Locale.US, "%02d:%02d", seconds / 60, seconds % 60)
+                activeChatWaveform?.invalidate()
+                handler.postDelayed(this, 120)
+            }
+        }
+        voiceUiRunnable = tick
+        handler.post(tick)
+    }
+
+    private fun stopVoiceRecordingUi() {
+        voiceUiRunnable?.let { handler.removeCallbacks(it) }
+        voiceUiRunnable = null
+        activeChatWaveform?.setActive(false)
+        activeChatRecordingBar?.visibility = View.GONE
+    }
+
     private fun startChatVoiceRecording(chatId: String, recipientUid: String, button: TextView) {
         activeChatId = chatId
         activeChatRecipient = recipientUid
@@ -2157,6 +2208,7 @@ class MainActivity : Activity() {
             voiceRecorder = recorder
             voiceRecordingFile = file
             button.text = "■"
+            startVoiceRecordingUi()
             handler.postDelayed({
                 if (voiceRecorder === recorder) stopChatVoiceRecording(chatId, recipientUid, button)
             }, 20000)
@@ -2176,6 +2228,7 @@ class MainActivity : Activity() {
             recorder.release()
             voiceRecorder = null
             voiceRecordingFile = null
+            stopVoiceRecordingUi()
             button.text = "🎙"
             if (file == null || !file.exists() || file.length() == 0L) throw IllegalStateException("التسجيل فارغ")
             if (file.length() > 220_000) throw IllegalStateException("التسجيل كبير؛ حاول تسجيل رسالة أقصر")
@@ -2187,6 +2240,7 @@ class MainActivity : Activity() {
             voiceRecorder = null
             voiceRecordingFile?.delete()
             voiceRecordingFile = null
+            stopVoiceRecordingUi()
             button.text = "🎙"
             toast("تعذر حفظ التسجيل؛ جرّب تسجيلًا أقصر")
         }
@@ -2326,7 +2380,8 @@ class MainActivity : Activity() {
         }
         activeChatMicButton = micButton as TextView
         composer.addView(micButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(5) })
-        root.addView(composer, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(8) })
+        root.addView(createVoiceRecordingBar(), LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+        root.addView(composer, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(4) })
         showScreen(root)
         val chatRef = db.collection("chats").document(chatId)
         // جهّز مستند المحادثة أولاً، ثم ابدأ الاستماع للرسائل بعد نجاح الكتابة.
@@ -3541,5 +3596,29 @@ private class ProfileCropView(
         val right = ((cropRect.right - offsetX) / scale).toInt().coerceIn(left + 1, source.width)
         val bottom = ((cropRect.bottom - offsetY) / scale).toInt().coerceIn(top + 1, source.height)
         return Bitmap.createBitmap(source, left, top, right - left, bottom - top)
+    }
+}
+
+
+private class VoiceWaveformView(context: android.content.Context) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var active = false
+    private val density = resources.displayMetrics.density
+    fun setActive(value: Boolean) { active = value; invalidate() }
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val count = 27
+        val gap = 3.2f * density
+        val barWidth = ((width - gap * (count - 1)) / count).coerceAtLeast(2f)
+        val center = height / 2f
+        val phase = android.os.SystemClock.elapsedRealtime() / 145.0
+        for (i in 0 until count) {
+            val wave = kotlin.math.abs(kotlin.math.sin(phase + i * 0.57))
+            val pulse = if (active) (0.18 + wave * 0.82).toFloat() else 0.22f
+            val barHeight = (height * 0.78f * pulse).coerceAtLeast(3f * density)
+            val left = i * (barWidth + gap)
+            paint.color = if (active) 0xFF1D9B68.toInt() else 0xFF8AA99A.toInt()
+            canvas.drawRoundRect(left, center - barHeight / 2f, left + barWidth, center + barHeight / 2f, barWidth, barWidth, paint)
+        }
     }
 }
