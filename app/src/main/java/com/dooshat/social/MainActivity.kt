@@ -2725,7 +2725,7 @@ class MainActivity : Activity() {
             incomingCallPermissionRequest -> {
                 val callId = pendingIncomingCallId ?: return
                 pendingIncomingCallId = null
-                acceptIncomingAudioCall(callId, "صديقك")
+                acceptIncomingAudioCall(callId, pendingIncomingCallName)
             }
             chatLocationPermissionRequest -> {
                 if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -2784,15 +2784,17 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        val mute = action("🎙 كتم") {
+        lateinit var mute: TextView
+        mute = action("🎙 كتم") {
             callMuted = !callMuted
             activeCallManager?.setMuted(callMuted)
-            (it as? TextView)?.text = if (callMuted) "🔇 إلغاء الكتم" else "🎙 كتم"
+            mute.text = if (callMuted) "🔇 إلغاء الكتم" else "🎙 كتم"
         }
-        val speaker = action("🔊 مكبر") {
+        lateinit var speaker: TextView
+        speaker = action("🔊 مكبر") {
             callSpeakerEnabled = !callSpeakerEnabled
             activeCallManager?.setSpeakerEnabled(callSpeakerEnabled)
-            (it as? TextView)?.text = if (callSpeakerEnabled) "🔊 مكبر" else "📞 سماعة"
+            speaker.text = if (callSpeakerEnabled) "🔊 مكبر" else "📞 سماعة"
         }
         controls.addView(mute, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(6) })
         controls.addView(speaker, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(6) })
@@ -2850,12 +2852,12 @@ class MainActivity : Activity() {
         val currentUid = auth.currentUser?.uid ?: return
         incomingCallsListener = db.collection("calls")
             .whereEqualTo("calleeUid", currentUid)
-            .whereEqualTo("status", "ringing")
             .addSnapshotListener { snapshot, error ->
                 if (error != null || snapshot == null || isFinishing || isDestroyed) return@addSnapshotListener
                 snapshot.documentChanges.forEach { change ->
                     if (change.type != com.google.firebase.firestore.DocumentChange.Type.ADDED) return@forEach
                     val call = change.document
+                    if (call.getString("status") != "ringing") return@forEach
                     if (!shownIncomingCallIds.add(call.id)) return@forEach
                     val callerUid = call.getString("callerUid") ?: return@forEach
                     db.collection("users").document(callerUid).get().addOnSuccessListener { profile ->
@@ -2880,6 +2882,7 @@ class MainActivity : Activity() {
                 dialog.dismiss()
                 if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                     pendingIncomingCallId = callId
+                    pendingIncomingCallName = callerName
                     requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), incomingCallPermissionRequest)
                     return@setOnClickListener
                 }
@@ -2898,6 +2901,7 @@ class MainActivity : Activity() {
     }
 
     private var pendingIncomingCallId: String? = null
+    private var pendingIncomingCallName: String = "صديقك"
     private val incomingCallPermissionRequest = 4116
 
     private fun acceptIncomingAudioCall(callId: String, callerName: String) {
