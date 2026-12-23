@@ -2200,7 +2200,7 @@ class MainActivity : Activity() {
         val photo = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         photoFrame.addView(photo, FrameLayout.LayoutParams(-1, -1))
         val fallback = txt("D", (sizeDp * 0.42f), C.blue, true).apply { gravity = Gravity.CENTER }
-        frame.addView(fallback, FrameLayout.LayoutParams(-1, -1))
+        photoFrame.addView(fallback, FrameLayout.LayoutParams(-1, -1))
         val dot = View(this).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
@@ -2335,6 +2335,8 @@ class MainActivity : Activity() {
                         val row = LinearLayout(this).apply {
                             orientation = LinearLayout.HORIZONTAL
                             gravity = Gravity.CENTER_VERTICAL
+                            clipChildren = false
+                            clipToPadding = false
                             setPadding(dp(6), dp(7), dp(6), dp(7))
                             background = shape(if (C.darkMode) 0xFF101820.toInt() else 0xFFF4F7F5.toInt(), if (C.darkMode) 0xFF293A42.toInt() else 0xFFDCE5DF.toInt(), 0)
                             elevation = 0f
@@ -2342,7 +2344,7 @@ class MainActivity : Activity() {
                             isClickable = true
                             setOnClickListener { openChat(otherUid) }
                         }
-                        row.addView(friendAvatar(otherUid, 48) { openChat(otherUid) }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(10) })
+                        row.addView(friendAvatar(otherUid, 48) { openChat(otherUid) }, LinearLayout.LayoutParams(dp(55), dp(55)).apply { marginEnd = dp(10) })
                         val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                         info.addView(txt(profile.getString("displayName") ?: "مستخدم DOOSHAT", 14f, C.white, true))
                         info.addView(View(this).apply {
