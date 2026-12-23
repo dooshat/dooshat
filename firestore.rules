@@ -430,6 +430,79 @@ service cloud.firestore {
         && resource.data.recipientUid == request.auth.uid;
     }
 
+
+    // مكالمات الصوت الفردية: لا يقرأ أو يعدّل بيانات المكالمة إلا طرفاها.
+    match /calls/{callId} {
+      function isCallParticipant() {
+        return request.auth != null
+          && (resource.data.callerUid == request.auth.uid
+            || resource.data.calleeUid == request.auth.uid);
+      }
+
+      allow get, list: if isCallParticipant();
+
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly([
+          'callerUid', 'calleeUid', 'status', 'offerSdp', 'offerType', 'createdAt'
+        ])
+        && request.resource.data.callerUid == request.auth.uid
+        && request.resource.data.calleeUid is string
+        && request.resource.data.calleeUid != request.auth.uid
+        && request.resource.data.status == 'ringing'
+        && request.resource.data.offerSdp is string
+        && request.resource.data.offerSdp.size() <= 20000
+        && request.resource.data.offerType == 'offer'
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if isCallParticipant()
+        && request.resource.data.callerUid == resource.data.callerUid
+        && request.resource.data.calleeUid == resource.data.calleeUid
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'answerSdp', 'answerType', 'updatedAt'])
+        && (
+          (request.resource.data.status == 'accepted'
+            && request.auth.uid == resource.data.calleeUid
+            && request.resource.data.answerSdp is string
+            && request.resource.data.answerSdp.size() <= 20000
+            && request.resource.data.answerType == 'answer')
+          || (request.resource.data.status == 'rejected'
+            && request.auth.uid == resource.data.calleeUid)
+          || (request.resource.data.status in ['ended', 'missed']
+            && (request.auth.uid == resource.data.callerUid
+              || request.auth.uid == resource.data.calleeUid))
+        );
+
+      allow delete: if false;
+
+      match /callerCandidates/{candidateId} {
+        allow read: if isCallParticipant();
+        allow create: if isCallParticipant()
+          && request.auth.uid == get(/databases/$(database)/documents/calls/$(callId)).data.callerUid
+          && request.resource.data.keys().hasOnly(['uid', 'candidate', 'sdpMid', 'sdpMLineIndex'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.candidate is string
+          && request.resource.data.candidate.size() <= 4000
+          && request.resource.data.sdpMid is string
+          && request.resource.data.sdpMLineIndex is int;
+        allow update, delete: if false;
+      }
+
+      match /calleeCandidates/{candidateId} {
+        allow read: if isCallParticipant();
+        allow create: if isCallParticipant()
+          && request.auth.uid == get(/databases/$(database)/documents/calls/$(callId)).data.calleeUid
+          && request.resource.data.keys().hasOnly(['uid', 'candidate', 'sdpMid', 'sdpMLineIndex'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.candidate is string
+          && request.resource.data.candidate.size() <= 4000
+          && request.resource.data.sdpMid is string
+          && request.resource.data.sdpMLineIndex is int;
+        allow update, delete: if false;
+      }
+    }
+
     // منع الوصول لأي بيانات أخرى
     match /{document=**} {
       allow read, write: if false;
