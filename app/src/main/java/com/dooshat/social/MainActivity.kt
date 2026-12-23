@@ -3314,7 +3314,16 @@ class MainActivity : Activity() {
                     }
                     val bitmap = decodeProfileImage(item.getString("photoData"))
                     if (bitmap != null) avatar.setImageBitmap(bitmap)
-                    else avatar.setImageResource(R.drawable.dooshat_logo)
+                    else {
+                        avatar.setImageResource(R.drawable.dooshat_logo)
+                        val commenterUid = item.getString("uid")
+                        if (!commenterUid.isNullOrBlank()) {
+                            db.collection("users").document(commenterUid).get().addOnSuccessListener { profile ->
+                                val profileBitmap = decodeProfileImage(profile.getString("photoData"))
+                                if (profileBitmap != null) avatar.setImageBitmap(profileBitmap)
+                            }
+                        }
+                    }
                     header.addView(avatar)
                     header.addView(txt(item.getString("authorName") ?: "مستخدم DOOSHAT", 14f, C.white, true).apply {
                         gravity = Gravity.CENTER_VERTICAL
