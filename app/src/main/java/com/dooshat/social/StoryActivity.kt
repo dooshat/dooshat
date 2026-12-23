@@ -310,6 +310,17 @@ class StoryActivity : Activity() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(12, 20, 12, 14); setBackgroundColor(Color.BLACK) }
         box.addView(label(data["caption"] as? String ?: "", 15f, Color.WHITE, true))
         box.addView(label(data["overlayText"] as? String ?: "", 20f, Color.WHITE, true).apply { gravity = Gravity.CENTER })
+        val stats = label("جاري تحميل الإعجابات والمشاهدات…", 12f, 0xFFB8C8C0.toInt())
+        box.addView(stats)
+        fun refreshStats() {
+            val ref = db.collection("stories").document(id)
+            ref.collection("likes").get().addOnSuccessListener { likes ->
+                ref.collection("views").get().addOnSuccessListener { views ->
+                    stats.text = "الإعجابات: " + likes.size() + "   •   المشاهدات: " + views.size()
+                }
+            }
+        }
+        refreshStats()
         val url = data["mediaUrl"] as? String ?: ""
         var musicPlayer: MediaPlayer? = null
         val audioUrl = data["musicUrl"] as? String
