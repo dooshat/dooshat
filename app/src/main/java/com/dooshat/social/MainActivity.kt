@@ -77,6 +77,10 @@ class MainActivity : Activity() {
     private var phoneNumber: String = ""
     private val updateExecutor = Executors.newSingleThreadExecutor()
     private var pendingUpdateFile: File? = null
+    private var updateProgressPanel: LinearLayout? = null
+    private var updateProgressBar: ProgressBar? = null
+    private var updateProgressLabel: TextView? = null
+    private var updateInstallButton: TextView? = null
     private var presenceRunnable: Runnable? = null
     private var presenceUid: String? = null
     private val screenStack = java.util.ArrayDeque<View>()
@@ -179,11 +183,14 @@ class MainActivity : Activity() {
             startPresence()
             startIncomingCallListener()
         }
-        val file = pendingUpdateFile
-        if (file != null && file.exists() &&
-            (android.os.Build.VERSION.SDK_INT < 26 || packageManager.canRequestPackageInstalls())) {
-            pendingUpdateFile = null
-            handler.postDelayed({ if (!isFinishing) installUpdateFile(file) }, 350)
+        val savedUpdate = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "dooshat-update.apk")
+        if ((pendingUpdateFile == null || pendingUpdateFile?.exists() != true) && savedUpdate.exists() && savedUpdate.length() > 100000) {
+            pendingUpdateFile = savedUpdate
+        }
+        if (pendingUpdateFile?.exists() == true && (pendingUpdateFile?.length() ?: 0L) > 100000) {
+            showUpdateProgressPanel(100, true)
+            updateProgressLabel?.text = if (android.os.Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls())
+                "التحديث جاهز — اسمح بالتثبيت ثم اضغط تثبيت" else "التحديث جاهز للتثبيت"
         }
     }
 
@@ -406,7 +413,59 @@ class MainActivity : Activity() {
         return 0
     }
 
+    private fun showUpdateProgressPanel(percent: Int, complete: Boolean) {
+        val decor = window.decorView as? FrameLayout ?: return
+        var panel = updateProgressPanel
+        if (panel == null) {
+            panel = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = GradientDrawable().apply {
+                    setColor(if (C.darkMode) 0xFF1B2936.toInt() else Color.WHITE)
+                    cornerRadius = dp(18).toFloat()
+                    setStroke(dp(1), if (C.darkMode) 0xFF3B594B.toInt() else 0xFFD6E9DE.toInt())
+                }
+                elevation = dp(12).toFloat()
+            }
+            val title = TextView(this).apply {
+                text = "تحديث DOOSHAT"; textSize = 13f; setTextColor(C.white)
+                typeface = Typeface.DEFAULT_BOLD
+            }
+            panel.addView(title, LinearLayout.LayoutParams(-1, dp(24)))
+            updateProgressLabel = TextView(this).apply {
+                textSize = 11f; setTextColor(C.silver); gravity = Gravity.CENTER_VERTICAL
+            }
+            panel.addView(updateProgressLabel, LinearLayout.LayoutParams(-1, dp(22)))
+            updateProgressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 100; progress = 0
+                progressTintList = android.content.res.ColorStateList.valueOf(C.blue)
+                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(if (C.darkMode) 0xFF34443D.toInt() else 0xFFE4EEE8.toInt())
+            }
+            panel.addView(updateProgressBar, LinearLayout.LayoutParams(-1, dp(7)).apply { topMargin = dp(4); bottomMargin = dp(5) })
+            updateInstallButton = TextView(this).apply {
+                text = "تثبيت التحديث"; textSize = 12f; gravity = Gravity.CENTER
+                typeface = Typeface.DEFAULT_BOLD; setTextColor(0xFF10251B.toInt())
+                background = GradientDrawable().apply { setColor(C.blue); cornerRadius = dp(13).toFloat() }
+                visibility = View.GONE
+                setOnClickListener { continueInstallUpdate() }
+            }
+            panel.addView(updateInstallButton, LinearLayout.LayoutParams(-1, dp(36)))
+            updateProgressPanel = panel
+        }
+        updateProgressBar?.isIndeterminate = false
+        updateProgressBar?.progress = percent.coerceIn(0, 100)
+        updateProgressLabel?.text = if (complete) "اكتمل التحميل — 100%" else "جاري التحميل — \${percent.coerceIn(1, 99)}%"
+        updateInstallButton?.visibility = if (complete) View.VISIBLE else View.GONE
+        if (panel.parent == null) {
+            val params = FrameLayout.LayoutParams(dp(205), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL).apply {
+                marginEnd = dp(8); leftMargin = dp(8)
+            }
+            decor.addView(panel, params)
+        }
+    }
+
     private fun downloadAndInstallUpdate(apkUrl: String) {
+        showUpdateProgressPanel(1, false)
         toast("جاري تنزيل تحديث DOOSHAT")
         updateExecutor.execute {
             try {
@@ -416,29 +475,61 @@ class MainActivity : Activity() {
                     instanceFollowRedirects = true
                     setRequestProperty("User-Agent", "DOOSHAT-Android")
                 }
+                val total = connection.contentLengthLong
                 val target = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "dooshat-update.apk")
+                var downloaded = 0L
+                var lastPercent = 0
                 connection.inputStream.use { input ->
-                    FileOutputStream(target).use { output -> input.copyTo(output) }
+                    FileOutputStream(target).use { output ->
+                        val buffer = ByteArray(32 * 1024)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            output.write(buffer, 0, count)
+                            downloaded += count
+                            if (total > 0L) {
+                                val percent = ((downloaded * 100L) / total).toInt().coerceIn(1, 99)
+                                if (percent != lastPercent) {
+                                    lastPercent = percent
+                                    runOnUiThread { if (!isFinishing && !isDestroyed) showUpdateProgressPanel(percent, false) }
+                                }
+                            }
+                        }
+                        output.flush()
+                    }
                 }
                 connection.disconnect()
-                if (!target.exists() || target.length() < 100000) throw IllegalStateException("ملف التحديث غير مكتمل")
+                if (!target.exists() || target.length() < 100000 || (total > 0L && target.length() != total))
+                    throw IllegalStateException("ملف التحديث غير مكتمل")
                 pendingUpdateFile = target
                 runOnUiThread {
-                    toast("اكتمل تنزيل التحديث")
-                    continueInstallUpdate()
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    showUpdateProgressPanel(100, true)
+                    updateProgressLabel?.text = "اكتمل التحميل — 100%"
+                    toast("اكتمل تنزيل التحديث. اضغط تثبيت")
                 }
             } catch (e: Exception) {
-                runOnUiThread { toast("تعذر تنزيل التحديث. حاول مرة أخرى") }
+                runOnUiThread {
+                    updateProgressLabel?.text = "فشل التحميل — اضغط تحديث مرة أخرى"
+                    toast("تعذر تنزيل التحديث. حاول مرة أخرى")
+                }
             }
         }
     }
 
     private fun continueInstallUpdate() {
-        val file = pendingUpdateFile ?: return
+        val file = pendingUpdateFile ?: File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "dooshat-update.apk")
+        if (!file.exists() || file.length() < 100000) {
+            updateProgressLabel?.text = "ملف التحديث غير موجود — أعد التحميل"
+            toast("ملف التحديث غير موجود. أعد تنزيله")
+            return
+        }
+        pendingUpdateFile = file
         if (android.os.Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+            updateProgressLabel?.text = "اسمح بالتثبيت من هذا المصدر ثم اضغط تثبيت"
             val settings = Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
             startActivity(settings)
-            toast("اسمح بتثبيت التطبيقات من هذا المصدر ثم ارجع للتطبيق")
+            toast("اسمح بتثبيت التطبيقات من هذا المصدر ثم ارجع واضغط تثبيت")
             return
         }
         installUpdateFile(file)
@@ -446,14 +537,20 @@ class MainActivity : Activity() {
 
     private fun installUpdateFile(file: File) {
         try {
+            if (!file.exists() || file.length() < 100000) throw IllegalStateException("ملف التحديث غير مكتمل")
             val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             startActivity(intent)
-        } catch (_: Exception) {
-            toast("تعذر فتح مثبت التحديث")
+            updateProgressLabel?.text = "لو شاشة التثبيت ما ظهرتش، اضغط تثبيت مرة تانية"
+            updateInstallButton?.visibility = View.VISIBLE
+        } catch (e: Exception) {
+            updateProgressLabel?.text = "تعذر فتح التثبيت — اضغط إعادة المحاولة"
+            updateInstallButton?.text = "إعادة فتح التثبيت"
+            updateInstallButton?.visibility = View.VISIBLE
+            toast("تعذر فتح مثبت التحديث. اضغط إعادة فتح التثبيت")
         }
     }
 
