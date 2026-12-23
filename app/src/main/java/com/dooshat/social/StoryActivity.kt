@@ -159,10 +159,10 @@ class StoryActivity : Activity() {
         }
         db.collection("stories").whereEqualTo("visibility", "public").get()
             .addOnSuccessListener { snap -> snap.documents.forEach { storyDocs[it.id] = it }; renderStories() }
-            .addOnFailureListener { loading.text = "تعذر تحميل القصص العامة — راجع قواعد Firestore" }
+            .addOnFailureListener { e -> loading.text = "تعذر تحميل القصص العامة: " + (e.message ?: "صلاحيات Firestore"); loading.visibility = View.VISIBLE; completed++ }
         db.collection("stories").whereEqualTo("ownerUid", uid).get()
             .addOnSuccessListener { snap -> snap.documents.forEach { storyDocs[it.id] = it }; renderStories() }
-            .addOnFailureListener { loading.text = "تعذر تحميل قصصك — راجع قواعد Firestore" }
+            .addOnFailureListener { e -> loading.text = "تعذر تحميل قصصك: " + (e.message ?: "صلاحيات Firestore"); loading.visibility = View.VISIBLE; completed++ }
         val friendUids = mutableSetOf<String>()
         var friendQueriesDone = 0
         fun loadFriendStories() {
@@ -263,6 +263,8 @@ class StoryActivity : Activity() {
         previewFrame.post { placePreviewOverlay() }
         var dragOffsetX = 0f
         var dragOffsetY = 0f
+        var touchStartX = 0f
+        var touchStartY = 0f
         previewOverlay?.setOnTouchListener { view, event ->
             val frame = view.parent as? FrameLayout ?: return@setOnTouchListener false
             when (event.actionMasked) {
@@ -271,6 +273,8 @@ class StoryActivity : Activity() {
                     view.parent?.requestDisallowInterceptTouchEvent(true)
                     dragOffsetX = event.rawX - view.x
                     dragOffsetY = event.rawY - view.y
+                    touchStartX = event.rawX
+                    touchStartY = event.rawY
                     view.isPressed = true
                     true
                 }
@@ -286,6 +290,7 @@ class StoryActivity : Activity() {
                     frame.requestDisallowInterceptTouchEvent(false)
                     overlayX = ((view.x + view.width / 2f) / frame.width.coerceAtLeast(1)).coerceIn(0f, 1f)
                     overlayY = ((view.y + view.height / 2f) / frame.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    if (kotlin.math.abs(event.rawX - touchStartX) < dp(10) && kotlin.math.abs(event.rawY - touchStartY) < dp(10)) beginInlineOverlayEdit()
                     true
                 }
                 else -> true
@@ -350,41 +355,24 @@ class StoryActivity : Activity() {
         }
         fun tool(title: String, icon: String, action: () -> Unit) {
             val item = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                setPadding(dp(10), dp(5), dp(10), dp(5))
-                background = GradientDrawable().apply {
-                    setColor(0xFF263744.toInt())
-                    cornerRadius = dp(13).toFloat()
-                }
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { action() }
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(7), dp(5), dp(12), dp(5))
+                background = GradientDrawable().apply { setColor(0xFF263744.toInt()); cornerRadius = dp(28).toFloat() }
+                isClickable = true; isFocusable = true; setOnClickListener { action() }
             }
-            item.addView(label(icon, 19f, Color.WHITE, true).apply { gravity = Gravity.CENTER })
-            item.addView(label(title, 10f, 0xFFE2EAE6.toInt()).apply { gravity = Gravity.CENTER })
-            toolbar.addView(item, LinearLayout.LayoutParams(dp(68), dp(58)).apply {
-                leftMargin = dp(3); rightMargin = dp(3)
-            })
+            val badge = TextView(this).apply {
+                text = icon; textSize = 18f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+                background = GradientDrawable().apply { setColor(0xFF287A5A.toInt()); shape = GradientDrawable.OVAL }
+            }
+            item.addView(badge, LinearLayout.LayoutParams(dp(38), dp(38)))
+            item.addView(label(title, 12f, 0xFFE2EAE6.toInt(), true).apply { setPadding(dp(8), 0, 0, 0) })
+            toolbar.addView(item, LinearLayout.LayoutParams(-2, dp(48)).apply { leftMargin = dp(4); rightMargin = dp(4) })
         }
 
         tool("الوسائط", "＋") {
             startActivityForResult(Intent(this, DooshatMediaPickerActivity::class.java), 7201)
         }
-        tool("النص", "T") {
-            val input = EditText(this).apply {
-                hint = "اكتب النص على الستوري"
-                setText(data["overlayText"] as? String ?: "")
-                setTextColor(Color.WHITE)
-            }
-            AlertDialog.Builder(this).setTitle("إضافة نص")
-                .setView(input)
-                .setNegativeButton("إلغاء", null)
-                .setPositiveButton("حفظ") { _, _ ->
-                    overlay?.setText(input.text.toString().take(120))
-                    previewOverlay?.text = (overlaySticker + " " + input.text.toString().take(120)).trim()
-                }.show()
-        }
+        tool("النص", "T") { beginInlineOverlayEdit() }
         tool("اللون", "🎨") {
             val names = arrayOf("أبيض", "أصفر", "وردي", "أزرق", "أخضر")
             val values = intArrayOf(Color.WHITE, 0xFFFFD54F.toInt(), 0xFFFF80AB.toInt(), 0xFF80D8FF.toInt(), 0xFF69F0AE.toInt())
@@ -442,6 +430,49 @@ class StoryActivity : Activity() {
         root.addView(toolbarScroll, LinearLayout.LayoutParams(-1, dp(70)))
         root.addView(btn("رجوع إلى القصص") { dashboard() }, LinearLayout.LayoutParams(-1, dp(40)))
     }
+
+    private fun beginInlineOverlayEdit() {
+        val frame = previewOverlay?.parent as? FrameLayout ?: return
+        if (frame.findViewWithTag<EditText>("dooshat_inline_story_text") != null) return
+        val preview = previewOverlay ?: return
+        preview.background = GradientDrawable().apply { setColor(0x332FFFFFF); setStroke(dp(1), green); cornerRadius = dp(8).toFloat() }
+        preview.visibility = View.INVISIBLE
+        val input = EditText(this).apply {
+            tag = "dooshat_inline_story_text"
+            setText(overlay?.text?.toString().orEmpty())
+            setTextColor(overlayColor); textSize = overlaySize; setSingleLine(false)
+            minWidth = dp(120); maxWidth = frame.width * 4 / 5
+            setPadding(dp(8), dp(5), dp(8), dp(5))
+            background = GradientDrawable().apply { setColor(0x55202A32); setStroke(dp(1), green); cornerRadius = dp(8).toFloat() }
+            setSelection(text.length)
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+            setOnEditorActionListener { _, action, _ ->
+                if (action == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) {
+                    finishInlineOverlayEdit(frame, preview, this); true
+                } else false
+            }
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { preview.text = (overlaySticker + " " + s.toString()).trim() }
+                override fun afterTextChanged(s: android.text.Editable?) {}
+            })
+        }
+        frame.addView(input, FrameLayout.LayoutParams((frame.width * 0.82f).toInt().coerceAtLeast(dp(120)), -2).apply {
+            leftMargin = preview.x.toInt().coerceAtLeast(0); topMargin = preview.y.toInt().coerceAtLeast(0)
+        })
+        input.requestFocus()
+        input.post { (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT) }
+    }
+
+    private fun finishInlineOverlayEdit(frame: FrameLayout, preview: TextView, input: EditText) {
+        overlay?.setText(input.text.toString().take(120))
+        preview.text = (overlaySticker + " " + input.text.toString().take(120)).trim()
+        (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(input.windowToken, 0)
+        frame.removeView(input); preview.visibility = View.VISIBLE
+        applyOverlayStyle(); placePreviewOverlay()
+    }
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
     private fun applyOverlayStyle() {
         val view = previewOverlay ?: return
@@ -568,7 +599,7 @@ class StoryActivity : Activity() {
         catch (_: Exception) { /* Provider may grant temporary access only. */ }
         if (requestCode == 7201) {
             val mime = contentResolver.getType(uri) ?: ""
-            if (!mime.startsWith("image/") && mime != "video/mp4") { toast("اختار صورة أو MP4"); return }
+            if (!mime.startsWith("image/") && !mime.startsWith("video/")) { toast("اختار صورة أو فيديو"); return }
             val isVideo = mime.startsWith("video/")
             if (isVideo) {
                 val retriever = MediaMetadataRetriever()
@@ -587,10 +618,29 @@ class StoryActivity : Activity() {
             mediaStatus?.text = if (isVideo) "تم اختيار فيديو — معاينة الإطار الأول" else "تم اختيار الصورة — جاهزة للتعديل"
             toast("تم اختيار الوسائط")
         } else if (requestCode == 7202) {
-            musicUri = uri; musicInfo?.text = "تم اختيار ملف صوت — سيتم رفعه مع الستوري"
+            val mime = contentResolver.getType(uri).orEmpty()
+            if (!mime.startsWith("audio/")) { toast("اختار ملف صوتي"); return }
+            musicUri = uri; musicUrl = null
+            musicInfo?.text = "تم اختيار الأغنية — اضغط هنا لمعاينتها"
+            previewSelectedMusic(uri)
         }
     }
 
+
+    private fun previewSelectedMusic(uri: Uri) {
+        try {
+            val player = MediaPlayer()
+            player.setDataSource(this, uri)
+            player.setOnPreparedListener { mp ->
+                val duration = mp.duration / 1000
+                musicInfo?.text = "♫ " + (duration / 60) + ":" + (duration % 60).toString().padStart(2, '0') + " — تشغيل المعاينة"
+                musicInfo?.setOnClickListener { try { if (mp.isPlaying) mp.pause() else mp.start() } catch (_: Exception) {} }
+                mp.setOnCompletionListener { try { it.seekTo(0) } catch (_: Exception) {} }
+            }
+            player.setOnErrorListener { _, _, _ -> musicInfo?.text = "تعذر تشغيل معاينة الأغنية"; true }
+            player.prepareAsync()
+        } catch (_: Exception) { musicInfo?.text = "تعذر فتح ملف الصوت للمعاينة" }
+    }
 
     private fun showPreview(uri: Uri, isVideo: Boolean) {
         mediaStatus?.text = "جاري تجهيز المعاينة…"
@@ -690,7 +740,7 @@ class StoryActivity : Activity() {
         val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw Exception("تعذر قراءة الملف")
         if (bytes.isEmpty() || bytes.size > 80 * 1024 * 1024) throw Exception("الملف أكبر من 80 ميجابايت")
         val mime = contentResolver.getType(uri) ?: if (kind == "image") "image/jpeg" else "audio/mpeg"
-        val resource = if (kind == "image") "image" else "video"
+        val resource = when (kind) { "image" -> "image"; "audio" -> "raw"; else -> "video" }
         val boundary = "----DOOSHAT" + System.currentTimeMillis()
         val conn = URL("https://api.cloudinary.com/v1_1/udivymfz/" + resource + "/upload").openConnection() as HttpURLConnection
         conn.requestMethod = "POST"; conn.doOutput = true; conn.connectTimeout = 20000; conn.readTimeout = 90000
