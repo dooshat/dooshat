@@ -1346,12 +1346,49 @@ class MainActivity : Activity() {
         card.orientation = LinearLayout.VERTICAL
         card.setPadding(dp(14), dp(12), dp(14), dp(12))
         card.addView(txt("القصص", 16f, C.white, true))
-        card.addView(txt("شارك صورة أو فيديو، أضف نصًا وموسيقى، وتابع مشاهدات قصتك.", 12f, C.silver).apply {
-            setPadding(0, dp(5), 0, dp(8))
+        card.addView(txt("شارك لحظاتك وشاهد قصص الأصدقاء.", 12f, C.silver).apply {
+            setPadding(0, dp(4), 0, dp(8))
         })
-        card.addView(action("＋ إنشاء ستوري / عرض القصص") {
+        val strip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val horizontal = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(strip) }
+        fun storyBubble(title: String, storyId: String?, own: Boolean) {
+            val item = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(5), 0, dp(5), 0) }
+            val circle = TextView(this).apply {
+                text = if (own) "+" else title.take(1).uppercase()
+                textSize = 22f; gravity = Gravity.CENTER; setTextColor(C.white)
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(if (own) 0xFF285B43.toInt() else C.panel)
+                    setStroke(dp(2), C.blue)
+                }
+                setOnClickListener {
+                    if (storyId == null) startActivity(Intent(this@MainActivity, StoryActivity::class.java))
+                    else startActivity(Intent(this@MainActivity, StoryActivity::class.java).putExtra("openStoryId", storyId))
+                }
+            }
+            item.addView(circle, LinearLayout.LayoutParams(dp(54), dp(54)))
+            item.addView(txt(title, 10f, C.silver).apply { gravity = Gravity.CENTER; maxLines = 1 })
+            strip.addView(item, LinearLayout.LayoutParams(dp(68), -2))
+        }
+        storyBubble("قصتك", null, true)
+        card.addView(horizontal)
+        card.addView(action("إدارة القصص وإنشاء ستوري") {
             startActivity(Intent(this, StoryActivity::class.java))
-        }, LinearLayout.LayoutParams(-1, dp(46)))
+        }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
+        val uid = auth.currentUser?.uid
+        if (uid != null) {
+            val seenOwners = mutableSetOf<String>()
+            fun addStories(snapshot: com.google.firebase.firestore.QuerySnapshot) {
+                snapshot.documents.sortedByDescending { it.getTimestamp("createdAt")?.toDate()?.time ?: 0L }.forEach { doc ->
+                    val expiry = doc.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
+                    val owner = doc.getString("ownerUid") ?: return@forEach
+                    if (expiry > System.currentTimeMillis() && owner != uid && seenOwners.add(owner)) {
+                        storyBubble(doc.getString("authorName") ?: "صديق", doc.id, false)
+                    }
+                }
+            }
+            db.collection("stories").whereEqualTo("visibility", "public").get().addOnSuccessListener { addStories(it) }
+        }
         return card
     }
 
