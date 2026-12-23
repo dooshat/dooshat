@@ -44,6 +44,8 @@ class StoryActivity : Activity() {
     private var overlay: EditText? = null
     private var privacy: Spinner? = null
     private var musicInfo: TextView? = null
+    private var mediaStatus: TextView? = null
+    private var mediaPreview: ImageView? = null
     private val bg = 0xFF101820.toInt()
     private val panel = 0xFF1B2936.toInt()
     private val green = 0xFF72D3A0.toInt()
@@ -190,8 +192,17 @@ class StoryActivity : Activity() {
     private fun drawEditor(data: Map<String, Any>) {
         page(if (editingId == null) "إنشاء ستوري جديدة" else "تعديل الستوري")
         root.addView(label("صورة أو فيديو، نص، موسيقى، وخصوصية.", 13f, 0xFFB8C8C0.toInt()))
-        root.addView(btn("اختيار صورة أو فيديو") { pick(7201, "*/*", arrayOf("image/*", "video/mp4")) })
-        root.addView(label(if (mediaUri != null || mediaUrl != null) "تم تحديد الوسائط" else "لم يتم اختيار الوسائط", 12f, green))
+        root.addView(btn("اختيار صورة أو فيديو") { pick(7201, "*/*", arrayOf("image/*", "video/*")) })
+        mediaPreview = ImageView(this).apply {
+            setBackgroundColor(Color.BLACK)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "معاينة الستوري"
+        }
+        root.addView(mediaPreview, LinearLayout.LayoutParams(-1, (360 * resources.displayMetrics.density).toInt()).apply { topMargin = 10 })
+        mediaStatus = label("لم يتم اختيار الوسائط", 12f, green)
+        root.addView(mediaStatus)
+        if (mediaUri != null) showPreview(mediaUri!!, mediaType == "video")
+        else if (!mediaUrl.isNullOrBlank()) loadRemotePreview(mediaUrl!!, mediaType == "video")
         caption = EditText(this).apply {
             hint = "وصف الستوري"; setText(data["caption"] as? String ?: "")
             setTextColor(Color.WHITE); setHintTextColor(0xFF9EB4A8.toInt()); setBackgroundColor(panel); setPadding(12, 8, 12, 8); minLines = 2
@@ -217,7 +228,9 @@ class StoryActivity : Activity() {
 
     private fun pick(code: Int, type: String, mimeTypes: Array<String>?) {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            this.type = type; addCategory(Intent.CATEGORY_OPENABLE)
+            this.type = type
+            addCategory(Intent.CATEGORY_OPENABLE)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
             if (mimeTypes != null) putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes)
         }
         startActivityForResult(intent, code)
@@ -227,7 +240,10 @@ class StoryActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode != RESULT_OK) return
-        val uri = data?.data ?: return
+        val uri = data?.data ?: data?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+        if (uri == null) { toast("لم يصل ملف من أداة الاختيار؛ جرّب اختيار الصورة مرة أخرى"); return }
+        try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        catch (_: Exception) { /* Provider may grant temporary access only. */ }
         if (requestCode == 7201) {
             val mime = contentResolver.getType(uri) ?: ""
             if (!mime.startsWith("image/") && mime != "video/mp4") { toast("اختار صورة أو MP4"); return }
@@ -242,10 +258,59 @@ class StoryActivity : Activity() {
                     toast("تعذر التأكد من مدة الفيديو"); return
                 } finally { try { retriever.release() } catch (_: Exception) {} }
             }
-            mediaUri = uri; mediaType = if (isVideo) "video" else "image"
+            mediaUri = uri
+            mediaUrl = null
+            mediaType = if (isVideo) "video" else "image"
+            showPreview(uri, isVideo)
+            mediaStatus?.text = if (isVideo) "تم اختيار فيديو — معاينة الإطار الأول" else "تم اختيار الصورة — جاهزة للتعديل"
             toast("تم اختيار الوسائط")
         } else if (requestCode == 7202) {
-            musicUri = uri; musicInfo?.text = "تم اختيار ملف صوت"
+            musicUri = uri; musicInfo?.text = "تم اختيار ملف صوت — سيتم رفعه مع الستوري"
+        }
+    }
+
+
+    private fun showPreview(uri: Uri, isVideo: Boolean) {
+        mediaStatus?.text = "جاري تجهيز المعاينة…"
+        io.execute {
+            try {
+                val bitmap = if (isVideo) {
+                    MediaMetadataRetriever().let { retriever ->
+                        try { retriever.setDataSource(this, uri); retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) }
+                        finally { try { retriever.release() } catch (_: Exception) {} }
+                    }
+                } else contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                runOnUiThread {
+                    mediaPreview?.setImageBitmap(bitmap)
+                    mediaStatus?.text = if (bitmap != null) {
+                        if (isVideo) "معاينة الفيديو — الصورة المعروضة هي أول إطار" else "معاينة الصورة — ستظهر كاملة عند النشر"
+                    } else "تعذر عرض المعاينة لهذا الملف"
+                }
+            } catch (e: Exception) {
+                runOnUiThread { mediaStatus?.text = "تعذر قراءة الصورة: " + (e.message ?: "خطأ غير معروف") }
+            }
+        }
+    }
+
+    private fun loadRemotePreview(url: String, isVideo: Boolean) {
+        mediaStatus?.text = "جاري تحميل معاينة الوسائط المحفوظة…"
+        io.execute {
+            try {
+                val bitmap = if (isVideo) {
+                    val temp = File(cacheDir, "story_preview_" + System.currentTimeMillis() + ".mp4")
+                    URL(url).openStream().use { input -> FileOutputStream(temp).use { input.copyTo(it) } }
+                    MediaMetadataRetriever().let { retriever ->
+                        try { retriever.setDataSource(temp.absolutePath); retriever.getFrameAtTime(0) }
+                        finally { try { retriever.release() } catch (_: Exception) {}; temp.delete() }
+                    }
+                } else URL(url).openStream().use { BitmapFactory.decodeStream(it) }
+                runOnUiThread {
+                    mediaPreview?.setImageBitmap(bitmap)
+                    mediaStatus?.text = if (bitmap != null) "معاينة الوسائط الحالية" else "تعذر تحميل المعاينة"
+                }
+            } catch (_: Exception) {
+                runOnUiThread { mediaStatus?.text = "تعذر تحميل المعاينة الحالية" }
+            }
         }
     }
 
