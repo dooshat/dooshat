@@ -1891,7 +1891,7 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(12), dp(16), dp(12))
-            setBackgroundColor(C.bg)
+            setBackgroundColor(if (C.darkMode) 0xFF101820.toInt() else 0xFFF4F7F5.toInt())
         }
         root.addView(homeShortcut())
         root.addView(txt("المحادثات", 23f, C.white, true).apply { setPadding(0, dp(6), 0, dp(8)) })
