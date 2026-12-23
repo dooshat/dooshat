@@ -75,7 +75,16 @@ class StoryActivity : Activity() {
                 mediaType = "image"
             } catch (_: Exception) { toast("تعذر تجهيز المنشور كستوري") }
             drawEditor(mapOf("caption" to (sourceCaption ?: "")))
-        } else dashboard()
+        } else {
+            dashboard()
+            val openId = intent.getStringExtra("openStoryId")
+            if (!openId.isNullOrBlank()) {
+                db.collection("stories").document(openId).get().addOnSuccessListener { story ->
+                    if (story.exists()) viewer(story.id, story.data ?: emptyMap())
+                    else toast("الستوري انتهت أو لم تعد متاحة")
+                }
+            }
+        }
     }
 
     private fun label(s: String, size: Float = 14f, color: Int = Color.WHITE, bold: Boolean = false) =
