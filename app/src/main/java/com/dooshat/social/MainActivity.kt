@@ -1091,7 +1091,7 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this)
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(4), dp(16), dp(20))
+            setPadding(0, dp(4), 0, dp(20))
         }
         val intro = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1103,9 +1103,7 @@ class MainActivity : Activity() {
         body.addView(stories())
         body.addView(composer())
         val feed = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        body.addView(feed, LinearLayout.LayoutParams(-1, -2).apply {
-            marginStart = -dp(16); marginEnd = -dp(16)
-        })
+        body.addView(feed, LinearLayout.LayoutParams(-1, -2))
         loadFeed(feed)
         scroll.addView(body)
         content.addView(pullToRefresh(scroll) { loadFeed(feed) }, LinearLayout.LayoutParams(-1, 0, 1f))
