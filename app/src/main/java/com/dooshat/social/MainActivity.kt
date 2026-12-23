@@ -131,6 +131,37 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::auth.isInitialized && auth.currentUser != null) {
+            registerFcmDevice()
+            requestNotificationPermissionIfNeeded()
+            startIncomingCallListener()
+        }
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 4117)
+        }
+    }
+
+    private fun registerFcmDevice() {
+        val user = auth.currentUser ?: return
+        com.google.firebase.messaging.FirebaseMessaging.getInstance().token
+            .addOnSuccessListener { token ->
+                if (token.isNullOrBlank() || auth.currentUser?.uid != user.uid) return@addOnSuccessListener
+                db.collection("userDevices").document(user.uid).collection("tokens").document(token)
+                    .set(mapOf(
+                        "uid" to user.uid,
+                        "token" to token,
+                        "platform" to "android",
+                        "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                    ), com.google.firebase.firestore.SetOptions.merge())
+            }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         C.darkMode = getSharedPreferences("dooshat_settings", MODE_PRIVATE).getBoolean("dark_mode", false)
@@ -499,6 +530,7 @@ class MainActivity : Activity() {
                 auth.createUserWithEmailAndPassword(mail, p).addOnCompleteListener(this) { task ->
                     if (task.isSuccessful) {
                         val user = auth.currentUser!!
+                        auth.setLanguageCode("ar")
                         user.sendEmailVerification().addOnCompleteListener(this) { verifyTask ->
                             db.collection("users").document(user.uid).set(hashMapOf("uid" to user.uid, "email" to mail, "emailVerified" to false, "profileComplete" to false))
                                 .addOnCompleteListener {
@@ -612,6 +644,7 @@ class MainActivity : Activity() {
         root.addView(action("إعادة إرسال رسالة التأكيد") {
             val user = auth.currentUser
             if (user == null) { loginScreen(); return@action }
+            auth.setLanguageCode("ar")
             user.sendEmailVerification().addOnSuccessListener {
                 toast("تم إرسال رسالة تأكيد جديدة. راجع الوارد والرسائل غير المرغوب فيها")
             }.addOnFailureListener { error ->
@@ -2120,10 +2153,36 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(12), dp(16), dp(12))
             setBackgroundColor(if (C.darkMode) 0xFF101820.toInt() else 0xFFF4F7F5.toInt())
         }
-        root.addView(homeShortcut())
-        root.addView(txt("المحادثات", 23f, C.white, true).apply { setPadding(0, dp(6), 0, dp(8)) })
-        root.addView(txt("الأصدقاء", 14f, C.silver, true).apply { setPadding(0, 0, 0, dp(7)) })
-        root.addView(txt("آخر محادثاتك وحالة اتصال أصدقائك", 12f, C.muted).apply { setPadding(0, 0, 0, dp(8)) })
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = shape(C.panel, if (C.darkMode) 0xFF3B5149.toInt() else 0xFFD1E2D8.toInt(), 1)
+            elevation = dp(5).toFloat()
+        }
+        topBar.addView(ImageView(this).apply {
+            setImageResource(R.mipmap.ic_launcher)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+        }, LinearLayout.LayoutParams(dp(44), dp(44)))
+        val titleBlock = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, 0, 0) }
+        titleBlock.addView(txt("DOOSHAT", 17f, C.white, true))
+        titleBlock.addView(txt("المحادثات والرسائل", 11f, C.muted))
+        topBar.addView(titleBlock, LinearLayout.LayoutParams(0, -2, 1f))
+        topBar.addView(topIcon("⌂") { home() })
+        topBar.addView(topIcon("⚙") { settingsScreen() })
+        root.addView(topBar, LinearLayout.LayoutParams(-1, dp(62)).apply { bottomMargin = dp(10) })
+        root.addView(View(this).apply {
+            setBackgroundColor(if (C.darkMode) 0xFF344B48.toInt() else 0xFFD3E2D9.toInt())
+        }, LinearLayout.LayoutParams(-1, dp(1)).apply { bottomMargin = dp(10) })
+        root.addView(txt("الأصدقاء", 15f, C.white, true).apply { setPadding(dp(2), 0, dp(2), dp(6)) })
+        root.addView(txt("آخر محادثاتك وحالة اتصال أصدقائك", 12f, C.muted).apply { setPadding(dp(2), 0, dp(2), dp(8)) })
+        val friendsCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = shape(C.panel, if (C.darkMode) 0xFF344B48.toInt() else 0xFFDCE9E1.toInt(), 1)
+            elevation = dp(3).toFloat()
+        }
         val friendsStrip = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -2132,10 +2191,15 @@ class MainActivity : Activity() {
             isHorizontalScrollBarEnabled = false
             addView(friendsStrip)
         }
-        root.addView(friendsStripScroll, LinearLayout.LayoutParams(-1, dp(96)).apply { bottomMargin = dp(8) })
-        root.addView(txt("كل المحادثات", 16f, C.white, true).apply {
-            setPadding(dp(2), dp(5), dp(2), dp(7))
-        })
+        friendsCard.addView(friendsStripScroll, LinearLayout.LayoutParams(-1, dp(82)))
+        root.addView(friendsCard, LinearLayout.LayoutParams(-1, dp(100)).apply { bottomMargin = dp(12) })
+        val chatsHeading = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(txt("كل المحادثات", 16f, C.white, true), LinearLayout.LayoutParams(0, dp(36), 1f))
+            addView(txt("رسائلك الخاصة", 11f, C.muted))
+        }
+        root.addView(chatsHeading)
         val chatSearch = EditText(this).apply {
             hint = "ابحث عن محادثة أو رسالة..."
             textSize = 13f
@@ -2145,7 +2209,8 @@ class MainActivity : Activity() {
             background = shape(C.panel, if (C.darkMode) 0xFF344A5D.toInt() else 0xFFDCE8E1.toInt(), 1)
             setPadding(dp(13), 0, dp(13), 0)
         }
-        root.addView(chatSearch, LinearLayout.LayoutParams(-1, dp(46)).apply { bottomMargin = dp(10) })
+        chatSearch.background = shape(C.panel, if (C.darkMode) 0xFF40594F.toInt() else 0xFFD0E1D7.toInt(), 1)
+        root.addView(chatSearch, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(12) })
         loadFriendUids(current.uid) { friendUids ->
             friendsStrip.removeAllViews()
             if (friendUids.isEmpty()) {
@@ -2198,15 +2263,18 @@ class MainActivity : Activity() {
                             orientation = LinearLayout.HORIZONTAL
                             gravity = Gravity.CENTER_VERTICAL
                             setPadding(dp(12), dp(11), dp(12), dp(11))
-                            background = shape(if (C.darkMode) 0xFF1B2936.toInt() else 0xFFFFFFFF.toInt(), if (C.darkMode) 0xFF304638.toInt() else 0xFFD9E8DF.toInt(), 1)
-                            elevation = dp(2).toFloat()
-                            minimumHeight = dp(76)
+                            background = shape(if (C.darkMode) 0xFF1C2A33.toInt() else 0xFFFFFFFF.toInt(), if (C.darkMode) 0xFF496457.toInt() else 0xFFCADDD1.toInt(), 1)
+                            elevation = dp(5).toFloat()
+                            minimumHeight = dp(82)
                             isClickable = true
                             setOnClickListener { openChat(otherUid) }
                         }
                         row.addView(friendAvatar(otherUid, 54) { openChat(otherUid) }, LinearLayout.LayoutParams(dp(54), dp(54)).apply { marginEnd = dp(12) })
                         val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                         info.addView(txt(profile.getString("displayName") ?: "مستخدم DOOSHAT", 15f, C.white, true))
+                        info.addView(View(this).apply {
+                            setBackgroundColor(if (C.darkMode) 0xFF40584D.toInt() else 0xFFE7EFEA.toInt())
+                        }, LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(4); bottomMargin = dp(4) })
                         info.addView(txt(chat.getString("lastMessage").orEmpty().ifBlank { "ابدأ المحادثة برسالة" }, 13f, C.muted).apply {
                             maxLines = 1
                             ellipsize = android.text.TextUtils.TruncateAt.END
