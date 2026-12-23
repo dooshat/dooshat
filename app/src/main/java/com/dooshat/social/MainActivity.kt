@@ -1464,6 +1464,11 @@ class MainActivity : Activity() {
         names.addView(txt(author, 14f, C.white, true).apply { gravity = Gravity.RIGHT })
         names.addView(txt(when (visibility) { "friends" -> "الأصدقاء فقط"; "private" -> "خاص"; else -> "عام" }, 11f, C.muted).apply { gravity = Gravity.RIGHT })
         head.addView(names, LinearLayout.LayoutParams(0, -2, 1f))
+        val more = txt("⋮", 25f, C.muted, true).apply {
+            gravity = Gravity.CENTER
+            setOnClickListener { showPostMenu(postId, ownerUid, author, message, imageData) }
+        }
+        head.addView(more, LinearLayout.LayoutParams(dp(34), dp(44)))
         card.addView(head)
         if (!ownerUid.isNullOrBlank()) db.collection("users").document(ownerUid).get().addOnSuccessListener { profile ->
             decodeProfileImage(profile.getString("photoData"))?.let { avatar.setImageBitmap(it) }
@@ -1575,6 +1580,36 @@ class MainActivity : Activity() {
         return card
     }
 
+
+    private fun showPostMenu(postId: String, ownerUid: String?, author: String, message: String, imageData: String?) {
+        val own = ownerUid == auth.currentUser?.uid
+        val options = if (own) arrayOf("مشاركة المنشور في ستوري", "حذف المنشور") else arrayOf("الإبلاغ عن المنشور")
+        android.app.AlertDialog.Builder(this).setTitle("خيارات المنشور").setItems(options) { _, choice ->
+            if (own && choice == 0) {
+                startActivity(Intent(this, StoryActivity::class.java)
+                    .putExtra("sourcePostCaption", message)
+                    .putExtra("sourcePostImageData", imageData ?: "")
+                    .putExtra("sourcePostAuthor", author))
+            } else if (own && choice == 1) {
+                android.app.AlertDialog.Builder(this).setMessage("متأكد إنك عايز تحذف المنشور؟")
+                    .setNegativeButton("إلغاء", null).setPositiveButton("حذف") { _, _ ->
+                        db.collection("posts").document(postId).delete()
+                            .addOnSuccessListener { toast("تم حذف المنشور"); home() }
+                            .addOnFailureListener { toast("تعذر حذف المنشور") }
+                    }.show()
+            } else if (!own) {
+                val reasons = arrayOf("محتوى غير لائق", "تنمر أو مضايقة", "انتحال شخصية", "مخالفة أخرى")
+                android.app.AlertDialog.Builder(this).setTitle("الإبلاغ عن المنشور").setItems(reasons) { _, index ->
+                    db.collection("postReports").add(mapOf(
+                        "postId" to postId, "reporterUid" to (auth.currentUser?.uid ?: ""),
+                        "reason" to reasons[index], "status" to "new",
+                        "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                    )).addOnSuccessListener { toast("تم إرسال البلاغ") }
+                        .addOnFailureListener { toast("تعذر إرسال البلاغ") }
+                }.show()
+            }
+        }.show()
+    }
 
     private fun reactionEmoji(reaction: String): String = when (reaction) {
         "love" -> "❤️"; "haha" -> "😂"; "wow" -> "😮"; "sad" -> "😢"; "angry" -> "😡"; else -> "👍"
