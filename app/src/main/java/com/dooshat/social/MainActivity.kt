@@ -3219,9 +3219,9 @@ class MainActivity : Activity() {
             "lastSenderUid" to current.uid
         ), com.google.firebase.firestore.SetOptions.merge())
             .addOnSuccessListener {
+                var initialMessageSnapshot = true
                 chatRef.collection("messages")
                     .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.ASCENDING)
-                    var initialMessageSnapshot = true
                     .limit(200).addSnapshotListener { snapshot, error ->
                         if (snapshot != null) {
                             if (initialMessageSnapshot) initialMessageSnapshot = false
