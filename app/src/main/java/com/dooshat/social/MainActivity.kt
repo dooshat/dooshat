@@ -3571,7 +3571,7 @@ class MainActivity : Activity() {
 
     private fun bottomBar(): View {
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(dp(4), dp(5), dp(4), dp(5)); setBackgroundColor(C.panel) }
-        val icons = listOf("⌂", "♧", "▣", "✉", "＋")
+        val icons = listOf("⌂", "♧", "▶", "✉", "＋")
         val descriptions = listOf("الرئيسية", "الأصدقاء", "ستوريات", "الرسائل", "إضافة منشور")
         icons.forEachIndexed { index, symbol ->
             bar.addView(TextView(this).apply {
