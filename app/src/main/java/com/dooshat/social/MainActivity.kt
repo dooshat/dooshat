@@ -91,6 +91,16 @@ class MainActivity : Activity() {
     private var activeChatWaveform: VoiceWaveformView? = null
     private var voiceUiRunnable: Runnable? = null
     private var voiceRecordingStartedAt: Long = 0L
+    private val callPermissionRequest = 4115
+    private var pendingCallTargetUid: String? = null
+    private var pendingCallTargetName: String = "صديقك"
+    private var incomingCallsListener: com.google.firebase.firestore.ListenerRegistration? = null
+    private val shownIncomingCallIds = mutableSetOf<String>()
+    private var activeCallManager: AudioCallManager? = null
+    private var activeCallDialog: android.app.AlertDialog? = null
+    private var activeCallStatusText: TextView? = null
+    private var callMuted = false
+    private var callSpeakerEnabled = true
 
     private fun showScreen(screen: View, rememberCurrent: Boolean = true) {
         val content = findViewById<FrameLayout>(android.R.id.content)
@@ -116,6 +126,8 @@ class MainActivity : Activity() {
     private fun authOrNull(): FirebaseAuth? = if (::auth.isInitialized) auth else null
     override fun onPause() {
         stopPresence()
+        incomingCallsListener?.remove()
+        incomingCallsListener = null
         super.onPause()
     }
 
@@ -322,7 +334,10 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (::auth.isInitialized && auth.currentUser != null) startPresence()
+        if (::auth.isInitialized && auth.currentUser != null) {
+            startPresence()
+            startIncomingCallListener()
+        }
         val file = pendingUpdateFile
         if (file != null && file.exists() && (android.os.Build.VERSION.SDK_INT < 26 || packageManager.canRequestPackageInstalls())) {
             pendingUpdateFile = null
@@ -2701,11 +2716,203 @@ class MainActivity : Activity() {
                 val button = activeChatMicButton ?: TextView(this)
                 startChatVoiceRecording(chatId, recipient, button)
             }
+            callPermissionRequest -> {
+                val targetUid = pendingCallTargetUid ?: return
+                val targetName = pendingCallTargetName
+                pendingCallTargetUid = null
+                beginOutgoingAudioCall(targetUid, targetName)
+            }
+            incomingCallPermissionRequest -> {
+                val callId = pendingIncomingCallId ?: return
+                pendingIncomingCallId = null
+                acceptIncomingAudioCall(callId, "صديقك")
+            }
             chatLocationPermissionRequest -> {
                 if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
                     sendCurrentLocation()
                 } else {
                     toast("لازم تسمح بالموقع الدقيق، مش التقريبي، عشان نحدد مكانك صح")
+                }
+            }
+        }
+    }
+
+
+    private fun requestAudioCall(targetUid: String, targetName: String) {
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            pendingCallTargetUid = targetUid
+            pendingCallTargetName = targetName
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), callPermissionRequest)
+            return
+        }
+        beginOutgoingAudioCall(targetUid, targetName)
+    }
+
+    private fun createAudioCallManager(): AudioCallManager? {
+        val current = auth.currentUser ?: return null
+        activeCallManager?.release()
+        return AudioCallManager(this, db, current.uid) { status ->
+            runOnUiThread {
+                activeCallStatusText?.text = status
+                if (status == "انتهت المكالمة" || status == "الطرف الآخر رفض المكالمة") {
+                    handler.postDelayed({
+                        activeCallDialog?.dismiss()
+                        activeCallDialog = null
+                        activeCallManager = null
+                        activeCallStatusText = null
+                    }, 1200)
+                }
+            }
+        }.also { activeCallManager = it }
+    }
+
+    private fun showActiveAudioCallDialog(title: String) {
+        callMuted = false
+        callSpeakerEnabled = true
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(22), dp(18), dp(22), dp(10))
+        }
+        val status = txt("جاري الاتصال...", 15f, C.silver, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(20))
+        }
+        activeCallStatusText = status
+        panel.addView(status, LinearLayout.LayoutParams(-1, -2))
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val mute = action("🎙 كتم") {
+            callMuted = !callMuted
+            activeCallManager?.setMuted(callMuted)
+            (it as? TextView)?.text = if (callMuted) "🔇 إلغاء الكتم" else "🎙 كتم"
+        }
+        val speaker = action("🔊 مكبر") {
+            callSpeakerEnabled = !callSpeakerEnabled
+            activeCallManager?.setSpeakerEnabled(callSpeakerEnabled)
+            (it as? TextView)?.text = if (callSpeakerEnabled) "🔊 مكبر" else "📞 سماعة"
+        }
+        controls.addView(mute, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(6) })
+        controls.addView(speaker, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(6) })
+        panel.addView(controls)
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(panel)
+            .setNegativeButton("إنهاء", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
+                activeCallManager?.endCall()
+                activeCallManager = null
+                activeCallDialog = null
+                activeCallStatusText = null
+                dialog.dismiss()
+            }
+        }
+        dialog.setOnCancelListener {
+            activeCallManager?.endCall()
+            activeCallManager = null
+            activeCallDialog = null
+            activeCallStatusText = null
+        }
+        dialog.setCancelable(false)
+        activeCallDialog = dialog
+        dialog.show()
+    }
+
+    private fun beginOutgoingAudioCall(targetUid: String, targetName: String) {
+        if (activeCallManager != null) {
+            toast("أنهِ المكالمة الحالية أولاً")
+            return
+        }
+        val manager = createAudioCallManager() ?: run { toast("سجّل الدخول أولاً"); return }
+        showActiveAudioCallDialog("مكالمة صوتية مع $targetName")
+        manager.startCall(targetUid) { success, message ->
+            runOnUiThread {
+                if (!success) {
+                    toast(message ?: "تعذر بدء المكالمة")
+                    activeCallDialog?.dismiss()
+                    activeCallDialog = null
+                    activeCallManager?.release()
+                    activeCallManager = null
+                    activeCallStatusText = null
+                } else {
+                    activeCallStatusText?.text = "بيرن عند $targetName..."
+                }
+            }
+        }
+    }
+
+    private fun startIncomingCallListener() {
+        if (incomingCallsListener != null) return
+        val currentUid = auth.currentUser?.uid ?: return
+        incomingCallsListener = db.collection("calls")
+            .whereEqualTo("calleeUid", currentUid)
+            .whereEqualTo("status", "ringing")
+            .addSnapshotListener { snapshot, error ->
+                if (error != null || snapshot == null || isFinishing || isDestroyed) return@addSnapshotListener
+                snapshot.documentChanges.forEach { change ->
+                    if (change.type != com.google.firebase.firestore.DocumentChange.Type.ADDED) return@forEach
+                    val call = change.document
+                    if (!shownIncomingCallIds.add(call.id)) return@forEach
+                    val callerUid = call.getString("callerUid") ?: return@forEach
+                    db.collection("users").document(callerUid).get().addOnSuccessListener { profile ->
+                        if (isFinishing || isDestroyed || activeCallManager != null) return@addOnSuccessListener
+                        val callerName = profile.getString("displayName") ?: "مستخدم DOOSHAT"
+                        showIncomingAudioCallDialog(call.id, callerUid, callerName)
+                    }
+                }
+            }
+    }
+
+    private fun showIncomingAudioCallDialog(callId: String, callerUid: String, callerName: String) {
+        if (activeCallDialog?.isShowing == true || activeCallManager != null) return
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle("مكالمة صوتية واردة")
+            .setMessage("$callerName بيتصل بيك")
+            .setPositiveButton("رد", null)
+            .setNegativeButton("رفض", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                dialog.dismiss()
+                if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    pendingIncomingCallId = callId
+                    requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), incomingCallPermissionRequest)
+                    return@setOnClickListener
+                }
+                acceptIncomingAudioCall(callId, callerName)
+            }
+            dialog.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
+                db.collection("calls").document(callId).update(
+                    mapOf("status" to "rejected", "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())
+                )
+                shownIncomingCallIds.remove(callId)
+                dialog.dismiss()
+            }
+        }
+        dialog.setOnCancelListener { shownIncomingCallIds.remove(callId) }
+        dialog.show()
+    }
+
+    private var pendingIncomingCallId: String? = null
+    private val incomingCallPermissionRequest = 4116
+
+    private fun acceptIncomingAudioCall(callId: String, callerName: String) {
+        if (activeCallManager != null) return
+        val manager = createAudioCallManager() ?: return
+        showActiveAudioCallDialog("مكالمة صوتية من $callerName")
+        manager.acceptCall(callId) { success, message ->
+            runOnUiThread {
+                if (!success) {
+                    toast(message ?: "تعذر قبول المكالمة")
+                    activeCallDialog?.dismiss()
+                    activeCallDialog = null
+                    activeCallManager?.release()
+                    activeCallManager = null
+                    activeCallStatusText = null
                 }
             }
         }
@@ -2728,6 +2935,8 @@ class MainActivity : Activity() {
         }
         header.addView(topIcon("‹") { privateMessagesScreen() })
         header.addView(action("⚙") { chatSettingsDialog(chatId, false) },
+            LinearLayout.LayoutParams(dp(48), dp(42)).apply { marginEnd = dp(4) })
+        header.addView(action("📞") { requestAudioCall(otherUid, otherName.text.toString()) },
             LinearLayout.LayoutParams(dp(48), dp(42)).apply { marginEnd = dp(6) })
         header.addView(friendAvatar(otherUid, 44) { },
             LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(9) })
@@ -3808,6 +4017,10 @@ class MainActivity : Activity() {
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        incomingCallsListener?.remove()
+        incomingCallsListener = null
+        activeCallManager?.endCall()
+        activeCallManager = null
         updateExecutor.shutdownNow()
         super.onDestroy()
     }
