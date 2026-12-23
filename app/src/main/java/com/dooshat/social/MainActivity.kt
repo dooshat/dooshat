@@ -2829,52 +2829,76 @@ class MainActivity : Activity() {
         }.also { activeCallManager = it }
     }
 
-    private fun showActiveAudioCallDialog(title: String) {
+    private fun showActiveAudioCallDialog(title: String, otherUid: String, otherName: String) {
         callMuted = false
         callSpeakerEnabled = true
-        val panel = LinearLayout(this).apply {
+        val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(22), dp(18), dp(22), dp(10))
+            setPadding(dp(26), dp(34), dp(26), dp(28))
+            setBackgroundColor(C.bg)
         }
+        page.addView(txt("DOOSHAT", 19f, C.blue, true).apply {
+            gravity = Gravity.CENTER
+            letterSpacing = 0.16f
+        }, LinearLayout.LayoutParams(-1, dp(44)))
+        page.addView(txt("مكالمة صوتية", 14f, C.silver).apply {
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(-1, dp(34)))
+        page.addView(friendAvatar(otherUid, 148) { }, LinearLayout.LayoutParams(dp(148), dp(148)).apply {
+            gravity = Gravity.CENTER
+            topMargin = dp(34)
+            bottomMargin = dp(22)
+        })
+        page.addView(txt(otherName, 25f, C.white, true).apply {
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(-1, dp(48)))
         val status = txt("جاري الاتصال...", 15f, C.silver, true).apply {
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(20))
+            setPadding(0, dp(5), 0, dp(24))
         }
         activeCallStatusText = status
-        panel.addView(status, LinearLayout.LayoutParams(-1, -2))
+        page.addView(status, LinearLayout.LayoutParams(-1, dp(48)))
+        val spacer = View(this)
+        page.addView(spacer, LinearLayout.LayoutParams(1, 0, 1f))
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
         lateinit var mute: View
-        mute = action("🎙 كتم") {
+        mute = action("🎙\nكتم") {
             callMuted = !callMuted
             activeCallManager?.setMuted(callMuted)
-            (mute as? TextView)?.text = if (callMuted) "🔇 إلغاء الكتم" else "🎙 كتم"
+            (mute as? TextView)?.text = if (callMuted) "🔇\nإلغاء الكتم" else "🎙\nكتم"
         }
         lateinit var speaker: View
-        speaker = action("🔊 مكبر") {
+        speaker = action("🔊\nالسماعة") {
             callSpeakerEnabled = !callSpeakerEnabled
             activeCallManager?.setSpeakerEnabled(callSpeakerEnabled)
-            (speaker as? TextView)?.text = if (callSpeakerEnabled) "🔊 مكبر" else "📞 سماعة"
+            (speaker as? TextView)?.text = if (callSpeakerEnabled) "🔊\nالسماعة" else "📞\nسماعة الأذن"
         }
-        controls.addView(mute, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(6) })
-        controls.addView(speaker, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(6) })
-        panel.addView(controls)
-        val dialog = android.app.AlertDialog.Builder(this)
-            .setTitle(title)
-            .setView(panel)
-            .setNegativeButton("إنهاء", null)
-            .create()
+        val end = action("📵\nإنهاء") {
+            activeCallManager?.endCall()
+            activeCallManager = null
+            activeCallDialog = null
+            activeCallStatusText = null
+            activeCallDialog?.dismiss()
+        }
+        listOf(mute, speaker, end).forEachIndexed { index, view ->
+            controls.addView(view, LinearLayout.LayoutParams(0, dp(76), 1f).apply {
+                if (index > 0) marginStart = dp(8)
+                if (index < 2) marginEnd = dp(8)
+            })
+        }
+        page.addView(controls, LinearLayout.LayoutParams(-1, dp(80)))
+        page.addView(txt(title, 11f, C.muted).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(18), 0, 0)
+        }, LinearLayout.LayoutParams(-1, dp(30)))
+        val dialog = android.app.AlertDialog.Builder(this).setView(page).create()
         dialog.setOnShowListener {
-            dialog.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
-                activeCallManager?.endCall()
-                activeCallManager = null
-                activeCallDialog = null
-                activeCallStatusText = null
-                dialog.dismiss()
-            }
+            dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+            dialog.window?.setLayout(-1, -1)
         }
         dialog.setOnCancelListener {
             activeCallManager?.endCall()
@@ -2885,29 +2909,8 @@ class MainActivity : Activity() {
         dialog.setCancelable(false)
         activeCallDialog = dialog
         dialog.show()
-    }
-
-    private fun beginOutgoingAudioCall(targetUid: String, targetName: String) {
-        if (activeCallManager != null) {
-            toast("أنهِ المكالمة الحالية أولاً")
-            return
-        }
-        val manager = createAudioCallManager() ?: run { toast("سجّل الدخول أولاً"); return }
-        showActiveAudioCallDialog("مكالمة صوتية مع $targetName")
-        manager.startCall(targetUid) { success, message ->
-            runOnUiThread {
-                if (!success) {
-                    toast(message ?: "تعذر بدء المكالمة")
-                    activeCallDialog?.dismiss()
-                    activeCallDialog = null
-                    activeCallManager?.release()
-                    activeCallManager = null
-                    activeCallStatusText = null
-                } else {
-                    activeCallStatusText?.text = "بيرن عند $targetName..."
-                }
-            }
-        }
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.setLayout(-1, -1)
     }
 
     private fun startIncomingCallListener() {
@@ -2934,33 +2937,61 @@ class MainActivity : Activity() {
 
     private fun showIncomingAudioCallDialog(callId: String, callerUid: String, callerName: String) {
         if (activeCallDialog?.isShowing == true || activeCallManager != null) return
-        val dialog = android.app.AlertDialog.Builder(this)
-            .setTitle("مكالمة صوتية واردة")
-            .setMessage("$callerName بيتصل بيك")
-            .setPositiveButton("رد", null)
-            .setNegativeButton("رفض", null)
-            .create()
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(26), dp(30), dp(26), dp(26))
+            setBackgroundColor(C.bg)
+        }
+        page.addView(txt("DOOSHAT", 20f, C.blue, true).apply { gravity = Gravity.CENTER },
+            LinearLayout.LayoutParams(-1, dp(48)))
+        page.addView(txt("مكالمة صوتية واردة", 17f, C.white, true).apply { gravity = Gravity.CENTER },
+            LinearLayout.LayoutParams(-1, dp(54)))
+        page.addView(friendAvatar(callerUid, 150) { }, LinearLayout.LayoutParams(dp(150), dp(150)).apply {
+            gravity = Gravity.CENTER
+            topMargin = dp(24)
+            bottomMargin = dp(20)
+        })
+        page.addView(txt(callerName, 25f, C.white, true).apply { gravity = Gravity.CENTER },
+            LinearLayout.LayoutParams(-1, dp(50)))
+        page.addView(txt("بيتصل بيك دلوقتي...", 14f, C.silver).apply { gravity = Gravity.CENTER },
+            LinearLayout.LayoutParams(-1, dp(42)))
+        val spacer = View(this)
+        page.addView(spacer, LinearLayout.LayoutParams(1, 0, 1f))
+        val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        val answer = action("📞\nرد") { }
+        val reject = action("✕\nرفض") { }
+        buttons.addView(answer, LinearLayout.LayoutParams(0, dp(72), 1f).apply { marginEnd = dp(10) })
+        buttons.addView(reject, LinearLayout.LayoutParams(0, dp(72), 1f).apply { marginStart = dp(10) })
+        page.addView(buttons, LinearLayout.LayoutParams(-1, dp(76)))
+        val dialog = android.app.AlertDialog.Builder(this).setView(page).create()
         dialog.setOnShowListener {
-            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                dialog.dismiss()
-                if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                    pendingIncomingCallId = callId
-                    pendingIncomingCallName = callerName
-                    requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), incomingCallPermissionRequest)
-                    return@setOnClickListener
-                }
-                acceptIncomingAudioCall(callId, callerName)
+            dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+            dialog.window?.setLayout(-1, -1)
+        }
+        answer.setOnClickListener {
+            dialog.dismiss()
+            if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                pendingIncomingCallId = callId
+                pendingIncomingCallName = callerName
+                requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), incomingCallPermissionRequest)
+                return@setOnClickListener
             }
-            dialog.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
-                db.collection("calls").document(callId).update(
-                    mapOf("status" to "rejected", "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())
-                )
-                shownIncomingCallIds.remove(callId)
-                dialog.dismiss()
-            }
+            acceptIncomingAudioCall(callId, callerName)
+        }
+        reject.setOnClickListener {
+            db.collection("calls").document(callId).update(
+                mapOf("status" to "rejected", "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())
+            )
+            shownIncomingCallIds.remove(callId)
+            dialog.dismiss()
         }
         dialog.setOnCancelListener { shownIncomingCallIds.remove(callId) }
+        dialog.setCancelable(true)
+        activeCallDialog = dialog
         dialog.show()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.setLayout(-1, -1)
     }
 
     private var pendingIncomingCallId: String? = null
@@ -2970,7 +3001,7 @@ class MainActivity : Activity() {
     private fun acceptIncomingAudioCall(callId: String, callerName: String) {
         if (activeCallManager != null) return
         val manager = createAudioCallManager() ?: return
-        showActiveAudioCallDialog("مكالمة صوتية من $callerName")
+        showActiveAudioCallDialog("مكالمة صوتية من $callerName", callerUid, callerName)
         manager.acceptCall(callId) { success, message ->
             runOnUiThread {
                 if (!success) {
