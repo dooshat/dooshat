@@ -82,6 +82,7 @@ class MainActivity : Activity() {
     private val chatLocationPermissionRequest = 4114
     private var activeChatId: String? = null
     private var activeChatRecipient: String? = null
+    private var activeChatIsGroup: Boolean = false
     private var voiceRecorder: android.media.MediaRecorder? = null
     private var voiceRecordingFile: File? = null
     private var activeChatMicButton: TextView? = null
@@ -712,7 +713,7 @@ class MainActivity : Activity() {
                 } while (output.size() > 210_000 && quality >= 38)
                 if (output.size() > 220_000) throw IllegalStateException("الصورة كبيرة؛ اختار صورة أصغر")
                 val encoded = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
-                sendChatPayload(activeChatId ?: return, activeChatRecipient ?: return, "صورة", mapOf("mediaType" to "image", "imageData" to encoded))
+                sendActiveChatPayload("صورة", mapOf("mediaType" to "image", "imageData" to encoded))
                 if (scaled !== original) scaled.recycle()
                 original.recycle()
             } catch (e: Exception) { toast(e.localizedMessage ?: "تعذر إرسال الصورة") }
@@ -726,7 +727,7 @@ class MainActivity : Activity() {
                 val encoded = Base64.encodeToString(bytes, Base64.NO_WRAP)
                 val name = uri.lastPathSegment?.substringAfterLast('/')?.take(80) ?: "ملف"
                 val mime = contentResolver.getType(uri) ?: "application/octet-stream"
-                sendChatPayload(activeChatId ?: return, activeChatRecipient ?: return, "ملف: $name",
+                sendActiveChatPayload("ملف: $name",
                     mapOf("mediaType" to "file", "fileData" to encoded, "fileName" to name, "mimeType" to mime))
             } catch (e: Exception) { toast(e.localizedMessage ?: "تعذر إرسال الملف") }
             return
@@ -740,7 +741,7 @@ class MainActivity : Activity() {
                         val phoneIndex = it.getColumnIndex(android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER)
                         val name = if (nameIndex >= 0) it.getString(nameIndex) ?: "جهة اتصال" else "جهة اتصال"
                         val phone = if (phoneIndex >= 0) it.getString(phoneIndex) ?: "" else ""
-                        sendChatPayload(activeChatId ?: return, activeChatRecipient ?: return, "جهة اتصال: $name",
+                        sendActiveChatPayload("جهة اتصال: $name",
                             mapOf("mediaType" to "contact", "contactName" to name.take(100), "contactPhone" to phone.take(40)))
                     }
                 }
@@ -1393,7 +1394,11 @@ class MainActivity : Activity() {
         val messages = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this).apply { addView(messages) }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(10) })
+        activeChatId = groupId
+        activeChatRecipient = null
+        activeChatIsGroup = true
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        row.addView(action("+") { showChatAttachmentMenu(groupId, "") }, LinearLayout.LayoutParams(dp(40), dp(48)).apply { marginEnd = dp(4) })
         val input = EditText(this).apply {
             hint = "اكتب رسالة للمجموعة"; setTextColor(C.white); setHintTextColor(C.muted)
             background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(10), 0, dp(10), 0)
@@ -1406,7 +1411,15 @@ class MainActivity : Activity() {
                 "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
             )).addOnSuccessListener { input.setText("") }
                 .addOnFailureListener { e -> toast("تعذر إرسال رسالة المجموعة: ${e.localizedMessage ?: "راجع قواعد Firestore"}") }
-        }, LinearLayout.LayoutParams(dp(76), dp(48)).apply { marginStart = dp(8) })
+        }, LinearLayout.LayoutParams(dp(64), dp(48)).apply { marginStart = dp(4) })
+        lateinit var groupMicButton: View
+        groupMicButton = action("🎙") {
+            val label = groupMicButton as TextView
+            if (voiceRecorder == null) startChatVoiceRecording(groupId, "", label)
+            else stopChatVoiceRecording(groupId, "", label)
+        }
+        activeChatMicButton = groupMicButton as TextView
+        row.addView(groupMicButton, LinearLayout.LayoutParams(dp(46), dp(48)).apply { marginStart = dp(4) })
         root.addView(row, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(8) })
         root.addView(action("العودة للأصدقاء") { friendsScreen() }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
         showScreen(root)
@@ -1427,7 +1440,22 @@ class MainActivity : Activity() {
                         orientation = LinearLayout.VERTICAL
                         setPadding(dp(12), dp(9), dp(12), dp(9))
                         background = shape(bubbleColor, bubbleColor, 0)
-                        addView(txt(item.getString("text") ?: "", 14f, theme.text))
+                        when (item.getString("mediaType")) {
+                            "image" -> decodeProfileImage(item.getString("imageData"))?.let { bitmap ->
+                                addView(ImageView(this).apply { setImageBitmap(bitmap); adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER },
+                                    LinearLayout.LayoutParams(dp(220), dp(220)))
+                            }
+                            "audio" -> addView(action("▶ تشغيل الرسالة الصوتية") { playChatAudio(item.getString("audioData")) })
+                            "file" -> addView(action("📎 ${item.getString("fileName") ?: "ملف مرفق"}") {
+                                openChatFile(item.getString("fileData"), item.getString("fileName"), item.getString("mimeType"))
+                            })
+                            "contact" -> addView(txt("👤 ${item.getString("contactName") ?: "جهة اتصال"}\n${item.getString("contactPhone") ?: ""}", 14f, theme.text))
+                            "location" -> addView(action("📍 عرض الموقع على الخريطة") {
+                                val lat = item.getDouble("latitude"); val lon = item.getDouble("longitude")
+                                if (lat != null && lon != null) try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lon?q=$lat,$lon"))) } catch (_: Exception) { toast("لا يوجد تطبيق خرائط") }
+                            })
+                            else -> addView(txt(item.getString("text") ?: "", 14f, theme.text))
+                        }
                     }
                     messages.addView(bubble, LinearLayout.LayoutParams(-1, -2).apply {
                         bottomMargin = dp(7); marginStart = if (mine) dp(34) else 0; marginEnd = if (mine) 0 else dp(34)
@@ -2010,6 +2038,24 @@ class MainActivity : Activity() {
             }.show()
     }
 
+    private fun sendActiveChatPayload(text: String, extra: Map<String, Any>) {
+        val chatId = activeChatId ?: return
+        if (activeChatIsGroup) {
+            val user = auth.currentUser ?: return
+            val data = hashMapOf<String, Any>(
+                "senderUid" to user.uid, "text" to text,
+                "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+            )
+            data.putAll(extra)
+            db.collection("groups").document(chatId).collection("messages").add(data)
+                .addOnSuccessListener { toast("تم الإرسال للمجموعة") }
+                .addOnFailureListener { e -> toast("تعذر إرسال المرفق: ${e.localizedMessage ?: "راجع قواعد Firestore"}") }
+        } else {
+            val recipient = activeChatRecipient ?: return
+            sendChatPayload(chatId, recipient, text, extra)
+        }
+    }
+
     private fun sendChatPayload(chatId: String, recipientUid: String, text: String, extra: Map<String, Any>, done: (() -> Unit)? = null) {
         val user = auth.currentUser ?: return
         val preview = when (extra["mediaType"]) {
@@ -2087,7 +2133,7 @@ class MainActivity : Activity() {
             if (file == null || !file.exists() || file.length() == 0L) throw IllegalStateException("التسجيل فارغ")
             if (file.length() > 220_000) throw IllegalStateException("التسجيل كبير؛ حاول تسجيل رسالة أقصر")
             val encoded = Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)
-            sendChatPayload(chatId, recipientUid, "رسالة صوتية", mapOf("mediaType" to "audio", "audioData" to encoded))
+            sendActiveChatPayload("رسالة صوتية", mapOf("mediaType" to "audio", "audioData" to encoded))
             file.delete()
         } catch (e: Exception) {
             try { recorder.reset(); recorder.release() } catch (_: Exception) {}
@@ -2144,9 +2190,7 @@ class MainActivity : Activity() {
                 try { manager.getLastKnownLocation(provider) } catch (_: SecurityException) { null }
             }.maxByOrNull { it.time }
             if (location == null) { toast("فعّل الموقع على الموبايل وحاول مرة تانية"); return }
-            val chatId = activeChatId ?: return
-            val recipient = activeChatRecipient ?: return
-            sendChatPayload(chatId, recipient, "موقعي الحالي", mapOf(
+            sendActiveChatPayload("موقعي الحالي", mapOf(
                 "mediaType" to "location", "latitude" to location.latitude, "longitude" to location.longitude
             ))
         } catch (_: Exception) { toast("تعذر تحديد موقعك؛ تأكد من تشغيل GPS") }
@@ -2210,6 +2254,7 @@ class MainActivity : Activity() {
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(12) })
         activeChatId = chatId
         activeChatRecipient = otherUid
+        activeChatIsGroup = false
         val composer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val attachButton = action("+") { showChatAttachmentMenu(chatId, otherUid) }
         composer.addView(attachButton, LinearLayout.LayoutParams(dp(42), dp(48)).apply { marginEnd = dp(5) })
