@@ -1230,7 +1230,6 @@ class MainActivity : Activity() {
         val card = panel()
         card.orientation = LinearLayout.VERTICAL
         card.setPadding(dp(14), dp(14), dp(14), dp(12))
-        // كل عناصر المنشور، بما فيها الصورة وشريط التفاعل، تظل داخل حدود البطاقة.
         card.clipChildren = true
         card.clipToPadding = true
         val openProfile = { if (!ownerUid.isNullOrBlank()) profileScreen(ownerUid) }
@@ -1249,9 +1248,7 @@ class MainActivity : Activity() {
             setOnClickListener { openProfile() }
         }
         names.addView(txt(author, 14f, C.white, true).apply { gravity = Gravity.RIGHT })
-        names.addView(txt(when (visibility) { "friends" -> "الأصدقاء فقط"; "private" -> "خاص"; else -> "عام" }, 11f, C.muted).apply {
-            gravity = Gravity.RIGHT
-        })
+        names.addView(txt(when (visibility) { "friends" -> "الأصدقاء فقط"; "private" -> "خاص"; else -> "عام" }, 11f, C.muted).apply { gravity = Gravity.RIGHT })
         head.addView(names, LinearLayout.LayoutParams(0, -2, 1f))
         card.addView(head)
         if (!ownerUid.isNullOrBlank()) db.collection("users").document(ownerUid).get().addOnSuccessListener { profile ->
@@ -1259,10 +1256,10 @@ class MainActivity : Activity() {
         }
         if (message.isNotBlank()) card.addView(txt(message, 14f, C.silver).apply { setPadding(0, dp(14), 0, dp(8)) })
         decodeProfileImage(imageData)?.let { bitmap ->
-            val availableWidth = ((resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt() - 60).coerceAtLeast(1)
-            // احسب الارتفاع من أبعاد الصورة الأصلية، ولا تقص أي جزء منها.
-            val imageHeight = ((availableWidth.toFloat() * bitmap.height) / bitmap.width)
-                .toInt().coerceAtLeast(dp(1)).coerceAtMost(dp(560))
+            // احسب ارتفاع الصورة بالبكسل الفعلي؛ خلط dp مع px كان يصغّر الصورة بشدة.
+            val availableWidthPx = (resources.displayMetrics.widthPixels - dp(68)).coerceAtLeast(1)
+            val imageHeightPx = ((availableWidthPx.toFloat() * bitmap.height) / bitmap.width)
+                .toInt().coerceAtLeast(dp(180)).coerceAtMost(dp(720))
             val image = ImageView(this).apply {
                 setImageBitmap(bitmap)
                 scaleType = ImageView.ScaleType.FIT_CENTER
@@ -1270,7 +1267,7 @@ class MainActivity : Activity() {
                 setBackgroundColor(C.panel)
                 setOnClickListener { showImageViewer(bitmap, postId, message) }
             }
-            card.addView(image, LinearLayout.LayoutParams(-1, imageHeight).apply {
+            card.addView(image, LinearLayout.LayoutParams(-1, imageHeightPx).apply {
                 topMargin = dp(8)
                 bottomMargin = dp(8)
             })
@@ -1283,28 +1280,81 @@ class MainActivity : Activity() {
             setPadding(dp(4), 0, dp(4), 0)
             background = shape(C.panel, if (C.darkMode) 0xFF344B48.toInt() else 0xFFE1EDE6.toInt(), 1)
         }
-        val likeButton = TextView(this).apply { text = "♡ إعجاب"; textSize = 12f; gravity = Gravity.CENTER; setTextColor(C.muted) }
+        val likeButton = TextView(this).apply {
+            text = "♥  إعجاب"; textSize = 14f; gravity = Gravity.CENTER
+            setTextColor(0xFFFF304F.toInt())
+        }
         val likeRef = db.collection("posts").document(postId).collection("likes").document(auth.currentUser?.uid ?: "_")
-        likeRef.get().addOnSuccessListener { liked -> likeButton.text = if (liked.exists()) "♥ أعجبني" else "♡ إعجاب"; likeButton.setTextColor(if (liked.exists()) C.blue else C.muted) }
+        likeRef.get().addOnSuccessListener { liked ->
+            likeButton.text = if (liked.exists()) "♥  أعجبني" else "♥  إعجاب"
+            likeButton.textSize = if (liked.exists()) 17f else 15f
+            likeButton.setTextColor(0xFFFF304F.toInt())
+        }
         likeButton.setOnClickListener { toggleLike(postId, likeButton) }
         actions.addView(likeButton, LinearLayout.LayoutParams(0, dp(42), 1f))
-        actions.addView(TextView(this).apply { text = "◯ تعليق"; textSize = 12f; gravity = Gravity.CENTER; setTextColor(C.muted); setOnClickListener { commentsDialog(postId) } }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        val commentLabel = TextView(this).apply {
+            text = "◯ تعليق"; textSize = 12f; gravity = Gravity.CENTER; setTextColor(C.muted)
+        }
+        actions.addView(commentLabel, LinearLayout.LayoutParams(0, dp(42), 1f))
         actions.addView(TextView(this).apply {
             text = "↗ مشاركة"; textSize = 12f; gravity = Gravity.CENTER; setTextColor(C.muted)
             setOnClickListener { sharePost(author, message, postId) }
         }, LinearLayout.LayoutParams(0, dp(42), 1f))
         card.addView(actions, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(7) })
+
+        // التعليقات ظاهرة داخل المنشور مثل فيسبوك، وحقل الكتابة ثابت أسفلها.
+        val commentsPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(2), dp(8), dp(2), 0)
+        }
+        val commentList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val commentScroll = ScrollView(this).apply { isFillViewport = true; addView(commentList) }
+        commentsPanel.addView(commentScroll, LinearLayout.LayoutParams(-1, dp(112)))
+        val commentRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val commentInput = EditText(this).apply {
+            hint = "اكتب تعليقك..."
+            setTextColor(C.white); setHintTextColor(C.muted)
+            background = shape(C.bg, C.silver, 1)
+            setPadding(dp(10), 0, dp(10), 0)
+            textSize = 14f
+            maxLines = 3
+        }
+        commentRow.addView(commentInput, LinearLayout.LayoutParams(0, dp(44), 1f))
+        val sendComment = action("إرسال") {
+            val user = auth.currentUser ?: run { loginScreen(); return@action }
+            val value = commentInput.text.toString().trim()
+            if (value.isBlank()) { toast("اكتب التعليق الأول"); return@action }
+            db.collection("users").document(user.uid).get().addOnSuccessListener { profile ->
+                val data = hashMapOf<String, Any>(
+                    "uid" to user.uid,
+                    "authorName" to (profile.getString("displayName") ?: "مستخدم DOOSHAT"),
+                    "content" to value,
+                    "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                )
+                db.collection("posts").document(postId).collection("comments").add(data)
+                    .addOnSuccessListener { commentInput.setText(""); loadImagePostComments(postId, commentList); toast("تم إضافة تعليقك") }
+                    .addOnFailureListener { e -> toast(e.localizedMessage ?: "تعذر إضافة التعليق") }
+            }.addOnFailureListener { toast("تعذر قراءة ملفك الشخصي") }
+        }
+        commentRow.addView(sendComment, LinearLayout.LayoutParams(dp(70), dp(44)).apply { marginStart = dp(7) })
+        commentsPanel.addView(commentRow, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+        card.addView(commentsPanel)
+        commentLabel.setOnClickListener {
+            commentInput.requestFocus()
+            val imm = getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+            imm.showSoftInput(commentInput, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+        }
+        loadImagePostComments(postId, commentList)
         return card
     }
-
 
 
     private fun toggleLike(postId: String, button: TextView) {
         val user = auth.currentUser ?: run { loginScreen(); return }
         val ref = db.collection("posts").document(postId).collection("likes").document(user.uid)
         ref.get().addOnSuccessListener { doc ->
-            if (doc.exists()) ref.delete().addOnSuccessListener { button.text = "♡ إعجاب"; button.setTextColor(C.muted) }.addOnFailureListener { toast("تعذر إلغاء الإعجاب") }
-            else ref.set(hashMapOf("uid" to user.uid, "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())).addOnSuccessListener { button.text = "♥ أعجبني"; button.setTextColor(C.blue) }.addOnFailureListener { toast("تعذر تسجيل الإعجاب. راجع قواعد Firestore") }
+            if (doc.exists()) ref.delete().addOnSuccessListener { button.text = "♥  إعجاب"; button.textSize = 15f; button.setTextColor(0xFFFF304F.toInt()) }.addOnFailureListener { toast("تعذر إلغاء الإعجاب") }
+            else ref.set(hashMapOf("uid" to user.uid, "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())).addOnSuccessListener { button.text = "♥  أعجبني"; button.textSize = 17f; button.setTextColor(0xFFFF304F.toInt()) }.addOnFailureListener { toast("تعذر تسجيل الإعجاب. راجع قواعد Firestore") }
         }.addOnFailureListener { toast("تعذر التحقق من الإعجاب") }
     }
 
