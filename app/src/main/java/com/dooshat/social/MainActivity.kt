@@ -1562,7 +1562,7 @@ class MainActivity : Activity() {
                                 addView(ImageView(this@MainActivity).apply { setImageBitmap(bitmap); adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER },
                                     LinearLayout.LayoutParams(dp(220), dp(220)))
                             }
-                            "audio" -> addView(action("▶ تشغيل الرسالة الصوتية") { playChatAudio(item.getString("audioData")) })
+                            "audio" -> addChatAudioBubble(this, item.getString("audioData"), theme.text)
                             "file" -> addView(action("📎 ${item.getString("fileName") ?: "ملف مرفق"}") {
                                 openChatFile(item.getString("fileData"), item.getString("fileName"), item.getString("mimeType"))
                             })
@@ -1571,12 +1571,19 @@ class MainActivity : Activity() {
                                 val lat = item.getDouble("latitude"); val lon = item.getDouble("longitude")
                                 if (lat != null && lon != null) try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lon?q=$lat,$lon"))) } catch (_: Exception) { toast("لا يوجد تطبيق خرائط") }
                             })
-                            else -> addView(txt(item.getString("text") ?: "", 14f, theme.text))
+                            else -> addView(txt(item.getString("text") ?: "", 14f, theme.text).apply { maxWidth = dp(250) })
                         }
                     }
-                    messages.addView(bubble, LinearLayout.LayoutParams(-1, -2).apply {
-                        bottomMargin = dp(7); marginStart = if (mine) dp(34) else 0; marginEnd = if (mine) 0 else dp(34)
+                    val messageRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = if (mine) Gravity.END else Gravity.START
+                    }
+                    messageRow.addView(bubble, LinearLayout.LayoutParams(-2, -2).apply {
+                        bottomMargin = dp(2)
+                        marginStart = if (mine) dp(34) else 0
+                        marginEnd = if (mine) 0 else dp(34)
                     })
+                    messages.addView(messageRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
                 }
                 scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
             }
@@ -2359,6 +2366,121 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun addChatAudioBubble(parent: LinearLayout, encoded: String?, textColor: Int) {
+        val bytes = try { if (encoded.isNullOrBlank()) null else Base64.decode(encoded, Base64.DEFAULT) }
+            catch (_: Exception) { null }
+        if (bytes == null) {
+            parent.addView(txt("الرسالة الصوتية غير متاحة", 12f, C.muted))
+            return
+        }
+        val file = File(cacheDir, "dooshat-audio-ui-${System.currentTimeMillis()}.m4a")
+        try { file.writeBytes(bytes) } catch (_: Exception) {
+            parent.addView(txt("تعذر تحميل التسجيل", 12f, C.muted)); return
+        }
+        val audioRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(9), dp(5), dp(9), dp(5))
+            minimumWidth = dp(205)
+        }
+        val play = TextView(this).apply {
+            text = "▶"
+            textSize = 19f
+            gravity = Gravity.CENTER
+            setTextColor(textColor)
+            background = shape(0x3372D3A0, 0x3372D3A0, 1)
+        }
+        audioRow.addView(play, LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(8) })
+        val wave = VoiceWaveformView(this)
+        audioRow.addView(wave, LinearLayout.LayoutParams(0, dp(34), 1f))
+        val duration = txt("00:00", 10f, textColor, true).apply { gravity = Gravity.CENTER }
+        audioRow.addView(duration, LinearLayout.LayoutParams(dp(42), -2).apply { marginStart = dp(7) })
+        parent.addView(audioRow, LinearLayout.LayoutParams(dp(248), dp(52)))
+        var player: android.media.MediaPlayer? = null
+        var tick: Runnable? = null
+        var prepared = false
+        fun releasePlayer() {
+            tick?.let { handler.removeCallbacks(it) }
+            tick = null
+            try { player?.release() } catch (_: Exception) {}
+            player = null
+            prepared = false
+            play.text = "▶"
+            wave.setActive(false)
+            wave.setProgress(0f)
+        }
+        play.setOnClickListener {
+            if (player != null && prepared) {
+                val p = player!!
+                if (p.isPlaying) {
+                    p.pause()
+                    play.text = "▶"
+                    wave.setActive(false)
+                } else {
+                    p.start()
+                    play.text = "Ⅱ"
+                    wave.setActive(true)
+                    val update = object : Runnable {
+                        override fun run() {
+                            val current = player ?: return
+                            if (!current.isPlaying) return
+                            val total = current.duration.coerceAtLeast(1)
+                            val elapsed = current.currentPosition.coerceAtLeast(0)
+                            wave.setProgress(elapsed.toFloat() / total)
+                            duration.text = String.format(java.util.Locale.US, "%02d:%02d",
+                                (elapsed / 1000) / 60, (elapsed / 1000) % 60)
+                            handler.postDelayed(this, 100)
+                        }
+                    }
+                    tick = update
+                    handler.post(update)
+                }
+                return@setOnClickListener
+            }
+            if (player != null) return@setOnClickListener
+            try {
+                val p = android.media.MediaPlayer()
+                player = p
+                p.setDataSource(file.absolutePath)
+                p.setOnPreparedListener {
+                    prepared = true
+                    duration.text = String.format(java.util.Locale.US, "%02d:%02d",
+                        (it.duration / 1000) / 60, (it.duration / 1000) % 60)
+                    it.start()
+                    play.text = "Ⅱ"
+                    wave.setActive(true)
+                    val update = object : Runnable {
+                        override fun run() {
+                            val current = player ?: return
+                            if (!current.isPlaying) return
+                            val total = current.duration.coerceAtLeast(1)
+                            val elapsed = current.currentPosition.coerceAtLeast(0)
+                            wave.setProgress(elapsed.toFloat() / total)
+                            handler.postDelayed(this, 100)
+                        }
+                    }
+                    tick = update
+                    handler.post(update)
+                }
+                p.setOnCompletionListener {
+                    duration.text = String.format(java.util.Locale.US, "%02d:%02d",
+                        (it.duration / 1000) / 60, (it.duration / 1000) % 60)
+                    releasePlayer()
+                }
+                p.setOnErrorListener { _, _, _ ->
+                    releasePlayer()
+                    toast("تعذر تشغيل الرسالة الصوتية")
+                    true
+                }
+                play.text = "…"
+                p.prepareAsync()
+            } catch (_: Exception) {
+                releasePlayer()
+                toast("تعذر تشغيل الرسالة الصوتية")
+            }
+        }
+    }
+
     private fun playChatAudio(encoded: String?) {
         if (encoded.isNullOrBlank()) { toast("الرسالة الصوتية غير متاحة"); return }
         try {
@@ -2575,7 +2697,7 @@ class MainActivity : Activity() {
                                             }
                                         }
                                     }
-                                    "audio" -> addView(action("▶ تشغيل الرسالة الصوتية") { playChatAudio(item.getString("audioData")) })
+                                    "audio" -> addChatAudioBubble(this, item.getString("audioData"), theme.text)
                                     "file" -> addView(action("📎 ${item.getString("fileName") ?: "ملف مرفق"}") {
                                         openChatFile(item.getString("fileData"), item.getString("fileName"), item.getString("mimeType"))
                                     })
@@ -2584,7 +2706,7 @@ class MainActivity : Activity() {
                                         val lat = item.getDouble("latitude"); val lon = item.getDouble("longitude")
                                         if (lat != null && lon != null) try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lon?q=$lat,$lon"))) } catch (_: Exception) { toast("لا يوجد تطبيق خرائط") }
                                     })
-                                    else -> addView(txt(item.getString("text") ?: "", 14f, theme.text))
+                                    else -> addView(txt(item.getString("text") ?: "", 14f, theme.text).apply { maxWidth = dp(250) })
                                 }
                             }
                             val recipientUid = item.getString("recipientUid")
@@ -2642,7 +2764,16 @@ class MainActivity : Activity() {
                             marginStart = if (mine) dp(34) else 0
                             marginEnd = if (mine) 0 else dp(34)
                         }
-                        messages.addView(bubble, params)
+                        val messageRow = LinearLayout(this).apply {
+                             orientation = LinearLayout.HORIZONTAL
+                             gravity = if (mine) Gravity.END else Gravity.START
+                         }
+                         messageRow.addView(bubble, LinearLayout.LayoutParams(-2, -2).apply {
+                             bottomMargin = dp(2)
+                             marginStart = if (mine) dp(34) else 0
+                             marginEnd = if (mine) 0 else dp(34)
+                         })
+                         messages.addView(messageRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
                     }
                     scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
                 }
@@ -3876,8 +4007,10 @@ private class ProfileCropView(
 private class VoiceWaveformView(context: android.content.Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var active = false
+    private var progress = 0f
     private val density = resources.displayMetrics.density
     fun setActive(value: Boolean) { active = value; invalidate() }
+    fun setProgress(value: Float) { progress = value.coerceIn(0f, 1f); invalidate() }
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val count = 27
@@ -3890,7 +4023,8 @@ private class VoiceWaveformView(context: android.content.Context) : View(context
             val pulse = if (active) (0.18 + wave * 0.82).toFloat() else 0.22f
             val barHeight = (height * 0.78f * pulse).coerceAtLeast(3f * density)
             val left = i * (barWidth + gap)
-            paint.color = if (active) 0xFF1D9B68.toInt() else 0xFF8AA99A.toInt()
+            paint.color = if (i.toFloat() / count <= progress) 0xFF1D9B68.toInt()
+                else if (active) 0xFF6E9F87.toInt() else 0xFF8AA99A.toInt()
             canvas.drawRoundRect(left, center - barHeight / 2f, left + barWidth, center + barHeight / 2f, barWidth, barWidth, paint)
         }
     }
