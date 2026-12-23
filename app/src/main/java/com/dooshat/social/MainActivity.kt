@@ -2023,7 +2023,20 @@ class MainActivity : Activity() {
             isHorizontalScrollBarEnabled = false
             addView(friendsStrip)
         }
-        root.addView(friendsStripScroll, LinearLayout.LayoutParams(-1, dp(96)).apply { bottomMargin = dp(10) })
+        root.addView(friendsStripScroll, LinearLayout.LayoutParams(-1, dp(96)).apply { bottomMargin = dp(8) })
+        root.addView(txt("كل المحادثات", 16f, C.white, true).apply {
+            setPadding(dp(2), dp(5), dp(2), dp(7))
+        })
+        val chatSearch = EditText(this).apply {
+            hint = "ابحث عن محادثة أو رسالة..."
+            textSize = 13f
+            setSingleLine(true)
+            setTextColor(C.white)
+            setHintTextColor(C.muted)
+            background = shape(C.panel, if (C.darkMode) 0xFF344A5D.toInt() else 0xFFDCE8E1.toInt(), 1)
+            setPadding(dp(13), 0, dp(13), 0)
+        }
+        root.addView(chatSearch, LinearLayout.LayoutParams(-1, dp(46)).apply { bottomMargin = dp(10) })
         loadFriendUids(current.uid) { friendUids ->
             friendsStrip.removeAllViews()
             if (friendUids.isEmpty()) {
@@ -2076,7 +2089,9 @@ class MainActivity : Activity() {
                             orientation = LinearLayout.HORIZONTAL
                             gravity = Gravity.CENTER_VERTICAL
                             setPadding(dp(12), dp(11), dp(12), dp(11))
-                            background = shape(if (C.darkMode) 0xFF1B2936.toInt() else 0xFFFFFFFF.toInt(), if (C.darkMode) 0xFF2A3A49.toInt() else 0xFFE3EAE6.toInt(), 1)
+                            background = shape(if (C.darkMode) 0xFF1B2936.toInt() else 0xFFFFFFFF.toInt(), if (C.darkMode) 0xFF304638.toInt() else 0xFFD9E8DF.toInt(), 1)
+                            elevation = dp(2).toFloat()
+                            minimumHeight = dp(76)
                             isClickable = true
                             setOnClickListener { openChat(otherUid) }
                         }
@@ -2089,15 +2104,38 @@ class MainActivity : Activity() {
                         })
                         row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
                         val meta = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
-                        meta.addView(txt("●", 12f, if (isRecentlyOnline(profile)) 0xFF20C76A.toInt() else 0xFFE05252.toInt()))
-                        meta.addView(txt(formatChatTime(chat.getTimestamp("lastMessageAt")), 11f, C.muted))
-                        list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) })
+                        meta.addView(txt("●", 11f, if (isRecentlyOnline(profile)) 0xFF20C76A.toInt() else 0xFF9AA7A0.toInt()))
+                        meta.addView(txt(formatChatTime(chat.getTimestamp("lastMessageAt")), 10f, C.muted))
+                        row.addView(meta, LinearLayout.LayoutParams(dp(48), -2))
+                        val searchable = ((profile.getString("displayName") ?: "") + " " +
+                            (chat.getString("lastMessage") ?: "")).lowercase()
+                        row.tag = searchable
+                        row.visibility = if (chatSearch.text.isNullOrBlank() ||
+                            searchable.contains(chatSearch.text.toString().trim().lowercase())) View.VISIBLE else View.GONE
+                        list.addView(row, LinearLayout.LayoutParams(-1, -2).apply {
+                            bottomMargin = dp(8)
+                        })
                     }
                     .addOnFailureListener { error ->
                         android.util.Log.e("DOOSHAT_CHAT_LIST", "Partner profile fetch failed: $otherUid", error)
                     }
             }
         }
+
+        chatSearch.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                val query = s?.toString()?.trim()?.lowercase().orEmpty()
+                for (i in 0 until list.childCount) {
+                    val child = list.getChildAt(i)
+                    val text = (child as? View)?.contentDescription?.toString().orEmpty()
+                    if (child.tag is String) {
+                        child.visibility = if (query.isBlank() || (child.tag as String).contains(query)) View.VISIBLE else View.GONE
+                    }
+                }
+            }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
 
         fun loadPrivateChats() {
             list.removeAllViews()
