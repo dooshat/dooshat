@@ -1346,28 +1346,12 @@ class MainActivity : Activity() {
         card.orientation = LinearLayout.VERTICAL
         card.setPadding(dp(14), dp(12), dp(14), dp(12))
         card.addView(txt("القصص", 16f, C.white, true))
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(12), 0, 0)
-        }
-        listOf("قصتك", "أصدقاء", "لحظات", "جديد").forEachIndexed { index, name ->
-            val item = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
-            val circle = TextView(this).apply {
-                text = if (index == 0) "+" else "D"
-                textSize = 22f
-                gravity = Gravity.CENTER
-                setTextColor(C.white)
-                background = shape(if (index == 0) 0xFFD9F3E3.toInt() else C.bg, C.blue, 2)
-            }
-            item.addView(circle, LinearLayout.LayoutParams(dp(54), dp(54)))
-            item.addView(txt(name, 11f, C.silver).apply {
-                gravity = Gravity.CENTER
-                setPadding(0, dp(5), 0, 0)
-            })
-            row.addView(item, LinearLayout.LayoutParams(0, -2, 1f))
-        }
-        card.addView(row)
+        card.addView(txt("شارك صورة أو فيديو، أضف نصًا وموسيقى، وتابع مشاهدات قصتك.", 12f, C.silver).apply {
+            setPadding(0, dp(5), 0, dp(8))
+        })
+        card.addView(action("＋ إنشاء ستوري / عرض القصص") {
+            startActivity(Intent(this, StoryActivity::class.java))
+        }, LinearLayout.LayoutParams(-1, dp(46)))
         return card
     }
 
