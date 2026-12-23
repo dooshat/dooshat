@@ -56,6 +56,20 @@ private object C {
 
 class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
+    private fun playUiSound(kind: String) {
+        if (!getSharedPreferences("dooshat_sound_settings", MODE_PRIVATE).getBoolean("enabled", true)) return
+        val tone = android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, 70)
+        val toneType = when (kind) {
+            "like" -> android.media.ToneGenerator.TONE_PROP_ACK
+            "comment" -> android.media.ToneGenerator.TONE_PROP_BEEP2
+            "send" -> android.media.ToneGenerator.TONE_PROP_BEEP
+            "receive" -> android.media.ToneGenerator.TONE_PROP_PROMPT
+            "voice" -> android.media.ToneGenerator.TONE_CDMA_PIP
+            else -> android.media.ToneGenerator.TONE_PROP_ACK
+        }
+        tone.startTone(toneType, 115)
+        handler.postDelayed({ tone.release() }, 250)
+    }
     private lateinit var auth: FirebaseAuth
     private lateinit var db: FirebaseFirestore
     private var verificationId: String? = null
@@ -1553,7 +1567,7 @@ class MainActivity : Activity() {
                     "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
                 )
                 db.collection("posts").document(postId).collection("comments").add(data)
-                    .addOnSuccessListener { commentInput.setText(""); loadImagePostComments(postId, commentList); toast("تم إضافة تعليقك") }
+                    .addOnSuccessListener { playUiSound("comment"); commentInput.setText(""); loadImagePostComments(postId, commentList); toast("تم إضافة تعليقك") }
                     .addOnFailureListener { e -> toast(e.localizedMessage ?: "تعذر إضافة التعليق") }
             }.addOnFailureListener { toast("تعذر قراءة ملفك الشخصي") }
         }
@@ -1597,6 +1611,7 @@ class MainActivity : Activity() {
                 button.text = reactionEmoji(reaction)
                 button.textSize = 29f
                 button.setTextColor(reactionColor(reaction))
+                playUiSound("like")
                 button.animate().scaleX(1.28f).scaleY(1.28f).setDuration(120).withEndAction {
                     button.animate().scaleX(1f).scaleY(1f).setDuration(150).start()
                 }.start()
@@ -2545,7 +2560,7 @@ class MainActivity : Activity() {
         ), com.google.firebase.firestore.SetOptions.merge())
             .addOnSuccessListener {
                 chatRef.collection("messages").add(data)
-                    .addOnSuccessListener { done?.invoke(); toast("تم الإرسال") }
+                    .addOnSuccessListener { playUiSound(if (extra["mediaType"] == "audio") "voice" else "send"); done?.invoke(); toast("تم الإرسال") }
                     .addOnFailureListener { e -> showChatSendDiagnostic("تعذر إرسال المرفق", "chats/$chatId/messages", extra["mediaType"]?.toString() ?: "text", e) }
             }
             .addOnFailureListener { e -> showChatSendDiagnostic("تعذر تحديث المحادثة", "chats/$chatId", extra["mediaType"]?.toString() ?: "text", e) }
@@ -2615,6 +2630,7 @@ class MainActivity : Activity() {
             recorder.setOutputFile(file.absolutePath)
             recorder.prepare()
             recorder.start()
+            playUiSound("voice")
             voiceRecorder = recorder
             voiceRecordingFile = file
             button.text = "■"
@@ -3205,7 +3221,15 @@ class MainActivity : Activity() {
             .addOnSuccessListener {
                 chatRef.collection("messages")
                     .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.ASCENDING)
+                    var initialMessageSnapshot = true
                     .limit(200).addSnapshotListener { snapshot, error ->
+                        if (snapshot != null) {
+                            if (initialMessageSnapshot) initialMessageSnapshot = false
+                            else if (snapshot.documentChanges.any { change ->
+                                change.type == com.google.firebase.firestore.DocumentChange.Type.ADDED &&
+                                    change.document.getString("senderUid") != current.uid
+                            }) playUiSound("receive")
+                        }
                         messages.removeAllViews()
                         if (error != null) {
                             messages.addView(txt("تعذر تحميل المحادثة: ${error.localizedMessage ?: error.message ?: "خطأ غير معروف"}", 13f, C.muted))
