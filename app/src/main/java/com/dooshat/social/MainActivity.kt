@@ -2263,15 +2263,15 @@ class MainActivity : Activity() {
                             orientation = LinearLayout.HORIZONTAL
                             gravity = Gravity.CENTER_VERTICAL
                             setPadding(dp(6), dp(7), dp(6), dp(7))
-                            background = shape(if (C.darkMode) 0xFF1C2A33.toInt() else 0xFFFFFFFF.toInt(), if (C.darkMode) 0xFF496457.toInt() else 0xFFCADDD1.toInt(), 1)
-                            elevation = dp(5).toFloat()
-                            minimumHeight = dp(82)
+                            background = shape(if (C.darkMode) 0xFF101820.toInt() else 0xFFF4F7F5.toInt(), if (C.darkMode) 0xFF293A42.toInt() else 0xFFDCE5DF.toInt(), 0)
+                            elevation = 0f
+                            minimumHeight = dp(68)
                             isClickable = true
                             setOnClickListener { openChat(otherUid) }
                         }
                         row.addView(friendAvatar(otherUid, 48) { openChat(otherUid) }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(10) })
                         val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-                        info.addView(txt(profile.getString("displayName") ?: "مستخدم DOOSHAT", 15f, C.white, true))
+                        info.addView(txt(profile.getString("displayName") ?: "مستخدم DOOSHAT", 14f, C.white, true))
                         info.addView(View(this).apply {
                             setBackgroundColor(if (C.darkMode) 0xFF40584D.toInt() else 0xFFE7EFEA.toInt())
                         }, LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(4); bottomMargin = dp(4) })
@@ -2290,7 +2290,7 @@ class MainActivity : Activity() {
                         row.visibility = if (chatSearch.text.isNullOrBlank() ||
                             searchable.contains(chatSearch.text.toString().trim().lowercase())) View.VISIBLE else View.GONE
                         list.addView(row, LinearLayout.LayoutParams(-1, -2).apply {
-                            bottomMargin = dp(8)
+                            bottomMargin = dp(1)
                         })
                     }
                     .addOnFailureListener { error ->
