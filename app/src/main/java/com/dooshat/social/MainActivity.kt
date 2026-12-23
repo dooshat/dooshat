@@ -2024,7 +2024,6 @@ class MainActivity : Activity() {
         5 -> "https://raw.githubusercontent.com/dooshat/dooshat/main/1798046481112.jpg"
         6 -> "https://raw.githubusercontent.com/dooshat/dooshat/main/1798046483535.jpg"
         7 -> "https://raw.githubusercontent.com/dooshat/dooshat/main/1798046486520.jpg"
-        8 -> "https://raw.githubusercontent.com/dooshat/dooshat/main/1798046486520.jpg"
         else -> null
     }
 
@@ -2046,53 +2045,112 @@ class MainActivity : Activity() {
 
     private fun chatWallpaperDialog(chatId: String) {
         val current = getSharedPreferences("dooshat_chat_themes", MODE_PRIVATE).getInt(chatId, 0)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(10), dp(14), dp(8)); setBackgroundColor(C.bg) }
-        root.addView(txt("اختار خلفية المحادثة", 17f, C.white, true))
-        root.addView(txt("8 خلفيات جديدة — اضغط على الصورة لتطبيقها", 12f, C.muted), LinearLayout.LayoutParams(-1, dp(30)))
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(12))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(26).toFloat()
+                setColor(C.panel)
+            }
+        }
+        val titleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        titleRow.addView(txt("خلفية المحادثة", 19f, C.white, true), LinearLayout.LayoutParams(0, dp(34), 1f))
+        titleRow.addView(txt("DOOSHAT", 10f, C.muted, true))
+        root.addView(titleRow)
+        root.addView(txt("اختار الصورة اللي تحب تظهر خلف رسائلك", 12f, C.muted), LinearLayout.LayoutParams(-1, dp(30)))
         val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val scroll = ScrollView(this).apply { isFillViewport = true; addView(grid) }
-        for (start in 1..8 step 2) {
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; }
-            for (number in start..minOf(start + 1, 8)) {
+        val scroll = ScrollView(this).apply { isFillViewport = true; overScrollMode = View.OVER_SCROLL_NEVER; addView(grid) }
+        for (start in 1..7 step 2) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+            for (number in start..minOf(start + 1, 7)) {
                 val url = chatWallpaperUrl(number) ?: continue
                 val card = FrameLayout(this).apply {
-                    background = GradientDrawable().apply { shape = GradientDrawable.RECTANGLE; cornerRadius = dp(18).toFloat(); setColor(0xFF263449.toInt()) }
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(22).toFloat()
+                        setColor(0xFF263449.toInt())
+                    }
                     clipToOutline = true
                     isClickable = true
                     isFocusable = true
                 }
-                val preview = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; contentDescription = "الخلفية رقم $number"; background = card.background; clipToOutline = true }
+                val preview = ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    contentDescription = "الخلفية رقم $number"
+                    clipToOutline = true
+                }
                 card.addView(preview, FrameLayout.LayoutParams(-1, -1))
+                val shade = View(this).apply {
+                    background = GradientDrawable(
+                        GradientDrawable.Orientation.TOP_BOTTOM,
+                        intArrayOf(0x00000000, 0x66000000)
+                    ).apply { cornerRadius = dp(22).toFloat() }
+                }
+                card.addView(shade, FrameLayout.LayoutParams(-1, -1))
                 val numberLabel = TextView(this).apply {
                     text = number.toString()
-                    textSize = 13f
+                    textSize = 12f
+                    typeface = Typeface.DEFAULT_BOLD
                     setTextColor(Color.WHITE)
                     gravity = Gravity.CENTER
-                    setPadding(dp(11), dp(5), dp(11), dp(5))
-                    background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(0xCC101820.toInt()) }
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(18).toFloat()
+                        setColor(0xB8000000.toInt())
+                    }
                 }
-                val labelParams = FrameLayout.LayoutParams(dp(34), dp(32), Gravity.BOTTOM or Gravity.END).apply { rightMargin = dp(8); bottomMargin = dp(8) }
-                card.addView(numberLabel, labelParams)
-                if (current == number) card.foreground = GradientDrawable().apply { cornerRadius = dp(18).toFloat(); setStroke(dp(3), C.blue) }
+                card.addView(numberLabel, FrameLayout.LayoutParams(dp(30), dp(30), Gravity.BOTTOM or Gravity.END).apply {
+                    rightMargin = dp(9); bottomMargin = dp(9)
+                })
+                if (current == number) {
+                    val selected = TextView(this).apply {
+                        text = "✓"
+                        textSize = 15f
+                        typeface = Typeface.DEFAULT_BOLD
+                        gravity = Gravity.CENTER
+                        setTextColor(Color.WHITE)
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.OVAL
+                            setColor(C.blue)
+                        }
+                    }
+                    card.addView(selected, FrameLayout.LayoutParams(dp(30), dp(30), Gravity.TOP or Gravity.END).apply {
+                        rightMargin = dp(9); topMargin = dp(9)
+                    })
+                }
                 loadChatWallpaper(preview, url)
                 card.setOnClickListener {
                     getSharedPreferences("dooshat_chat_themes", MODE_PRIVATE).edit().putInt(chatId, number).apply()
                     toast("تم تطبيق الخلفية رقم $number")
-                    (card.parent as? View)?.let { }
-                    val dialog = (root.parent as? View)?.let { null }
+                    dialog.dismiss()
                     reopenPrivateChat(chatId)
                 }
-                row.addView(card, LinearLayout.LayoutParams(0, dp(112), 1f).apply {
-                    if (number % 2 == 1) marginEnd = dp(6) else marginStart = dp(6)
-                    bottomMargin = dp(12)
+                row.addView(card, LinearLayout.LayoutParams(0, dp(116), 1f).apply {
+                    if (number % 2 == 1) marginEnd = dp(7) else marginStart = dp(7)
+                    bottomMargin = dp(14)
                 })
+            }
+            if (start == 7) {
+                row.addView(View(this), LinearLayout.LayoutParams(0, dp(116), 1f).apply { marginStart = dp(7) })
             }
             grid.addView(row)
         }
-        val dialog = android.app.AlertDialog.Builder(this).setView(root).setNegativeButton("إغلاق", null).create()
+        root.addView(scroll, LinearLayout.LayoutParams(-1, dp(390)))
+        val close = TextView(this).apply {
+            text = "إغلاق"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(C.white)
+            background = GradientDrawable().apply {
+                cornerRadius = dp(18).toFloat()
+                setColor(C.bg)
+            }
+        }
+        root.addView(close, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(4) })
+        dialog = android.app.AlertDialog.Builder(this).setView(root).create()
+        close.setOnClickListener { dialog.dismiss() }
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
         dialog.show()
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.setLayout((resources.displayMetrics.widthPixels - dp(34)), -2)
     }
 
     private fun reopenPrivateChat(chatId: String) {
