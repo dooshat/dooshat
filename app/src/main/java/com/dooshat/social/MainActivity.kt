@@ -1608,7 +1608,12 @@ class MainActivity : Activity() {
             .addSnapshotListener { snapshot, error ->
                 list.removeAllViews()
                 if (error != null) {
-                    list.addView(txt("تعذر تحميل المحادثات: ${error.localizedMessage ?: "راجع قواعد Firestore"}", 13f, C.muted))
+                    val projectId = com.google.firebase.FirebaseApp.getInstance().options.projectId ?: "unknown"
+                    android.util.Log.e("DOOSHAT_CHAT_LIST", "Chats list listener failed. projectId=$projectId, uid=${current.uid}, code=${error.code}", error)
+                    list.addView(txt(
+                        "تعذر تحميل المحادثات: ${error.code}\n${error.localizedMessage ?: "راجع قواعد Firestore"}\nFirebase Project: $projectId",
+                        13f, C.muted
+                    ))
                     return@addSnapshotListener
                 }
                 val chats = snapshot?.documents.orEmpty().sortedByDescending { it.getTimestamp("lastMessageAt")?.seconds ?: 0L }
@@ -1617,8 +1622,12 @@ class MainActivity : Activity() {
                 chats.forEach { chat ->
                     val participants = chat.get("participantUids") as? List<*> ?: emptyList<Any>()
                     val otherUid = participants.filterIsInstance<String>().firstOrNull { it != current.uid } ?: return@forEach
-                    db.collection("users").document(otherUid).get().addOnSuccessListener { profile ->
-                        if (!profile.exists()) return@addOnSuccessListener
+                    db.collection("users").document(otherUid).get()
+                        .addOnSuccessListener { profile ->
+                        if (!profile.exists()) {
+                            android.util.Log.w("DOOSHAT_CHAT_LIST", "Chat partner profile missing: $otherUid")
+                            return@addOnSuccessListener
+                        }
                         val row = LinearLayout(this).apply {
                             orientation = LinearLayout.HORIZONTAL
                             gravity = Gravity.CENTER_VERTICAL
@@ -1640,10 +1649,16 @@ class MainActivity : Activity() {
                         meta.addView(txt(formatChatTime(chat.getTimestamp("lastMessageAt")), 11f, C.muted))
                         row.addView(meta)
                         list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
-                        db.collection("users").document(otherUid).addSnapshotListener { updated, _ ->
+                        db.collection("users").document(otherUid).addSnapshotListener { updated, profileError ->
+                            if (profileError != null) {
+                                android.util.Log.e("DOOSHAT_CHAT_LIST", "Partner profile listener failed: $otherUid", profileError)
+                            }
                             if (updated != null && dot.parent != null)
                                 dot.setTextColor(if (isRecentlyOnline(updated)) 0xFF20C76A.toInt() else 0xFFE05252.toInt())
                         }
+                    }
+                    .addOnFailureListener { profileError ->
+                        android.util.Log.e("DOOSHAT_CHAT_LIST", "Partner profile fetch failed: $otherUid", profileError)
                     }
                 }
             }
