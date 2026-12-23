@@ -477,8 +477,16 @@ service cloud.firestore {
       allow delete: if false;
 
       match /callerCandidates/{candidateId} {
-        allow read: if isCallParticipant();
-        allow create: if isCallParticipant()
+        function canReadCallCandidates() {
+          return request.auth != null
+            && exists(/databases/$(database)/documents/calls/$(callId))
+            && request.auth.uid in [
+              get(/databases/$(database)/documents/calls/$(callId)).data.callerUid,
+              get(/databases/$(database)/documents/calls/$(callId)).data.calleeUid
+            ];
+        }
+        allow read: if canReadCallCandidates();
+        allow create: if canReadCallCandidates()
           && request.auth.uid == get(/databases/$(database)/documents/calls/$(callId)).data.callerUid
           && request.resource.data.keys().hasOnly(['uid', 'candidate', 'sdpMid', 'sdpMLineIndex'])
           && request.resource.data.uid == request.auth.uid
@@ -490,8 +498,16 @@ service cloud.firestore {
       }
 
       match /calleeCandidates/{candidateId} {
-        allow read: if isCallParticipant();
-        allow create: if isCallParticipant()
+        function canReadCallCandidates() {
+          return request.auth != null
+            && exists(/databases/$(database)/documents/calls/$(callId))
+            && request.auth.uid in [
+              get(/databases/$(database)/documents/calls/$(callId)).data.callerUid,
+              get(/databases/$(database)/documents/calls/$(callId)).data.calleeUid
+            ];
+        }
+        allow read: if canReadCallCandidates();
+        allow create: if canReadCallCandidates()
           && request.auth.uid == get(/databases/$(database)/documents/calls/$(callId)).data.calleeUid
           && request.resource.data.keys().hasOnly(['uid', 'candidate', 'sdpMid', 'sdpMLineIndex'])
           && request.resource.data.uid == request.auth.uid
