@@ -2021,7 +2021,11 @@ class MainActivity : Activity() {
                             val theme = chatTheme(chatId)
                             val bubbleColor = if (mine) theme.mine else theme.theirs
                             background = shape(bubbleColor, bubbleColor, 0)
-                            addView(txt(item.getString("text") ?: "", 14f, theme.text))
+                            if (item.getBoolean("deleted") == true) {
+                                addView(txt("🚫 تم حذف هذه الرسالة", 13f, C.muted))
+                            } else {
+                                addView(txt(item.getString("text") ?: "", 14f, theme.text))
+                            }
                             addView(txt(formatChatTime(item.getTimestamp("createdAt")), 10f, 0xFF718096.toInt()).apply {
                                 gravity = Gravity.END
                                 setPadding(0, dp(4), 0, 0)
@@ -2036,7 +2040,14 @@ class MainActivity : Activity() {
                                     .setPositiveButton("حذف لدى الجميع") { _, _ ->
                                         db.collection("chats").document(chatId).collection("messages").document(item.id)
                                             .update(mapOf("deleted" to true, "text" to ""))
-                                            .addOnSuccessListener { toast("تم حذف الرسالتين لدى الطرفين") }
+                                            .addOnSuccessListener {
+                                                db.collection("chats").document(chatId).update(
+                                                    mapOf("lastMessage" to "تم حذف رسالة",
+                                                        "lastMessageAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+                                                        "lastSenderUid" to current.uid)
+                                                )
+                                                toast("تم حذف الرسالة لدى الطرفين")
+                                            }
                                             .addOnFailureListener { toast("تعذر الحذف؛ انشر قواعد Firestore الجديدة") }
                                     }.show()
                                 true
