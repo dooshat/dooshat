@@ -527,26 +527,26 @@ service cloud.firestore {
     // قصص DOOSHAT: تنتهي صلاحيتها في التطبيق بعد 12 ساعة.
     match /stories/{storyId} {
       function canViewStory() {
+        let story = get(/databases/$(database)/documents/stories/$(storyId)).data;
         return request.auth != null
           && (
-            resource.data.ownerUid == request.auth.uid
-            || resource.data.visibility == 'public'
+            story.ownerUid == request.auth.uid
+            || story.visibility == 'public'
             || (
-              resource.data.visibility == 'friends'
+              story.visibility == 'friends'
               && (
                 (
-                  exists(/databases/$(database)/documents/friendRequests/$(request.auth.uid + '_' + resource.data.ownerUid))
-                  && get(/databases/$(database)/documents/friendRequests/$(request.auth.uid + '_' + resource.data.ownerUid)).data.status == 'accepted'
+                  exists(/databases/$(database)/documents/friendRequests/$(request.auth.uid + '_' + story.ownerUid))
+                  && get(/databases/$(database)/documents/friendRequests/$(request.auth.uid + '_' + story.ownerUid)).data.status == 'accepted'
                 )
                 || (
-                  exists(/databases/$(database)/documents/friendRequests/$(resource.data.ownerUid + '_' + request.auth.uid))
-                  && get(/databases/$(database)/documents/friendRequests/$(resource.data.ownerUid + '_' + request.auth.uid)).data.status == 'accepted'
+                  exists(/databases/$(database)/documents/friendRequests/$(story.ownerUid + '_' + request.auth.uid))
+                  && get(/databases/$(database)/documents/friendRequests/$(story.ownerUid + '_' + request.auth.uid)).data.status == 'accepted'
                 )
               )
             )
           );
       }
-
       allow get, list: if canViewStory();
 
       allow create: if request.auth != null
@@ -598,8 +598,8 @@ service cloud.firestore {
       allow delete: if request.auth != null && resource.data.ownerUid == request.auth.uid;
 
       match /likes/{userId} {
-        allow read: if request.auth != null;
-        allow create: if request.auth != null
+        allow read: if canViewStory();
+        allow create: if canViewStory()
           && request.auth.uid == userId
           && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
           && request.resource.data.uid == userId
@@ -609,10 +609,9 @@ service cloud.firestore {
       }
 
       match /views/{userId} {
-        allow read: if request.auth != null
-          && (request.auth.uid == userId
+        allow read: if canViewStory() && (request.auth.uid == userId
             || get(/databases/$(database)/documents/stories/$(storyId)).data.ownerUid == request.auth.uid);
-        allow create: if request.auth != null
+        allow create: if canViewStory()
           && request.auth.uid == userId
           && request.resource.data.keys().hasOnly(['uid', 'viewedAt'])
           && request.resource.data.uid == userId
