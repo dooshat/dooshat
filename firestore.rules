@@ -205,7 +205,8 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly([
           'senderUid', 'recipientUid', 'text', 'createdAt',
           'mediaType', 'imageData', 'audioData', 'fileData', 'fileName',
-          'mimeType', 'contactName', 'contactPhone', 'latitude', 'longitude'
+          'mimeType', 'contactName', 'contactPhone', 'latitude', 'longitude',
+          'deliveredTo', 'readBy'
         ])
         && request.resource.data.senderUid == request.auth.uid
         && request.resource.data.recipientUid is string
@@ -244,15 +245,41 @@ service cloud.firestore {
         && (!('longitude' in request.resource.data)
           || (request.resource.data.longitude is number && request.resource.data.longitude >= -180 && request.resource.data.longitude <= 180));
 
-      allow update: if isChatParticipant()
-        && resource.data.senderUid == request.auth.uid
-        && request.resource.data.deleted == true
-        && request.resource.data.text == ""
-        && request.resource.data.senderUid == resource.data.senderUid
-        && request.resource.data.recipientUid == resource.data.recipientUid
-        && request.resource.data.createdAt == resource.data.createdAt
-        && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['deleted', 'text']);
+      allow update: if (
+          isChatParticipant()
+          && resource.data.recipientUid == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['deliveredTo', 'readBy'])
+          && (
+            !('deliveredTo' in request.resource.data)
+            || (
+              request.resource.data.deliveredTo is list
+              && request.auth.uid in request.resource.data.deliveredTo
+              && (!('deliveredTo' in resource.data)
+                || request.resource.data.deliveredTo.hasAll(resource.data.deliveredTo))
+            )
+          )
+          && (
+            !('readBy' in request.resource.data)
+            || (
+              request.resource.data.readBy is list
+              && request.auth.uid in request.resource.data.readBy
+              && (!('readBy' in resource.data)
+                || request.resource.data.readBy.hasAll(resource.data.readBy))
+            )
+          )
+        )
+        || (
+          isChatParticipant()
+          && resource.data.senderUid == request.auth.uid
+          && request.resource.data.deleted == true
+          && request.resource.data.text == ""
+          && request.resource.data.senderUid == resource.data.senderUid
+          && request.resource.data.recipientUid == resource.data.recipientUid
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['deleted', 'text'])
+        );
       allow delete: if false;
     }
 
