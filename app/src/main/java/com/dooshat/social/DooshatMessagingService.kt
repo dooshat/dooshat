@@ -54,13 +54,18 @@ class DooshatMessagingService : FirebaseMessagingService() {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
-        val channelId = "dooshat_social"
+        val channelId = "dooshat_social_v2"
         val manager = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.getNotificationChannel(channelId) == null) {
             manager.createNotificationChannel(NotificationChannel(
                 channelId, "إشعارات DOOSHAT", NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 description = "الرسائل والمنشورات وطلبات الصداقة وتحديثات التطبيق"
+                setSound(android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION),
+                    android.media.AudioAttributes.Builder()
+                        .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build())
                 enableVibration(true)
             })
         }
