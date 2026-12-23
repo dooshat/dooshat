@@ -1324,7 +1324,11 @@ class MainActivity : Activity() {
         val current = auth.currentUser ?: run { loginScreen(); return }
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12)); setBackgroundColor(C.bg) }
         root.addView(homeShortcut())
-        root.addView(txt("👥  $groupName", 21f, C.white, true))
+        val groupHeader = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val groupTitle = txt("👥  $groupName", 19f, C.white, true)
+        groupHeader.addView(groupTitle, LinearLayout.LayoutParams(0, dp(48), 1f))
+        groupHeader.addView(action("⚙") { groupSettingsDialog(groupId) }, LinearLayout.LayoutParams(dp(52), dp(44)))
+        root.addView(groupHeader)
         val messages = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this).apply { addView(messages) }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(10) })
@@ -1356,13 +1360,145 @@ class MainActivity : Activity() {
                 if (snapshot == null || snapshot.isEmpty) messages.addView(txt("ابدأوا المحادثة برسالة للمجموعة.", 13f, C.muted))
                 else snapshot.documents.forEach { item ->
                     val mine = item.getString("senderUid") == current.uid
-                    val bubble = panel().apply { setPadding(dp(12), dp(9), dp(12), dp(9)); addView(txt(item.getString("text") ?: "", 14f, C.white)) }
+                    val theme = chatTheme(groupId)
+                    val bubbleColor = if (mine) theme.second else theme.third
+                    val bubble = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(12), dp(9), dp(12), dp(9))
+                        background = shape(bubbleColor, bubbleColor, 0)
+                        addView(txt(item.getString("text") ?: "", 14f, theme.fourth))
+                    }
                     messages.addView(bubble, LinearLayout.LayoutParams(-1, -2).apply {
                         bottomMargin = dp(7); marginStart = if (mine) dp(34) else 0; marginEnd = if (mine) 0 else dp(34)
                     })
                 }
                 scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
             }
+    }
+
+    private fun chatTheme(chatId: String): ChatTheme {
+        val index = getSharedPreferences("dooshat_chat_themes", MODE_PRIVATE).getInt(chatId, 0)
+        return when (index) {
+            1 -> ChatTheme(0xFF18243A.toInt(), 0xFF355C7D.toInt(), 0xFF263449.toInt(), 0xFFFFFFFF.toInt())
+            2 -> ChatTheme(0xFF241B2F.toInt(), 0xFF754B8D.toInt(), 0xFF3A2A45.toInt(), 0xFFFFFFFF.toInt())
+            3 -> ChatTheme(0xFF1D2925.toInt(), 0xFF397A5B.toInt(), 0xFF2C4037.toInt(), 0xFFFFFFFF.toInt())
+            else -> ChatTheme(C.bg, if (C.darkMode) 0xFF355C7D.toInt() else 0xFFD9FDD3.toInt(),
+                if (C.darkMode) 0xFF263449.toInt() else 0xFFFFFFFF.toInt(),
+                if (C.darkMode) 0xFFFFFFFF.toInt() else 0xFF172B42.toInt())
+        }
+    }
+
+    private data class ChatTheme(val background: Int, val mine: Int, val theirs: Int, val text: Int)
+
+    private fun chatSettingsDialog(chatId: String, isGroup: Boolean) {
+        val themes = arrayOf("الافتراضي", "أزرق ليلي", "بنفسجي", "أخضر")
+        val current = getSharedPreferences("dooshat_chat_themes", MODE_PRIVATE).getInt(chatId, 0)
+        android.app.AlertDialog.Builder(this)
+            .setTitle("مظهر المحادثة")
+            .setSingleChoiceItems(themes, current) { dialog, which ->
+                getSharedPreferences("dooshat_chat_themes", MODE_PRIVATE).edit().putInt(chatId, which).apply()
+                dialog.dismiss()
+                toast("تم تغيير سكن المحادثة على جهازك")
+                if (isGroup) {
+                    db.collection("groups").document(chatId).get().addOnSuccessListener { doc ->
+                        openGroupChat(chatId, doc.getString("name") ?: "مجموعة")
+                    }
+                } else {
+                    val parts = chatId.split("_")
+                    val me = auth.currentUser?.uid
+                    val other = parts.firstOrNull { it != me }
+                    if (other != null) openChat(other)
+                }
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun groupSettingsDialog(groupId: String) {
+        val user = auth.currentUser ?: return
+        val ref = db.collection("groups").document(groupId)
+        ref.get().addOnSuccessListener { group ->
+            if (!group.exists()) { toast("المجموعة غير موجودة"); return@addOnSuccessListener }
+            val owner = group.getString("createdBy") == user.uid
+            val members = (group.get("memberUids") as? List<*>)?.filterIsInstance<String>()?.toMutableList() ?: mutableListOf()
+            val items = mutableListOf("تغيير سكن المجموعة", "عرض الأعضاء")
+            if (owner) { items.add("تغيير اسم المجموعة"); items.add("إضافة أعضاء"); items.add("إزالة أعضاء") }
+            items.add("مغادرة المجموعة")
+            android.app.AlertDialog.Builder(this).setTitle("إعدادات المجموعة")
+                .setItems(items.toTypedArray()) { _, which ->
+                    when (items[which]) {
+                        "تغيير سكن المجموعة" -> chatSettingsDialog(groupId, true)
+                        "عرض الأعضاء" -> showGroupMembers(members)
+                        "تغيير اسم المجموعة" -> renameGroup(groupId, group.getString("name") ?: "")
+                        "إضافة أعضاء" -> editGroupMembers(groupId, members, true)
+                        "إزالة أعضاء" -> editGroupMembers(groupId, members, false)
+                        "مغادرة المجموعة" -> {
+                            if (members.size <= 2) { toast("لا يمكن مغادرة المجموعة قبل إضافة عضو آخر"); return@setItems }
+                            ref.update("memberUids", members.filter { it != user.uid })
+                                .addOnSuccessListener { toast("غادرت المجموعة"); friendsScreen() }
+                                .addOnFailureListener { toast("تعذر مغادرة المجموعة؛ تحقق من قواعد Firestore") }
+                        }
+                    }
+                }.show()
+        }.addOnFailureListener { toast("تعذر تحميل إعدادات المجموعة") }
+    }
+
+    private fun showGroupMembers(memberUids: List<String>) {
+        val names = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(8)) }
+        memberUids.forEach { uid ->
+            db.collection("users").document(uid).get().addOnSuccessListener { p ->
+                names.addView(txt((p.getString("displayName") ?: "عضو") + if (uid == auth.currentUser?.uid) " (أنت)" else "",
+                    14f, C.white).apply { setPadding(0, dp(7), 0, dp(7)) })
+            }
+        }
+        android.app.AlertDialog.Builder(this).setTitle("أعضاء المجموعة").setView(ScrollView(this).apply { addView(names) })
+            .setPositiveButton("إغلاق", null).show()
+    }
+
+    private fun renameGroup(groupId: String, oldName: String) {
+        val input = EditText(this).apply { setText(oldName); setSingleLine(true); setTextColor(C.white); setHintTextColor(C.muted) }
+        android.app.AlertDialog.Builder(this).setTitle("اسم المجموعة").setView(input)
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("حفظ") { _, _ ->
+                val name = input.text.toString().trim()
+                if (name.length !in 2..60) toast("الاسم لازم يكون من حرفين إلى 60 حرفًا")
+                else db.collection("groups").document(groupId).update("name", name)
+                    .addOnSuccessListener { toast("تم تغيير اسم المجموعة"); openGroupChat(groupId, name) }
+                    .addOnFailureListener { toast("فشل تغيير الاسم؛ تحقق من قواعد Firestore") }
+            }.show()
+    }
+
+    private fun editGroupMembers(groupId: String, currentMembers: List<String>, adding: Boolean) {
+        val user = auth.currentUser ?: return
+        loadFriendUids(user.uid) { friends ->
+            val candidates = if (adding) friends.filter { it !in currentMembers } else currentMembers.filter { it != user.uid }
+            if (candidates.isEmpty()) { toast(if (adding) "لا يوجد أصدقاء جدد لإضافتهم" else "لا يوجد أعضاء لإزالتهم"); return@loadFriendUids }
+            val labels = mutableListOf<String>()
+            val ids = mutableListOf<String>()
+            var done = 0
+            candidates.forEach { uid ->
+                db.collection("users").document(uid).get().addOnSuccessListener { p ->
+                    ids.add(uid); labels.add(p.getString("displayName") ?: "عضو")
+                    done++
+                    if (done == candidates.size) {
+                        val checked = BooleanArray(ids.size)
+                        android.app.AlertDialog.Builder(this)
+                            .setTitle(if (adding) "اختار الأصدقاء للإضافة" else "اختار الأعضاء للإزالة")
+                            .setMultiChoiceItems(labels.toTypedArray(), checked) { _, which, value -> checked[which] = value }
+                            .setNegativeButton("إلغاء", null)
+                            .setPositiveButton("تنفيذ") { _, _ ->
+                                val chosen = ids.filterIndexed { index, _ -> checked[index] }
+                                if (chosen.isEmpty()) return@setPositiveButton
+                                val updated = if (adding) (currentMembers + chosen).distinct() else currentMembers - chosen.toSet()
+                                if (updated.size < 2 || updated.size > 50) { toast("المجموعة يجب أن تضم من 2 إلى 50 عضوًا"); return@setPositiveButton }
+                                db.collection("groups").document(groupId).update("memberUids", updated)
+                                    .addOnSuccessListener { toast(if (adding) "تمت إضافة الأعضاء" else "تمت إزالة الأعضاء") }
+                                    .addOnFailureListener { toast("تعذر تحديث الأعضاء؛ انشر قواعد Firestore الجديدة") }
+                            }.show()
+                    }
+                }.addOnFailureListener { done++ }
+            }
+        }
     }
 
     private fun createGroupScreen(currentUid: String) {
@@ -1789,6 +1925,8 @@ class MainActivity : Activity() {
             background = shape(C.panel, C.panel, 0)
         }
         header.addView(topIcon("‹") { privateMessagesScreen() })
+        header.addView(action("⚙") { chatSettingsDialog(chatId, false) },
+            LinearLayout.LayoutParams(dp(48), dp(42)).apply { marginEnd = dp(6) })
         header.addView(friendAvatar(otherUid, 44) { profileScreen(otherUid) },
             LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(9) })
         val headerInfo = LinearLayout(this).apply {
@@ -1874,9 +2012,10 @@ class MainActivity : Activity() {
                         val bubble = LinearLayout(this).apply {
                             orientation = LinearLayout.VERTICAL
                             setPadding(dp(12), dp(9), dp(12), dp(7))
-                            background = shape(if (mine) 0xFFD9FDD3.toInt() else 0xFFFFFFFF.toInt(),
-                                if (mine) 0xFFD9FDD3.toInt() else 0xFFE5E7EB.toInt(), 1)
-                            addView(txt(item.getString("text") ?: "", 14f, 0xFF172B42.toInt()))
+                            val theme = chatTheme(chatId)
+                            val bubbleColor = if (mine) theme.second else theme.third
+                            background = shape(bubbleColor, bubbleColor, 0)
+                            addView(txt(item.getString("text") ?: "", 14f, theme.fourth))
                             addView(txt(formatChatTime(item.getTimestamp("createdAt")), 10f, 0xFF718096.toInt()).apply {
                                 gravity = Gravity.END
                                 setPadding(0, dp(4), 0, 0)
