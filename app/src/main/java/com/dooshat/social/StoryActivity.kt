@@ -204,13 +204,33 @@ class StoryActivity : Activity() {
         overlaySize = (data["overlaySize"] as? Number)?.toFloat()?.coerceIn(14f, 48f) ?: 26f
         overlaySticker = data["overlaySticker"] as? String ?: ""
         selectedFilter = data["storyFilter"] as? String ?: "normal"
-        musicVolume = (data["musicVolume"] as? Number)?.toInt()?.coerceIn(0,100) ?: 100
-        page(if (editingId == null) "إنشاء ستوري جديدة" else "تعديل الستوري")
-        root.addView(label("صورة أو فيديو، نص، موسيقى، وخصوصية.", 13f, 0xFFB8C8C0.toInt()))
-        root.addView(btn("اختيار صورة أو فيديو") { startActivityForResult(Intent(this, DooshatMediaPickerActivity::class.java), 7201) })
-        val previewFrame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        mediaPreview = ImageView(this).apply {
+        musicVolume = (data["musicVolume"] as? Number)?.toInt()?.coerceIn(0, 100) ?: 100
+
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
+        root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(8), dp(10), dp(6))
             setBackgroundColor(Color.BLACK)
+        }
+        setContentView(root)
+        window.statusBarColor = Color.BLACK
+        window.navigationBarColor = Color.BLACK
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(label(if (editingId == null) "إنشاء ستوري" else "تعديل الستوري", 19f, Color.WHITE, true),
+            LinearLayout.LayoutParams(0, dp(46), 1f))
+        header.addView(btn("إغلاق") { dashboard() }, LinearLayout.LayoutParams(dp(82), dp(42)))
+        root.addView(header)
+
+        val previewFrame = FrameLayout(this).apply {
+            setBackgroundColor(0xFF090909.toInt())
+        }
+        mediaPreview = ImageView(this).apply {
+            setBackgroundColor(0xFF090909.toInt())
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "معاينة الستوري"
             setColorFilter(storyColorFilter(selectedFilter))
@@ -218,10 +238,11 @@ class StoryActivity : Activity() {
         previewFrame.addView(mediaPreview, FrameLayout.LayoutParams(-1, -1))
         previewOverlay = TextView(this).apply {
             text = (overlaySticker + " " + (data["overlayText"] as? String).orEmpty()).trim()
-            setTextColor(overlayColor); textSize = overlaySize
+            setTextColor(overlayColor)
+            textSize = overlaySize
             setShadowLayer(5f, 1f, 2f, Color.BLACK)
             gravity = Gravity.CENTER
-            setPadding(10, 6, 10, 6)
+            setPadding(dp(10), dp(6), dp(10), dp(6))
         }
         previewFrame.addView(previewOverlay, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         previewFrame.post { placePreviewOverlay() }
@@ -241,85 +262,162 @@ class StoryActivity : Activity() {
                     true
                 }
                 android.view.MotionEvent.ACTION_UP -> {
-                    overlayX = ((view.x + view.width / 2f) / frame.width.coerceAtLeast(1)).coerceIn(0f,1f)
-                    overlayY = ((view.y + view.height / 2f) / frame.height.coerceAtLeast(1)).coerceIn(0f,1f)
+                    overlayX = ((view.x + view.width / 2f) / frame.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    overlayY = ((view.y + view.height / 2f) / frame.height.coerceAtLeast(1)).coerceIn(0f, 1f)
                     true
                 }
                 else -> true
             }
         }
-        root.addView(previewFrame, LinearLayout.LayoutParams(-1, (360 * resources.displayMetrics.density).toInt()).apply { topMargin = 10 })
-        mediaStatus = label("لم يتم اختيار الوسائط", 12f, green)
-        root.addView(mediaStatus)
+        root.addView(previewFrame, LinearLayout.LayoutParams(-1, 0, 1f).apply {
+            topMargin = dp(6)
+            bottomMargin = dp(6)
+        })
+
+        mediaStatus = label("اختار صورة أو فيديو لبدء الستوري", 11f, 0xFFB8C8C0.toInt())
+        root.addView(mediaStatus, LinearLayout.LayoutParams(-1, dp(25)))
         if (mediaUri != null) showPreview(mediaUri!!, mediaType == "video")
         else if (!mediaUrl.isNullOrBlank()) loadRemotePreview(mediaUrl!!, mediaType == "video")
+
         caption = EditText(this).apply {
-            hint = "وصف الستوري"; setText(data["caption"] as? String ?: "")
-            setTextColor(Color.WHITE); setHintTextColor(0xFF9EB4A8.toInt()); setBackgroundColor(panel); setPadding(12, 8, 12, 8); minLines = 2
+            hint = "اكتب وصف الستوري (اختياري)"
+            setText(data["caption"] as? String ?: "")
+            setTextColor(Color.WHITE)
+            setHintTextColor(0xFF9EB4A8.toInt())
+            setBackground(GradientDrawable().apply {
+                setColor(0xFF202A32.toInt()); cornerRadius = dp(12).toFloat()
+            })
+            setPadding(dp(12), 0, dp(12), 0)
+            singleLine = true
+            textSize = 13f
         }
-        root.addView(caption, LinearLayout.LayoutParams(-1, 86).apply { topMargin = 10 })
+        root.addView(caption, LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(6) })
+
         overlay = EditText(this).apply {
-            hint = "كتابة على الصورة (اختياري)"; setText(data["overlayText"] as? String ?: "")
-            setTextColor(Color.WHITE); setHintTextColor(0xFF9EB4A8.toInt()); setBackgroundColor(panel); setPadding(12, 8, 12, 8)
+            setText(data["overlayText"] as? String ?: "")
+            visibility = View.GONE
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    previewOverlay?.text = (overlaySticker + " " + s.toString()).trim()
+                }
+                override fun afterTextChanged(s: android.text.Editable?) {}
+            })
         }
-        root.addView(overlay, LinearLayout.LayoutParams(-1, 52).apply { topMargin = 8 })
-        overlay?.addTextChangedListener(object : android.text.TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                previewOverlay?.text = (overlaySticker + " " + s.toString()).trim()
+
+        privacy = Spinner(this).apply {
+            adapter = ArrayAdapter(this@StoryActivity, android.R.layout.simple_spinner_dropdown_item, listOf("عام", "الأصدقاء", "أنا فقط"))
+            setSelection(when (data["visibility"] as? String) { "friends" -> 1; "private" -> 2; else -> 0 })
+            visibility = View.GONE
+        }
+        musicInfo = label(if (musicUri != null || musicUrl != null) "تمت إضافة موسيقى" else "بدون موسيقى", 11f, green)
+        musicInfo?.visibility = View.GONE
+
+        val toolbarScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            setBackground(GradientDrawable().apply {
+                setColor(0xFF17232D.toInt())
+                cornerRadius = dp(18).toFloat()
+            })
+        }
+        val toolbar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(5), dp(5), dp(5), dp(5))
+        }
+        fun tool(title: String, icon: String, action: () -> Unit) {
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(10), dp(5), dp(10), dp(5))
+                background = GradientDrawable().apply {
+                    setColor(0xFF263744.toInt())
+                    cornerRadius = dp(13).toFloat()
+                }
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { action() }
             }
-            override fun afterTextChanged(s: android.text.Editable?) {}
-        })
-        root.addView(btn("🎨 لون النص") {
-            val colors = arrayOf("أبيض", "أصفر", "وردي", "أزرق", "أخضر")
+            item.addView(label(icon, 19f, Color.WHITE, true).apply { gravity = Gravity.CENTER })
+            item.addView(label(title, 10f, 0xFFE2EAE6.toInt()).apply { gravity = Gravity.CENTER })
+            toolbar.addView(item, LinearLayout.LayoutParams(dp(68), dp(58)).apply {
+                leftMargin = dp(3); rightMargin = dp(3)
+            })
+        }
+
+        tool("الوسائط", "＋") {
+            startActivityForResult(Intent(this, DooshatMediaPickerActivity::class.java), 7201)
+        }
+        tool("النص", "T") {
+            val input = EditText(this).apply {
+                hint = "اكتب النص على الستوري"
+                setText(overlay?.text?.toString().orEmpty())
+                setTextColor(Color.WHITE)
+            }
+            AlertDialog.Builder(this).setTitle("إضافة نص")
+                .setView(input)
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("حفظ") { _, _ ->
+                    overlay?.setText(input.text.toString().take(120))
+                    previewOverlay?.text = (overlaySticker + " " + input.text.toString().take(120)).trim()
+                }.show()
+        }
+        tool("اللون", "🎨") {
+            val names = arrayOf("أبيض", "أصفر", "وردي", "أزرق", "أخضر")
             val values = intArrayOf(Color.WHITE, 0xFFFFD54F.toInt(), 0xFFFF80AB.toInt(), 0xFF80D8FF.toInt(), 0xFF69F0AE.toInt())
-            AlertDialog.Builder(this).setTitle("لون الكتابة").setItems(colors) { _, i ->
-                overlayColor = values[i]; previewOverlay?.setTextColor(overlayColor)
+            AlertDialog.Builder(this).setTitle("لون النص").setItems(names) { _, i ->
+                overlayColor = values[i]
+                previewOverlay?.setTextColor(overlayColor)
             }.show()
-        })
-        root.addView(btn("🔠 حجم النص") {
-            val sizes = arrayOf("صغير", "متوسط", "كبير", "كبير جدًا")
+        }
+        tool("الحجم", "🔠") {
+            val names = arrayOf("صغير", "متوسط", "كبير", "كبير جدًا")
             val values = floatArrayOf(18f, 26f, 34f, 44f)
-            AlertDialog.Builder(this).setTitle("حجم الكتابة").setItems(sizes) { _, i ->
-                overlaySize = values[i]; previewOverlay?.textSize = overlaySize
+            AlertDialog.Builder(this).setTitle("حجم النص").setItems(names) { _, i ->
+                overlaySize = values[i]
+                previewOverlay?.textSize = overlaySize
             }.show()
-        })
-        root.addView(btn("✨ إضافة ملصق") {
+        }
+        tool("ملصقات", "✨") {
             val stickers = arrayOf("❤️", "🔥", "😍", "😂", "👏", "⭐", "🎉", "☀️", "🌙", "💚")
             AlertDialog.Builder(this).setTitle("اختار ملصق").setItems(stickers) { _, i ->
                 overlaySticker = stickers[i]
                 previewOverlay?.text = (overlaySticker + " " + overlay?.text?.toString().orEmpty()).trim()
             }.show()
-        })
-        root.addView(btn("🖼️ تغيير الفلتر") {
-            val filters = arrayOf("عادي", "أبيض وأسود", "دافئ", "بارد")
+        }
+        tool("فلاتر", "🖼") {
+            val names = arrayOf("عادي", "أبيض وأسود", "دافئ", "بارد")
             val keys = arrayOf("normal", "mono", "warm", "cool")
-            AlertDialog.Builder(this).setTitle("فلتر الصورة").setItems(filters) { _, i ->
-                selectedFilter = keys[i]; mediaPreview?.setColorFilter(storyColorFilter(selectedFilter))
+            AlertDialog.Builder(this).setTitle("فلتر الصورة").setItems(names) { _, i ->
+                selectedFilter = keys[i]
+                mediaPreview?.setColorFilter(storyColorFilter(selectedFilter))
             }.show()
-        })
-        root.addView(btn("إزالة الملصق") { overlaySticker = ""; previewOverlay?.text = overlay?.text?.toString().orEmpty() })
-        root.addView(label("مستوى صوت الموسيقى", 13f, 0xFFB8C8C0.toInt()))
-        root.addView(SeekBar(this).apply {
-            max = 100; progress = musicVolume
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+        }
+        tool("موسيقى", "♫") {
+            startActivityForResult(Intent(this, DooshatMediaPickerActivity::class.java).putExtra("kind", "audio"), 7202)
+        }
+        tool("الصوت", "🔊") {
+            val seek = SeekBar(this).apply { max = 100; progress = musicVolume }
+            AlertDialog.Builder(this).setTitle("مستوى صوت الموسيقى")
+                .setView(seek).setPositiveButton("تم", null).show()
+            seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { musicVolume = progress }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {}
             })
-        })
-        root.addView(label("اسحب الكتابة داخل المعاينة لتحديد مكانها.", 12f, green))
-        root.addView(label("من يستطيع المشاهدة؟", 13f, 0xFFB8C8C0.toInt()))
-        privacy = Spinner(this).apply {
-            adapter = ArrayAdapter(this@StoryActivity, android.R.layout.simple_spinner_dropdown_item, listOf("عام", "الأصدقاء", "أنا فقط"))
-            setSelection(when (data["visibility"] as? String) { "friends" -> 1; "private" -> 2; else -> 0 })
         }
-        root.addView(privacy)
-        root.addView(btn("＋ إضافة موسيقى / صوت") { startActivityForResult(Intent(this, DooshatMediaPickerActivity::class.java).putExtra("kind", "audio"), 7202) })
-        musicInfo = label(if (musicUrl != null) "موسيقى مضافة بالفعل" else "اختياري: ملف صوت مرخّص أو تملكه", 12f, green)
-        root.addView(musicInfo)
-        root.addView(btn(if (editingId == null) "نشر الستوري" else "حفظ التعديلات") { save() })
-        root.addView(btn("رجوع") { dashboard() })
+        tool("الخصوصية", "🔒") {
+            val names = arrayOf("عام", "الأصدقاء", "أنا فقط")
+            AlertDialog.Builder(this).setTitle("مين يشوف الستوري؟").setSingleChoiceItems(names, privacy?.selectedItemPosition ?: 0) { dialog, which ->
+                privacy?.setSelection(which)
+                dialog.dismiss()
+            }.show()
+        }
+        tool("نشر", "✓") { save() }
+        toolbarScroll.addView(toolbar)
+        root.addView(toolbarScroll, LinearLayout.LayoutParams(-1, dp(70)))
+        root.addView(btn("رجوع إلى القصص") { dashboard() }, LinearLayout.LayoutParams(-1, dp(40)))
     }
 
     private fun placePreviewOverlay() {
