@@ -1587,6 +1587,49 @@ class MainActivity : Activity() {
         else java.text.SimpleDateFormat("dd/MM", java.util.Locale("ar", "EG")).format(date)
     }
 
+    private fun friendAvatar(uid: String, sizeDp: Int = 58, onClick: () -> Unit): View {
+        val frame = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(C.panel)
+                setStroke(dp(2), C.blue)
+            }
+            clipToOutline = true
+            isClickable = true
+            setOnClickListener { onClick() }
+        }
+        val photo = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        frame.addView(photo, FrameLayout.LayoutParams(-1, -1))
+        val fallback = txt("D", (sizeDp * 0.42f), C.blue, true).apply { gravity = Gravity.CENTER }
+        frame.addView(fallback, FrameLayout.LayoutParams(-1, -1))
+        val dot = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(0xFF20C76A.toInt())
+                setStroke(dp(2), C.bg)
+            }
+            visibility = View.GONE
+        }
+        frame.addView(dot, FrameLayout.LayoutParams(dp(14), dp(14), Gravity.BOTTOM or Gravity.END))
+        db.collection("users").document(uid).addSnapshotListener { profile, _ ->
+            if (profile != null && profile.exists()) {
+                val bitmap = decodeProfileImage(profile.getString("photoData"))
+                if (bitmap != null) {
+                    photo.setImageBitmap(bitmap)
+                    fallback.visibility = View.GONE
+                } else {
+                    photo.setImageDrawable(null)
+                    fallback.text = (profile.getString("displayName") ?: "D").take(1).uppercase()
+                    fallback.visibility = View.VISIBLE
+                }
+                dot.visibility = if (isRecentlyOnline(profile)) View.VISIBLE else View.GONE
+                frame.contentDescription = "${profile.getString("displayName") ?: "صديق"}، ${presenceLabel(profile)}"
+            }
+        }
+        return frame
+    }
+
     private fun privateMessagesScreen() {
         val current = auth.currentUser ?: run { loginScreen(); return }
         val root = LinearLayout(this).apply {
@@ -1595,7 +1638,46 @@ class MainActivity : Activity() {
             setBackgroundColor(C.bg)
         }
         root.addView(homeShortcut())
-        root.addView(txt("المحادثات", 23f, C.white, true).apply { setPadding(0, dp(6), 0, dp(10)) })
+        root.addView(txt("المحادثات", 23f, C.white, true).apply { setPadding(0, dp(6), 0, dp(8)) })
+        root.addView(txt("الأصدقاء", 14f, C.silver, true).apply { setPadding(0, 0, 0, dp(7)) })
+        val friendsStrip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val friendsStripScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(friendsStrip)
+        }
+        root.addView(friendsStripScroll, LinearLayout.LayoutParams(-1, dp(96)).apply { bottomMargin = dp(10) })
+        loadFriendUids(current.uid) { friendUids ->
+            friendsStrip.removeAllViews()
+            if (friendUids.isEmpty()) {
+                friendsStrip.addView(txt("أضف أصدقاء لعرضهم هنا", 12f, C.muted).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                })
+            } else {
+                friendUids.forEach { friendUid ->
+                    val item = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER
+                        setPadding(dp(5), 0, dp(5), 0)
+                    }
+                    item.addView(friendAvatar(friendUid, 56) { openChat(friendUid) })
+                    val name = txt("...", 10f, C.white, true).apply {
+                        gravity = Gravity.CENTER
+                        maxLines = 1
+                    }
+                    item.addView(name, LinearLayout.LayoutParams(dp(68), dp(22)))
+                    db.collection("users").document(friendUid).addSnapshotListener { profile, _ ->
+                        if (profile != null && profile.exists()) {
+                            name.text = profile.getString("displayName") ?: "صديق"
+                            name.setTextColor(if (isRecentlyOnline(profile)) 0xFF20C76A.toInt() else C.white)
+                        }
+                    }
+                    friendsStrip.addView(item, LinearLayout.LayoutParams(dp(72), -2))
+                }
+            }
+        }
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this).apply { addView(list) }
 
@@ -1707,7 +1789,13 @@ class MainActivity : Activity() {
             background = shape(C.panel, C.panel, 0)
         }
         header.addView(topIcon("‹") { privateMessagesScreen() })
-        val headerInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        header.addView(friendAvatar(otherUid, 44) { profileScreen(otherUid) },
+            LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(9) })
+        val headerInfo = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            isClickable = true
+            setOnClickListener { profileScreen(otherUid) }
+        }
         val otherName = txt("مستخدم DOOSHAT", 16f, C.white, true)
         val otherStatus = txt("غير متصل", 11f, C.muted)
         headerInfo.addView(otherName)
