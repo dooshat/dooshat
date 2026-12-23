@@ -49,6 +49,7 @@ class DooshatMediaPickerActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        currentKind = intent.getStringExtra("kind") ?: "all"
         buildUi()
         if (hasAccess()) loadItems() else requestPermissions(permissions, 8010)
     }
