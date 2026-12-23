@@ -1927,12 +1927,10 @@ class MainActivity : Activity() {
         header.addView(topIcon("‹") { privateMessagesScreen() })
         header.addView(action("⚙") { chatSettingsDialog(chatId, false) },
             LinearLayout.LayoutParams(dp(48), dp(42)).apply { marginEnd = dp(6) })
-        header.addView(friendAvatar(otherUid, 44) { profileScreen(otherUid) },
+        header.addView(friendAvatar(otherUid, 44) { },
             LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(9) })
         val headerInfo = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            isClickable = true
-            setOnClickListener { profileScreen(otherUid) }
         }
         val otherName = txt("مستخدم DOOSHAT", 16f, C.white, true)
         val otherStatus = txt("غير متصل", 11f, C.muted)
@@ -1984,8 +1982,6 @@ class MainActivity : Activity() {
             }
         }, LinearLayout.LayoutParams(dp(78), dp(48)).apply { marginStart = dp(8) })
         root.addView(composer, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(8) })
-        root.addView(action("رجوع للبروفايل") { profileScreen(otherUid) },
-            LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
         showScreen(root)
         val chatRef = db.collection("chats").document(chatId)
         // جهّز مستند المحادثة أولاً، ثم ابدأ الاستماع للرسائل بعد نجاح الكتابة.
