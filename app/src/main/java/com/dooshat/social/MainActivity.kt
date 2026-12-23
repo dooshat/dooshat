@@ -2878,11 +2878,12 @@ class MainActivity : Activity() {
             (speaker as? TextView)?.text = if (callSpeakerEnabled) "🔊\nالسماعة" else "📞\nسماعة الأذن"
         }
         val end = action("📵\nإنهاء") {
+            val callDialog = activeCallDialog
             activeCallManager?.endCall()
             activeCallManager = null
             activeCallDialog = null
             activeCallStatusText = null
-            activeCallDialog?.dismiss()
+            callDialog?.dismiss()
         }
         listOf(mute, speaker, end).forEachIndexed { index, view ->
             controls.addView(view, LinearLayout.LayoutParams(0, dp(76), 1f).apply {
