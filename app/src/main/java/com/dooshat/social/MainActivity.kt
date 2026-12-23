@@ -2349,6 +2349,8 @@ class MainActivity : Activity() {
                     messages.addView(txt("ابدأ المحادثة برسالة لطيفة.", 13f, C.muted))
                 } else {
                     snapshot.documents.forEach { item ->
+                        val hiddenFor = item.get("deletedFor") as? List<*>
+                        if (hiddenFor?.contains(current.uid) == true) return@forEach
                         if (item.getString("recipientUid") == current.uid &&
                             !((item.get("readBy") as? List<*>)?.contains(current.uid) ?: false)) {
                             item.reference.update("readBy",
@@ -2408,17 +2410,31 @@ class MainActivity : Activity() {
                                     .setMessage("هل تريد حذف هذه الرسالة لدى الطرفين؟ سيظهر للطرف الآخر أنها حُذفت دون عرض محتواها.")
                                     .setNegativeButton("إلغاء", null)
                                     .setPositiveButton("حذف لدى الجميع") { _, _ ->
-                                        db.collection("chats").document(chatId).collection("messages").document(item.id)
-                                            .update(mapOf("deleted" to true, "text" to ""))
-                                            .addOnSuccessListener {
-                                                db.collection("chats").document(chatId).update(
-                                                    mapOf("lastMessage" to "تم حذف رسالة",
-                                                        "lastMessageAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
-                                                        "lastSenderUid" to current.uid)
-                                                )
-                                                toast("تم حذف الرسالة لدى الطرفين")
-                                            }
-                                            .addOnFailureListener { toast("تعذر الحذف؛ انشر قواعد Firestore الجديدة") }
+                                        val messageRef = db.collection("chats").document(chatId).collection("messages").document(item.id)
+                                        messageRef.update(mapOf(
+                                            "deleted" to true,
+                                            "text" to "",
+                                            "deletedFor" to com.google.firebase.firestore.FieldValue.arrayUnion(current.uid),
+                                            "imageData" to com.google.firebase.firestore.FieldValue.delete(),
+                                            "audioData" to com.google.firebase.firestore.FieldValue.delete(),
+                                            "fileData" to com.google.firebase.firestore.FieldValue.delete(),
+                                            "fileName" to com.google.firebase.firestore.FieldValue.delete(),
+                                            "mimeType" to com.google.firebase.firestore.FieldValue.delete(),
+                                            "contactName" to com.google.firebase.firestore.FieldValue.delete(),
+                                            "contactPhone" to com.google.firebase.firestore.FieldValue.delete(),
+                                            "latitude" to com.google.firebase.firestore.FieldValue.delete(),
+                                            "longitude" to com.google.firebase.firestore.FieldValue.delete(),
+                                            "mediaType" to com.google.firebase.firestore.FieldValue.delete()
+                                        )).addOnSuccessListener {
+                                            db.collection("chats").document(chatId).update(
+                                                mapOf("lastMessage" to "تم حذف رسالة",
+                                                    "lastMessageAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+                                                    "lastSenderUid" to current.uid)
+                                            )
+                                            toast("اختفت الرسالة من عندك، وظهر إشعار الحذف للطرف الآخر")
+                                        }.addOnFailureListener { e ->
+                                            showChatSendDiagnostic("تعذر حذف الرسالة", "chats/$chatId/messages", "delete", e)
+                                        }
                                     }.show()
                                 true
                             }
