@@ -2860,17 +2860,17 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        lateinit var mute: TextView
+        lateinit var mute: View
         mute = action("🎙 كتم") {
             callMuted = !callMuted
             activeCallManager?.setMuted(callMuted)
-            mute.text = if (callMuted) "🔇 إلغاء الكتم" else "🎙 كتم"
+            (mute as? TextView)?.text = if (callMuted) "🔇 إلغاء الكتم" else "🎙 كتم"
         }
-        lateinit var speaker: TextView
+        lateinit var speaker: View
         speaker = action("🔊 مكبر") {
             callSpeakerEnabled = !callSpeakerEnabled
             activeCallManager?.setSpeakerEnabled(callSpeakerEnabled)
-            speaker.text = if (callSpeakerEnabled) "🔊 مكبر" else "📞 سماعة"
+            (speaker as? TextView)?.text = if (callSpeakerEnabled) "🔊 مكبر" else "📞 سماعة"
         }
         controls.addView(mute, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(6) })
         controls.addView(speaker, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(6) })
@@ -3007,6 +3007,7 @@ class MainActivity : Activity() {
             setPadding(dp(14), dp(16), dp(14), dp(12))
             setBackgroundColor(chatTheme(chatId).background)
         }
+        val otherName = txt("مستخدم DOOSHAT", 16f, C.white, true)
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -3023,7 +3024,6 @@ class MainActivity : Activity() {
         val headerInfo = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
-        val otherName = txt("مستخدم DOOSHAT", 16f, C.white, true)
         val otherStatus = txt("غير متصل", 11f, C.muted)
         headerInfo.addView(otherName)
         headerInfo.addView(otherStatus)
