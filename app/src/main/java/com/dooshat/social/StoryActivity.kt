@@ -73,13 +73,16 @@ class StoryActivity : Activity() {
         root.addView(label("القصص النشطة", 17f, Color.WHITE, true))
         val loading = label("جاري تحميل القصص…", 12f, green)
         root.addView(loading)
-        db.collection("stories").get().addOnSuccessListener { snap ->
+        val uid = auth.currentUser?.uid ?: return
+        val storyDocs = linkedMapOf<String, com.google.firebase.firestore.DocumentSnapshot>()
+        var completed = 0
+        fun renderStories() {
+            completed++
+            if (completed < 2) return
             loading.visibility = View.GONE
-            val uid = auth.currentUser?.uid ?: return@addOnSuccessListener
-            val items = snap.documents.filter {
+            val items = storyDocs.values.filter {
                 val expiry = it.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
-                expiry > System.currentTimeMillis() &&
-                    (it.getString("ownerUid") == uid || it.getString("visibility") == "public")
+                expiry > System.currentTimeMillis()
             }.sortedByDescending { it.getTimestamp("createdAt")?.toDate()?.time ?: 0L }
             if (items.isEmpty()) root.addView(label("مفيش قصص متاحة حاليًا.", 13f, 0xFFB8C8C0.toInt()))
             items.forEach { doc ->
@@ -95,7 +98,13 @@ class StoryActivity : Activity() {
                 else card.addView(btn("إبلاغ عن الستوري") { report(doc.id) })
                 root.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 10 })
             }
-        }.addOnFailureListener { loading.text = "تعذر التحميل — راجع قواعد Firestore" }
+        }
+        db.collection("stories").whereEqualTo("visibility", "public").get()
+            .addOnSuccessListener { snap -> snap.documents.forEach { storyDocs[it.id] = it }; renderStories() }
+            .addOnFailureListener { loading.text = "تعذر تحميل القصص العامة — راجع قواعد Firestore" }
+        db.collection("stories").whereEqualTo("ownerUid", uid).get()
+            .addOnSuccessListener { snap -> snap.documents.forEach { storyDocs[it.id] = it }; renderStories() }
+            .addOnFailureListener { loading.text = "تعذر تحميل قصصك — راجع قواعد Firestore" }
     }
 
     private fun editor(id: String?) {
