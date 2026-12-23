@@ -1599,46 +1599,6 @@ class MainActivity : Activity() {
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this).apply { addView(list) }
 
-        fun loadPrivateChats() {
-            list.removeAllViews()
-            list.addView(txt("جاري تحميل المحادثات...", 13f, C.muted).apply {
-                setPadding(dp(8), dp(18), dp(8), dp(18))
-            })
-            loadFriendUids(current.uid) { friendUids ->
-                list.removeAllViews()
-                if (friendUids.isEmpty()) {
-                    list.addView(txt("مفيش أصدقاء حاليًا لعرض محادثاتهم.", 14f, C.muted).apply {
-                        setPadding(dp(8), dp(24), dp(8), dp(24))
-                    })
-                    return@loadFriendUids
-                }
-                val chatDocs = mutableListOf<com.google.firebase.firestore.DocumentSnapshot>()
-                var completed = 0
-                friendUids.forEach { friendUid ->
-                    val chatId = listOf(current.uid, friendUid).sorted().joinToString("_")
-                    db.collection("chats").document(chatId).get()
-                        .addOnSuccessListener { chat ->
-                            if (chat.exists()) chatDocs.add(chat)
-                            completed++
-                            if (completed == friendUids.size) renderChatRows(chatDocs)
-                        }
-                        .addOnFailureListener { error ->
-                            android.util.Log.e("DOOSHAT_CHAT_LIST", "Direct chat read failed. projectId=${FirebaseApp.getInstance().options.projectId}, uid=${current.uid}, friendUid=$friendUid", error)
-                            completed++
-                            if (completed == friendUids.size) renderChatRows(chatDocs)
-                        }
-                }
-            }
-        }
-
-        fun showChatLoadError(message: String) {
-            list.removeAllViews()
-            list.addView(txt(message, 13f, C.muted).apply {
-                setTextIsSelectable(true)
-                setPadding(dp(8), dp(12), dp(8), dp(12))
-            })
-        }
-
         fun renderChatRows(chats: List<com.google.firebase.firestore.DocumentSnapshot>) {
             list.removeAllViews()
             val sorted = chats.sortedByDescending { it.getTimestamp("lastMessageAt")?.seconds ?: 0L }
@@ -1680,6 +1640,48 @@ class MainActivity : Activity() {
                     }
             }
         }
+
+        fun loadPrivateChats() {
+            list.removeAllViews()
+            list.addView(txt("جاري تحميل المحادثات...", 13f, C.muted).apply {
+                setPadding(dp(8), dp(18), dp(8), dp(18))
+            })
+            loadFriendUids(current.uid) { friendUids ->
+                list.removeAllViews()
+                if (friendUids.isEmpty()) {
+                    list.addView(txt("مفيش أصدقاء حاليًا لعرض محادثاتهم.", 14f, C.muted).apply {
+                        setPadding(dp(8), dp(24), dp(8), dp(24))
+                    })
+                    return@loadFriendUids
+                }
+                val chatDocs = mutableListOf<com.google.firebase.firestore.DocumentSnapshot>()
+                var completed = 0
+                friendUids.forEach { friendUid ->
+                    val chatId = listOf(current.uid, friendUid).sorted().joinToString("_")
+                    db.collection("chats").document(chatId).get()
+                        .addOnSuccessListener { chat ->
+                            if (chat.exists()) chatDocs.add(chat)
+                            completed++
+                            if (completed == friendUids.size) renderChatRows(chatDocs)
+                        }
+                        .addOnFailureListener { error ->
+                            android.util.Log.e("DOOSHAT_CHAT_LIST", "Direct chat read failed. projectId=${FirebaseApp.getInstance().options.projectId}, uid=${current.uid}, friendUid=$friendUid", error)
+                            completed++
+                            if (completed == friendUids.size) renderChatRows(chatDocs)
+                        }
+                }
+            }
+        }
+
+        fun showChatLoadError(message: String) {
+            list.removeAllViews()
+            list.addView(txt(message, 13f, C.muted).apply {
+                setTextIsSelectable(true)
+                setPadding(dp(8), dp(12), dp(8), dp(12))
+            })
+        }
+
+
 
         root.addView(pullToRefresh(scroll) {
             loadPrivateChats()
