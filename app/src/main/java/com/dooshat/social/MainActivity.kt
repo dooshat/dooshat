@@ -140,10 +140,14 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun requestNotificationPermissionIfNeeded() {
+    private fun requestNotificationPermissionIfNeeded(force: Boolean = false) {
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 4117)
+            val prefs = getSharedPreferences("dooshat_settings", MODE_PRIVATE)
+            if (force || !prefs.getBoolean("notification_permission_requested", false)) {
+                prefs.edit().putBoolean("notification_permission_requested", true).apply()
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 4117)
+            }
         }
     }
 
@@ -3418,7 +3422,7 @@ class MainActivity : Activity() {
         root.addView(txt("الإشعارات", 23f, C.white, true))
         root.addView(action("تفعيل إشعارات الهاتف") {
             registerFcmDevice()
-            requestNotificationPermissionIfNeeded()
+            requestNotificationPermissionIfNeeded(force = true)
             toast("تم تجهيز التطبيق لاستقبال إشعارات DOOSHAT بعد تفعيل الإذن")
         }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8); bottomMargin = dp(10) })
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
