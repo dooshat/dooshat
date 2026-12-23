@@ -1024,7 +1024,9 @@ class MainActivity : Activity() {
         body.addView(stories())
         body.addView(composer())
         val feed = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        body.addView(feed)
+        body.addView(feed, LinearLayout.LayoutParams(-1, -2).apply {
+            marginStart = -dp(16); marginEnd = -dp(16)
+        })
         loadFeed(feed)
         scroll.addView(body)
         content.addView(pullToRefresh(scroll) { loadFeed(feed) }, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -1227,10 +1229,17 @@ class MainActivity : Activity() {
     }
 
     private fun post(postId: String, author: String, message: String, ownerUid: String? = null, imageData: String? = null, visibility: String = "public"): View {
-        val card = panel()
-        card.orientation = LinearLayout.VERTICAL
-        card.setPadding(dp(14), dp(14), dp(14), dp(12))
-        card.clipChildren = true
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(C.bg)
+            layoutParams = LinearLayout.LayoutParams(-1, -2)
+            setPadding(dp(14), dp(10), dp(14), dp(8))
+            clipChildren = true
+            clipToPadding = true
+        }
+        card.addView(View(this).apply {
+            setBackgroundColor(if (C.darkMode) 0xFF344B48.toInt() else 0xFFDCE6E0.toInt())
+        }, LinearLayout.LayoutParams(-1, dp(1)).apply { bottomMargin = dp(9) })
         card.clipToPadding = true
         val openProfile = { if (!ownerUid.isNullOrBlank()) profileScreen(ownerUid) }
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -1274,9 +1283,9 @@ class MainActivity : Activity() {
         val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            minimumHeight = dp(48)
+            minimumHeight = dp(42)
             setPadding(dp(4), 0, dp(4), 0)
-            background = shape(C.panel, if (C.darkMode) 0xFF344B48.toInt() else 0xFFE1EDE6.toInt(), 1)
+            setBackgroundColor(C.bg)
         }
         val likeButton = TextView(this).apply {
             text = "♡"; textSize = 29f; gravity = Gravity.CENTER
@@ -1304,16 +1313,16 @@ class MainActivity : Activity() {
             text = "↗ مشاركة"; textSize = 12f; gravity = Gravity.CENTER; setTextColor(C.muted)
             setOnClickListener { sharePost(author, message, postId) }
         }, LinearLayout.LayoutParams(0, dp(42), 1f))
-        card.addView(actions, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(7) })
+        card.addView(actions, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(3) })
 
         // التعليقات ظاهرة داخل المنشور مثل فيسبوك، وحقل الكتابة ثابت أسفلها.
         val commentsPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(2), dp(8), dp(2), 0)
+            setPadding(0, dp(2), 0, 0)
         }
         val commentList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val commentScroll = ScrollView(this).apply { isFillViewport = true; addView(commentList) }
-        commentsPanel.addView(commentScroll, LinearLayout.LayoutParams(-1, dp(112)))
+        commentsPanel.addView(commentScroll, LinearLayout.LayoutParams(-1, 0))
         val commentRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val commentInput = EditText(this).apply {
             hint = "اكتب تعليقك..."
@@ -1342,14 +1351,22 @@ class MainActivity : Activity() {
             }.addOnFailureListener { toast("تعذر قراءة ملفك الشخصي") }
         }
         commentRow.addView(sendComment, LinearLayout.LayoutParams(dp(70), dp(44)).apply { marginStart = dp(7) })
-        commentsPanel.addView(commentRow, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+        commentsPanel.addView(commentRow, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(1) })
         card.addView(commentsPanel)
+        card.addView(View(this).apply {
+            setBackgroundColor(if (C.darkMode) 0xFF344B48.toInt() else 0xFFDCE6E0.toInt())
+        }, LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(8) })
         commentLabel.setOnClickListener {
             commentInput.requestFocus()
             val imm = getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
             imm.showSoftInput(commentInput, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
         }
-        loadImagePostComments(postId, commentList)
+        loadImagePostComments(postId, commentList, showEmptyMessage = false) { count ->
+            commentScroll.layoutParams = (commentScroll.layoutParams as LinearLayout.LayoutParams).apply {
+                height = if (count == 0) 0 else dp(112)
+            }
+            commentsPanel.requestLayout()
+        }
         return card
     }
 
@@ -3457,12 +3474,18 @@ class MainActivity : Activity() {
         if (postId.isNotBlank()) loadImagePostComments(postId, commentList)
     }
 
-    private fun loadImagePostComments(postId: String, target: LinearLayout) {
+    private fun loadImagePostComments(
+        postId: String,
+        target: LinearLayout,
+        showEmptyMessage: Boolean = true,
+        onLoaded: ((Int) -> Unit)? = null
+    ) {
         target.removeAllViews()
         db.collection("posts").document(postId).collection("comments")
             .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.ASCENDING).limit(100).get()
             .addOnSuccessListener { result ->
-                if (result.isEmpty) target.addView(txt("لسه مفيش تعليقات. اكتب أول تعليق.", 13f, C.silver))
+                if (result.isEmpty && showEmptyMessage) target.addView(txt("لسه مفيش تعليقات. اكتب أول تعليق.", 13f, C.silver))
+                onLoaded?.invoke(result.size())
                 result.documents.forEach { item ->
                     val block = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
