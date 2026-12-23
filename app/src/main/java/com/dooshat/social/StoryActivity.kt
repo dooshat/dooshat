@@ -225,19 +225,19 @@ class StoryActivity : Activity() {
         }
         previewFrame.addView(previewOverlay, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         previewFrame.post { placePreviewOverlay() }
+        var dragOffsetX = 0f
+        var dragOffsetY = 0f
         previewOverlay?.setOnTouchListener { view, event ->
             val frame = view.parent as? FrameLayout ?: return@setOnTouchListener false
             when (event.action) {
                 android.view.MotionEvent.ACTION_DOWN -> {
-                    view.setTag(R.id.story_overlay_drag_x, event.rawX - view.x)
-                    view.setTag(R.id.story_overlay_drag_y, event.rawY - view.y)
+                    dragOffsetX = event.rawX - view.x
+                    dragOffsetY = event.rawY - view.y
                     true
                 }
                 android.view.MotionEvent.ACTION_MOVE -> {
-                    val dx = (view.getTag(R.id.story_overlay_drag_x) as? Float) ?: 0f
-                    val dy = (view.getTag(R.id.story_overlay_drag_y) as? Float) ?: 0f
-                    view.x = (event.rawX - dx).coerceIn(0f, (frame.width - view.width).coerceAtLeast(0).toFloat())
-                    view.y = (event.rawY - dy).coerceIn(0f, (frame.height - view.height).coerceAtLeast(0).toFloat())
+                    view.x = (event.rawX - dragOffsetX).coerceIn(0f, (frame.width - view.width).coerceAtLeast(0).toFloat())
+                    view.y = (event.rawY - dragOffsetY).coerceIn(0f, (frame.height - view.height).coerceAtLeast(0).toFloat())
                     true
                 }
                 android.view.MotionEvent.ACTION_UP -> {
