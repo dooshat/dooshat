@@ -2038,6 +2038,35 @@ class MainActivity : Activity() {
             }.show()
     }
 
+    private fun showChatSendDiagnostic(title: String, path: String, mediaType: String, error: Exception) {
+        val firestoreError = error as? com.google.firebase.firestore.FirebaseFirestoreException
+        val code = firestoreError?.code?.name ?: "غير متاح"
+        val user = auth.currentUser
+        val version = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "unknown" } catch (_: Exception) { "unknown" }
+        val report = buildString {
+            appendLine("DOOSHAT - تقرير فشل إرسال")
+            appendLine("الوقت: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date())}")
+            appendLine("الإصدار: $version")
+            appendLine("نوع المرفق: $mediaType")
+            appendLine("المسار: $path")
+            appendLine("Firebase UID: ${user?.uid ?: "غير مسجل"}")
+            appendLine("Firestore code: $code")
+            appendLine("نوع الخطأ: ${error.javaClass.name}")
+            appendLine("رسالة الخطأ: ${error.localizedMessage ?: error.message ?: "لا توجد تفاصيل"}")
+            appendLine("السبب التقني: ${error.stackTraceToString().take(3500)}")
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage("فشل حفظ الرسالة على الخادم. اضغط «نسخ تقرير المشكلة» ثم ابعته هنا عشان نحدد السبب بدقة.")
+            .setPositiveButton("نسخ تقرير المشكلة") { _, _ ->
+                val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("DOOSHAT error report", report))
+                toast("تم نسخ تقرير المشكلة. ابعته هنا في الشات")
+            }
+            .setNegativeButton("إغلاق", null)
+            .show()
+    }
+
     private fun sendActiveChatPayload(text: String, extra: Map<String, Any>) {
         val chatId = activeChatId ?: return
         if (activeChatIsGroup) {
@@ -2049,7 +2078,7 @@ class MainActivity : Activity() {
             data.putAll(extra)
             db.collection("groups").document(chatId).collection("messages").add(data)
                 .addOnSuccessListener { toast("تم الإرسال للمجموعة") }
-                .addOnFailureListener { e -> toast("تعذر إرسال المرفق: ${e.localizedMessage ?: "راجع قواعد Firestore"}") }
+                .addOnFailureListener { e -> showChatSendDiagnostic("تعذر إرسال المرفق", "groups/$chatId/messages", extra["mediaType"]?.toString() ?: "text", e) }
         } else {
             val recipient = activeChatRecipient ?: return
             sendChatPayload(chatId, recipient, text, extra)
@@ -2083,9 +2112,9 @@ class MainActivity : Activity() {
             .addOnSuccessListener {
                 chatRef.collection("messages").add(data)
                     .addOnSuccessListener { done?.invoke(); toast("تم الإرسال") }
-                    .addOnFailureListener { e -> toast("تعذر إرسال المرفق: ${e.localizedMessage ?: "راجع قواعد Firestore"}") }
+                    .addOnFailureListener { e -> showChatSendDiagnostic("تعذر إرسال المرفق", "chats/$chatId/messages", extra["mediaType"]?.toString() ?: "text", e) }
             }
-            .addOnFailureListener { e -> toast("تعذر تحديث المحادثة: ${e.localizedMessage ?: "راجع قواعد Firestore"}") }
+            .addOnFailureListener { e -> showChatSendDiagnostic("تعذر تحديث المحادثة", "chats/$chatId", extra["mediaType"]?.toString() ?: "text", e) }
     }
 
     private fun startChatVoiceRecording(chatId: String, recipientUid: String, button: TextView) {
