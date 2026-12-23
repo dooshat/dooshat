@@ -358,9 +358,9 @@ class StoryActivity : Activity() {
             val uid = auth.currentUser?.uid ?: return@btn
             val likeRef = db.collection("stories").document(id).collection("likes").document(uid)
             likeRef.get().addOnSuccessListener { liked ->
-                if (liked.exists()) likeRef.delete().addOnSuccessListener { toast("تم إلغاء الإعجاب") }
+                if (liked.exists()) likeRef.delete().addOnSuccessListener { toast("تم إلغاء الإعجاب"); refreshStats() }
                 else likeRef.set(mapOf("uid" to uid, "createdAt" to FieldValue.serverTimestamp()))
-                    .addOnSuccessListener { toast("تم تسجيل الإعجاب") }
+                    .addOnSuccessListener { toast("تم تسجيل الإعجاب"); refreshStats() }
             }
         })
         row.addView(btn("💬 رد") { reply(id) })
@@ -371,6 +371,8 @@ class StoryActivity : Activity() {
         val viewRef = db.collection("stories").document(id).collection("views").document(uid)
         viewRef.get().addOnSuccessListener { viewed ->
             if (!viewed.exists()) viewRef.set(mapOf("uid" to uid, "viewedAt" to FieldValue.serverTimestamp()))
+                .addOnSuccessListener { refreshStats() }
+            else refreshStats()
         }
     }
 
