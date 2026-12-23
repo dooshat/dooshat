@@ -2238,6 +2238,57 @@ class MainActivity : Activity() {
             }.addOnFailureListener { list.addView(txt("تعذر تحميل القائمة؛ تحقق من قواعد Firestore.", 13f, C.muted)) }
     }
 
+    private fun addNotificationRow(list: LinearLayout, photoData: String?, message: String) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            background = shape(C.panel, 0xFFDDEFE4.toInt(), 1)
+        }
+        val avatar = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(C.bg) }
+            clipToOutline = true
+        }
+        decodeProfileImage(photoData)?.let { avatar.setImageBitmap(it) }
+        row.addView(avatar, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(10) })
+        row.addView(txt(message, 14f, C.white, true), LinearLayout.LayoutParams(0, -2, 1f))
+        list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
+    }
+
+    private fun loadNotifications(list: LinearLayout, currentUid: String) {
+        list.removeAllViews()
+        db.collection("friendRequests").whereEqualTo("recipientUid", currentUid).limit(50).get()
+            .addOnSuccessListener { requests ->
+                requests.documents.sortedByDescending { it.getTimestamp("createdAt")?.seconds ?: 0L }.forEach { request ->
+                    val senderUid = request.getString("senderUid") ?: return@forEach
+                    val status = request.getString("status") ?: "pending"
+                    db.collection("users").document(senderUid).get().addOnSuccessListener { profile ->
+                        if (profile.exists()) {
+                            val name = profile.getString("displayName") ?: "مستخدم"
+                            val message = if (status == "accepted") "$name أصبح صديقك" else "$name أرسل لك طلب صداقة"
+                            addNotificationRow(list, profile.getString("photoData"), message)
+                        }
+                    }
+                }
+                if (requests.isEmpty) list.addView(txt("لا توجد إشعارات طلبات صداقة حتى الآن.", 14f, C.muted))
+            }.addOnFailureListener { toast("تعذر تحميل إشعارات طلبات الصداقة") }
+
+        db.collection("chats").whereArrayContains("participantUids", currentUid).limit(50).get()
+            .addOnSuccessListener { chats ->
+                chats.documents.forEach { chat ->
+                    val senderUid = chat.getString("lastSenderUid") ?: return@forEach
+                    if (senderUid == currentUid) return@forEach
+                    val otherUid = (chat.get("participantUids") as? List<*>)?.filterIsInstance<String>()?.firstOrNull { it != currentUid } ?: senderUid
+                    db.collection("users").document(otherUid).get().addOnSuccessListener { profile ->
+                        val name = profile.getString("displayName") ?: "مستخدم"
+                        val message = chat.getString("lastMessage")?.takeIf { it.isNotBlank() } ?: "أرسل لك رسالة"
+                        addNotificationRow(list, profile.getString("photoData"), "$name: $message")
+                    }
+                }
+            }.addOnFailureListener { toast("تعذر تحميل إشعارات الرسائل") }
+    }
+
     private fun notificationsScreen() {
         val current = auth.currentUser ?: run { loginScreen(); return }
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(12), dp(18), dp(18)); setBackgroundColor(C.bg) }
@@ -2245,65 +2296,10 @@ class MainActivity : Activity() {
         root.addView(txt("الإشعارات", 23f, C.white, true))
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this).apply { addView(list) }
-        root.addView(pullToRefresh(scroll) {
-            list.removeAllViews()
-            db.collection("friendRequests").whereEqualTo("recipientUid", current.uid).limit(50).get()
-                .addOnSuccessListener { requests ->
-                    if (requests.isEmpty) list.addView(txt("لا توجد إشعارات طلبات صداقة حتى الآن.", 14f, C.muted))
-                    requests.documents.sortedByDescending { it.getTimestamp("createdAt")?.seconds ?: 0L }.forEach { request ->
-                        val senderUid = request.getString("senderUid") ?: return@forEach
-                        val status = request.getString("status") ?: "pending"
-                        db.collection("users").document(senderUid).get().addOnSuccessListener { profile ->
-                            val name = profile.getString("displayName") ?: "مستخدم"
-                            val message = if (status == "accepted") "$name أصبح صديقك" else "$name أرسل لك طلب صداقة"
-                            val row = LinearLayout(this).apply {
-                                orientation = LinearLayout.HORIZONTAL
-                                gravity = Gravity.CENTER_VERTICAL
-                                setPadding(dp(10), dp(10), dp(10), dp(10))
-                                background = shape(C.panel, 0xFFDDEFE4.toInt(), 1)
-                            }
-                            val avatar = ImageView(this).apply {
-                                scaleType = ImageView.ScaleType.CENTER_CROP
-                                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(C.bg) }
-                                clipToOutline = true
-                            }
-                            decodeProfileImage(profile.getString("photoData"))?.let { avatar.setImageBitmap(it) }
-                            row.addView(avatar, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(10) })
-                            row.addView(txt(message, 14f, C.white, true), LinearLayout.LayoutParams(0, -2, 1f))
-                            list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
-                        }
-                    }
-                }.addOnFailureListener { toast("تعذر تحديث الإشعارات") }
-        }, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(pullToRefresh(scroll) { loadNotifications(list, current.uid) }, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(action("رجوع للرئيسية") { home() }, LinearLayout.LayoutParams(-1, dp(46)))
         showScreen(root)
-        db.collection("friendRequests").whereEqualTo("recipientUid", current.uid).limit(50).get()
-            .addOnSuccessListener { requests ->
-                if (requests.isEmpty) list.addView(txt("لا توجد إشعارات طلبات صداقة حتى الآن.", 14f, C.muted))
-                requests.documents.sortedByDescending { it.getTimestamp("createdAt")?.seconds ?: 0L }.forEach { request ->
-                    val senderUid = request.getString("senderUid") ?: return@forEach
-                    val status = request.getString("status") ?: "pending"
-                    db.collection("users").document(senderUid).get().addOnSuccessListener { profile ->
-                        val name = profile.getString("displayName") ?: "مستخدم"
-                        val message = if (status == "accepted") "$name أصبح صديقك" else "$name أرسل لك طلب صداقة"
-                        val row = LinearLayout(this).apply {
-                                orientation = LinearLayout.HORIZONTAL
-                                gravity = Gravity.CENTER_VERTICAL
-                                setPadding(dp(10), dp(10), dp(10), dp(10))
-                                background = shape(C.panel, 0xFFDDEFE4.toInt(), 1)
-                            }
-                            val avatar = ImageView(this).apply {
-                                scaleType = ImageView.ScaleType.CENTER_CROP
-                                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(C.bg) }
-                                clipToOutline = true
-                            }
-                            decodeProfileImage(profile.getString("photoData"))?.let { avatar.setImageBitmap(it) }
-                            row.addView(avatar, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(10) })
-                            row.addView(txt(message, 14f, C.white, true), LinearLayout.LayoutParams(0, -2, 1f))
-                            list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
-                    }
-                }
-            }.addOnFailureListener { list.addView(txt("تعذر تحميل الإشعارات؛ تحقق من قواعد Firestore.", 13f, C.muted)) }
+        loadNotifications(list, current.uid)
     }
 
     private fun confirmBlockUser(targetUid: String, targetName: String) {
