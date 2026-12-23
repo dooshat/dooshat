@@ -50,13 +50,24 @@ class AudioCallManager(
     private val seenRemoteCandidates = mutableSetOf<String>()
     private var ended = false
 
+    companion object {
+        @Volatile private var webRtcInitialized = false
+
+        @Synchronized
+        private fun initializeWebRtc(context: Context) {
+            if (webRtcInitialized) return
+            PeerConnectionFactory.initialize(
+                PeerConnectionFactory.InitializationOptions.builder(context.applicationContext)
+                    .createInitializationOptions()
+            )
+            webRtcInitialized = true
+        }
+    }
+
     private fun ensurePeer(): Boolean {
         if (peer != null) return true
         return try {
-            PeerConnectionFactory.initialize(
-                PeerConnectionFactory.InitializationOptions.builder(appContext)
-                    .createInitializationOptions()
-            )
+            initializeWebRtc(appContext)
             factory = PeerConnectionFactory.builder().createPeerConnectionFactory()
             audioSource = factory?.createAudioSource(MediaConstraints())
             audioTrack = factory?.createAudioTrack("dooshat-audio", audioSource)
