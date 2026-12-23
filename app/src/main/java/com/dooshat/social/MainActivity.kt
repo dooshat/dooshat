@@ -90,6 +90,7 @@ class MainActivity : Activity() {
     private val postImageRequest = 4108
     private val googleSignInRequest = 4109
     private val chatImageRequest = 4110
+    private val chatCameraRequest = 4117
     private val chatFileRequest = 4111
     private val chatContactRequest = 4112
     private val chatVoicePermissionRequest = 4113
@@ -924,6 +925,20 @@ class MainActivity : Activity() {
             return
         }
         if (resultCode != RESULT_OK) return
+        if (requestCode == chatCameraRequest) {
+            try {
+                val photo = data?.extras?.get("data") as? Bitmap ?: throw IllegalStateException("الكاميرا لم تُرجع صورة")
+                val scaled = Bitmap.createScaledBitmap(photo, minOf(1000, photo.width), (photo.height.toFloat() * minOf(1000f / photo.width, 1000f / photo.height)).toInt().coerceAtLeast(1), true)
+                val output = ByteArrayOutputStream()
+                var quality = 82
+                do { output.reset(); scaled.compress(Bitmap.CompressFormat.JPEG, quality, output); quality -= 5 } while (output.size() > 210_000 && quality >= 38)
+                if (output.size() > 220_000) throw IllegalStateException("الصورة أكبر من الحد المسموح")
+                sendActiveChatPayload("صورة من الكاميرا", mapOf("mediaType" to "image", "imageData" to Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)))
+                if (scaled !== photo) scaled.recycle()
+                photo.recycle()
+            } catch (e: Exception) { toast(e.localizedMessage ?: "تعذر التقاط الصورة") }
+            return
+        }
         val uri = data?.data ?: return
         if (requestCode == chatImageRequest) {
             try {
@@ -2540,21 +2555,49 @@ class MainActivity : Activity() {
     }
 
     private fun showChatAttachmentMenu(chatId: String, recipientUid: String) {
-        val options = arrayOf("📷 صورة", "📎 ملف", "👤 جهة اتصال", "📍 موقعي الحالي")
-        android.app.AlertDialog.Builder(this)
-            .setTitle("إرفاق في المحادثة")
-            .setItems(options) { _, which ->
-                activeChatId = chatId
-                activeChatRecipient = recipientUid
-                when (which) {
-                    0 -> startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).apply { type = "image/*" }, chatImageRequest)
-                    1 -> startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply { type = "*/*"; addCategory(Intent.CATEGORY_OPENABLE) }, chatFileRequest)
-                    2 -> startActivityForResult(Intent(Intent.ACTION_PICK, android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI), chatContactRequest)
-                    3 -> shareCurrentLocation()
+        activeChatId = chatId
+        activeChatRecipient = recipientUid
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(if (C.darkMode) 0xFF24343B.toInt() else 0xFFF8FCF9.toInt())
+                cornerRadius = dp(26).toFloat()
+                setStroke(dp(1), if (C.darkMode) 0xFF526B60.toInt() else 0xFFD5E5DB.toInt())
+            }
+            elevation = dp(12).toFloat()
+        }
+        val popup = android.widget.PopupWindow(panel, dp(190), -2, true).apply {
+            isOutsideTouchable = true
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+            elevation = dp(12).toFloat()
+        }
+        fun option(icon: String, title: String, action: () -> Unit) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(10), dp(5), dp(10), dp(5))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (C.darkMode) 0xFF30443D.toInt() else 0xFFEAF4EE.toInt())
+                    cornerRadius = dp(18).toFloat()
                 }
-            }.show()
+                isClickable = true
+                setOnClickListener { popup.dismiss(); action() }
+            }
+            row.addView(txt(icon, 22f, C.blue, true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(42), dp(42)))
+            row.addView(txt(title, 13f, C.white, true), LinearLayout.LayoutParams(0, dp(42), 1f))
+            panel.addView(row, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(5) })
+        }
+        option("📷", "الكاميرا") {
+            try { startActivityForResult(Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE), chatCameraRequest) }
+            catch (_: Exception) { toast("الكاميرا غير متاحة على الجهاز") }
+        }
+        option("🖼️", "الصور والمعرض") { startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).apply { type = "image/*" }, chatImageRequest) }
+        option("📎", "ملف") { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply { type = "*/*"; addCategory(Intent.CATEGORY_OPENABLE) }, chatFileRequest) }
+        option("👤", "جهة اتصال") { startActivityForResult(Intent(Intent.ACTION_PICK, android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI), chatContactRequest) }
+        option("📍", "موقعي الحالي") { shareCurrentLocation() }
+        popup.showAtLocation(window.decorView, Gravity.BOTTOM or Gravity.START, dp(12), dp(112))
     }
-
     private fun showChatSendDiagnostic(title: String, path: String, mediaType: String, error: Exception) {
         val firestoreError = error as? com.google.firebase.firestore.FirebaseFirestoreException
         val code = firestoreError?.code?.name ?: "غير متاح"
