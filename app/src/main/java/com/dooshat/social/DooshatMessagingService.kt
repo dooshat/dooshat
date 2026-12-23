@@ -27,7 +27,19 @@ class DooshatMessagingService : FirebaseMessagingService() {
         val data = message.data
         val title = data["title"] ?: message.notification?.title ?: "DOOSHAT"
         val body = data["body"] ?: message.notification?.body ?: "لديك إشعار جديد"
-        showNotification(title, body, data["type"], data["targetId"])
+        val type = data["type"]
+        val targetId = data["targetId"]
+        if (type == "message") {
+            sendBroadcast(Intent("com.dooshat.social.IN_APP_MESSAGE").apply {
+                setPackage(packageName)
+                putExtra("type", type)
+                putExtra("targetId", targetId ?: "")
+                putExtra("senderUid", data["senderUid"] ?: data["fromUid"] ?: "")
+                putExtra("title", title)
+                putExtra("body", body)
+            })
+        }
+        showNotification(title, body, type, targetId)
     }
 
     private fun saveToken(token: String) {
