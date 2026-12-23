@@ -2366,11 +2366,22 @@ class MainActivity : Activity() {
             overScrollMode = View.OVER_SCROLL_NEVER
             addView(friendsStrip)
         }
-        root.addView(friendsStripScroll, LinearLayout.LayoutParams(-1, dp(82)).apply { bottomMargin = dp(3) })
+        root.addView(friendsStripScroll, LinearLayout.LayoutParams(-1, dp(82)).apply { bottomMargin = dp(5) })
+        // فاصل بصري هادئ بين شريط الأصدقاء وقائمة المحادثات.
+        root.addView(View(this).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(0x00A9C8B8, if (C.darkMode) 0xFF40594F.toInt() else 0xFFD0DED6.toInt(), 0x00A9C8B8)
+            )
+        }, LinearLayout.LayoutParams(-1, dp(1)).apply {
+            topMargin = dp(5)
+            bottomMargin = dp(7)
+        })
         val chatsHeading = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(txt("المحادثات", 14f, C.white, true), LinearLayout.LayoutParams(0, dp(28), 1f))
+            setPadding(dp(3), 0, dp(3), 0)
+            addView(txt("المحادثات", 14f, C.white, true), LinearLayout.LayoutParams(0, dp(30), 1f))
         }
         root.addView(chatsHeading)
         loadFriendUids(current.uid) { friendUids ->
@@ -3830,20 +3841,122 @@ class MainActivity : Activity() {
         showScreen(root)
     }
 
+    private fun linkPhoneAccountEmail() {
+        val user = auth.currentUser ?: run { loginScreen(); return }
+        if (!user.phoneNumber.isNullOrBlank() && !user.email.isNullOrBlank()) {
+            toast("الحساب مرتبط بالفعل ببريد إلكتروني")
+            return
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(4))
+        }
+        fun field(hintText: String, type: Int) = EditText(this).apply {
+            hint = hintText
+            inputType = type
+            setSingleLine(true)
+            textSize = 14f
+            setTextColor(C.white)
+            setHintTextColor(C.muted)
+            background = shape(C.panel, 0xFFD6EEE0.toInt(), 1)
+            setPadding(dp(12), 0, dp(12), 0)
+        }
+        val email = field("بريد إلكتروني تقدر تفتحه", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+        val password = field("كلمة مرور جديدة (6 أحرف على الأقل)", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        val confirm = field("تأكيد كلمة المرور", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        listOf(email, password, confirm).forEach { box.addView(it, LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(9) }) }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("ربط بريد وكلمة مرور بالحساب")
+            .setMessage("هنربط البريد بالحساب الحالي من غير إنشاء حساب جديد أو تغيير رقم الهاتف. استخدم بريدًا تملكه.")
+            .setView(box)
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("ربط الحساب", null)
+            .create().also { dialog ->
+                dialog.setOnShowListener {
+                    dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val mail = email.text.toString().trim()
+                        val pass = password.text.toString()
+                        if (!android.util.Patterns.EMAIL_ADDRESS.matcher(mail).matches()) {
+                            toast("اكتب بريدًا إلكترونيًا صحيحًا"); return@setOnClickListener
+                        }
+                        if (pass.length < 6) {
+                            toast("كلمة المرور لازم تكون 6 أحرف على الأقل"); return@setOnClickListener
+                        }
+                        if (pass != confirm.text.toString()) {
+                            toast("كلمتا المرور غير متطابقتين"); return@setOnClickListener
+                        }
+                        val credential = com.google.firebase.auth.EmailAuthProvider.getCredential(mail, pass)
+                        dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).isEnabled = false
+                        user.linkWithCredential(credential).addOnCompleteListener(this) { task ->
+                            if (task.isSuccessful) {
+                                val linked = auth.currentUser ?: user
+                                db.collection("users").document(linked.uid).update(
+                                    mapOf("email" to mail, "emailVerified" to false, "loginMethod" to "phone_email")
+                                ).addOnFailureListener { error ->
+                                    android.util.Log.w("DOOSHAT_AUTH", "Could not update linked email profile", error)
+                                }
+                                linked.sendEmailVerification().addOnCompleteListener {
+                                    dialog.dismiss()
+                                    securitySettingsScreen()
+                                    if (it.isSuccessful) toast("تم ربط البريد وكلمة المرور. افتح رسالة التحقق لتأكيد البريد.")
+                                    else toast("تم ربط البريد، لكن تعذر إرسال رسالة التأكيد. يمكنك إعادة المحاولة من إعدادات الأمان.")
+                                }
+                            } else {
+                                dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).isEnabled = true
+                                val error = task.exception
+                                val code = (error as? com.google.firebase.auth.FirebaseAuthException)?.errorCode.orEmpty()
+                                toast(when {
+                                    code.contains("EMAIL_ALREADY_IN_USE") -> "البريد مرتبط بحساب آخر. استخدم بريدًا مختلفًا."
+                                    code.contains("CREDENTIAL_ALREADY_IN_USE") -> "بيانات الدخول دي مرتبطة بحساب آخر بالفعل."
+                                    code.contains("RECENT_LOGIN") -> "سجّل خروج وادخل برقم الهاتف مرة أخرى ثم حاول الربط."
+                                    else -> error?.localizedMessage ?: "تعذر ربط البريد بالحساب"
+                                })
+                            }
+                        }
+                    }
+                }
+                dialog.show()
+            }
+    }
+
     private fun securitySettingsScreen() {
         val user = auth.currentUser ?: run { loginScreen(); return }
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(12), dp(20), dp(20)); setBackgroundColor(C.bg) }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(20))
+            setBackgroundColor(C.bg)
+        }
         root.addView(homeShortcut())
         root.addView(txt("الأمان وتسجيل الدخول", 23f, C.white, true))
-        root.addView(txt("الحساب: " + (user.email ?: user.phoneNumber ?: "حساب DOOSHAT"), 13f, C.silver).apply { setPadding(0, dp(10), 0, dp(18)) })
-        if (!user.email.isNullOrBlank()) {
+        val loginLabel = when {
+            !user.email.isNullOrBlank() && !user.phoneNumber.isNullOrBlank() -> "الهاتف: ${user.phoneNumber}\nالبريد: ${user.email}"
+            !user.email.isNullOrBlank() -> "البريد: ${user.email}"
+            !user.phoneNumber.isNullOrBlank() -> "رقم الهاتف: ${user.phoneNumber}"
+            else -> "حساب DOOSHAT"
+        }
+        root.addView(txt(loginLabel, 13f, C.silver).apply { setPadding(0, dp(10), 0, dp(14)) })
+        if (user.email.isNullOrBlank()) {
+            root.addView(txt("حسابك مسجل برقم الهاتف فقط. تقدر تضيف بريدًا وكلمة مرور لنفس الحساب، وبعدها تستعيد كلمة المرور من البريد عند نسيانها.", 13f, C.silver)
+                .apply { setPadding(0, 0, 0, dp(12)) })
+            root.addView(action("إضافة بريد وكلمة مرور للحساب") { linkPhoneAccountEmail() },
+                LinearLayout.LayoutParams(-1, dp(50)))
+            root.addView(txt("ولو فضلت تستخدم رقم الهاتف فقط، تقدر تدخل أو تستعيد الوصول عن طريق كود SMS.", 12f, C.muted)
+                .apply { setPadding(0, dp(10), 0, dp(10)) })
+        } else {
             root.addView(action("إرسال رابط إعادة تعيين كلمة المرور") {
                 auth.sendPasswordResetEmail(user.email!!)
                     .addOnSuccessListener { toast("تم إرسال رابط تغيير كلمة المرور إلى بريدك") }
                     .addOnFailureListener { e -> toast(e.localizedMessage ?: "تعذر إرسال رابط إعادة التعيين") }
             }, LinearLayout.LayoutParams(-1, dp(50)))
-        } else {
-            root.addView(txt("هذا الحساب مسجل برقم هاتف، لذلك لا يتوفر تغيير كلمة المرور بالبريد لهذا الحساب.", 13f, C.silver).apply { setPadding(0, 0, 0, dp(12)) })
+            if (!user.isEmailVerified) {
+                root.addView(action("إعادة إرسال رسالة تأكيد البريد") {
+                    user.sendEmailVerification()
+                        .addOnSuccessListener { toast("تم إرسال رسالة تأكيد البريد") }
+                        .addOnFailureListener { e -> toast(e.localizedMessage ?: "تعذر إرسال رسالة التأكيد") }
+                }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+            } else {
+                root.addView(txt("البريد الإلكتروني مؤكد ✓", 12f, C.blue).apply { setPadding(0, dp(8), 0, dp(4)) })
+            }
         }
         root.addView(action("تسجيل الخروج") {
             android.app.AlertDialog.Builder(this).setTitle("تسجيل الخروج")
@@ -3851,8 +3964,9 @@ class MainActivity : Activity() {
                 .setNegativeButton("إلغاء", null)
                 .setPositiveButton("تسجيل الخروج") { _, _ -> auth.signOut(); screenStack.clear(); loginScreen() }
                 .show()
-        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(12) })
-        root.addView(action("رجوع للإعدادات") { settingsScreen() }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(16) })
+        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(14) })
+        root.addView(action("رجوع للإعدادات") { settingsScreen() },
+            LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(16) })
         showScreen(root)
     }
 
