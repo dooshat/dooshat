@@ -314,6 +314,14 @@ class AudioCallManager(
         )
     }
 
+    fun setMuted(muted: Boolean) {
+        audioTrack?.setEnabled(!muted)
+    }
+
+    fun setSpeakerEnabled(enabled: Boolean) {
+        audioManager.isSpeakerphoneOn = enabled
+    }
+
     fun endCall() {
         val ref = callRef
         if (ref != null && !ended) {
