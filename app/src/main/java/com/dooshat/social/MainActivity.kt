@@ -1610,10 +1610,23 @@ class MainActivity : Activity() {
                 if (error != null) {
                     val projectId = com.google.firebase.FirebaseApp.getInstance().options.projectId ?: "unknown"
                     android.util.Log.e("DOOSHAT_CHAT_LIST", "Chats list listener failed. projectId=$projectId, uid=${current.uid}, code=${error.code}", error)
-                    list.addView(txt(
-                        "تعذر تحميل المحادثات: ${error.code}\n${error.localizedMessage ?: "راجع قواعد Firestore"}\nFirebase Project: $projectId",
-                        13f, C.muted
-                    ))
+                    val diagnosticText = "تعذر تحميل المحادثات: ${error.code}\n${error.localizedMessage ?: "راجع قواعد Firestore"}\nFirebase Project: $projectId\nUser UID: ${current.uid}"
+                    list.addView(txt(diagnosticText, 13f, C.muted).apply {
+                        setTextIsSelectable(true)
+                        setPadding(dp(8), dp(12), dp(8), dp(12))
+                    })
+                    val copyErrorButton = android.widget.Button(this).apply {
+                        text = "نسخ تفاصيل الخطأ"
+                        isAllCaps = false
+                        setOnClickListener {
+                            val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("DOOSHAT chat error", diagnosticText))
+                            toast("تم نسخ تفاصيل الخطأ")
+                        }
+                    }
+                    list.addView(copyErrorButton, LinearLayout.LayoutParams(-1, -2).apply {
+                        topMargin = dp(8)
+                    })
                     return@addSnapshotListener
                 }
                 val chats = snapshot?.documents.orEmpty().sortedByDescending { it.getTimestamp("lastMessageAt")?.seconds ?: 0L }
