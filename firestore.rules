@@ -648,6 +648,21 @@ service cloud.firestore {
       allow read, update, delete: if false;
     }
 
+    match /postReports/{reportId} {
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly([
+          'postId', 'reporterUid', 'reason', 'status', 'createdAt'
+        ])
+        && request.resource.data.postId is string
+        && request.resource.data.reporterUid == request.auth.uid
+        && request.resource.data.reason in [
+          'محتوى غير لائق', 'تنمر أو مضايقة', 'انتحال شخصية', 'مخالفة أخرى'
+        ]
+        && request.resource.data.status == 'new'
+        && request.resource.data.createdAt == request.time;
+      allow read, update, delete: if false;
+    }
+
     // منع الوصول لأي بيانات أخرى
     match /{document=**} {
       allow read, write: if false;
