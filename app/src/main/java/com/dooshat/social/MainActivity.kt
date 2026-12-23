@@ -1598,49 +1598,63 @@ class MainActivity : Activity() {
         root.addView(txt("المحادثات", 23f, C.white, true).apply { setPadding(0, dp(6), 0, dp(10)) })
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this).apply { addView(list) }
-        root.addView(pullToRefresh(scroll) {
-            db.collection("chats").whereArrayContains("participantUids", current.uid).limit(100).get()
-                .addOnSuccessListener { toast("تم تحديث قائمة المحادثات") }
-                .addOnFailureListener { toast("تعذر تحديث المحادثات") }
-        }, LinearLayout.LayoutParams(-1, 0, 1f))
-        showScreen(root)
-        db.collection("chats").whereArrayContains("participantUids", current.uid).limit(100)
-            .addSnapshotListener { snapshot, error ->
+
+        fun loadPrivateChats() {
+            list.removeAllViews()
+            list.addView(txt("جاري تحميل المحادثات...", 13f, C.muted).apply {
+                setPadding(dp(8), dp(18), dp(8), dp(18))
+            })
+            loadFriendUids(current.uid) { friendUids ->
                 list.removeAllViews()
-                if (error != null) {
-                    val projectId = com.google.firebase.FirebaseApp.getInstance().options.projectId ?: "unknown"
-                    android.util.Log.e("DOOSHAT_CHAT_LIST", "Chats list listener failed. projectId=$projectId, uid=${current.uid}, code=${error.code}", error)
-                    val diagnosticText = "تعذر تحميل المحادثات: ${error.code}\n${error.localizedMessage ?: "راجع قواعد Firestore"}\nFirebase Project: $projectId\nUser UID: ${current.uid}"
-                    list.addView(txt(diagnosticText, 13f, C.muted).apply {
-                        setTextIsSelectable(true)
-                        setPadding(dp(8), dp(12), dp(8), dp(12))
+                if (friendUids.isEmpty()) {
+                    list.addView(txt("مفيش أصدقاء حاليًا لعرض محادثاتهم.", 14f, C.muted).apply {
+                        setPadding(dp(8), dp(24), dp(8), dp(24))
                     })
-                    val copyErrorButton = android.widget.Button(this).apply {
-                        text = "نسخ تفاصيل الخطأ"
-                        isAllCaps = false
-                        setOnClickListener {
-                            val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("DOOSHAT chat error", diagnosticText))
-                            toast("تم نسخ تفاصيل الخطأ")
-                        }
-                    }
-                    list.addView(copyErrorButton, LinearLayout.LayoutParams(-1, -2).apply {
-                        topMargin = dp(8)
-                    })
-                    return@addSnapshotListener
+                    return@loadFriendUids
                 }
-                val chats = snapshot?.documents.orEmpty().sortedByDescending { it.getTimestamp("lastMessageAt")?.seconds ?: 0L }
-                if (chats.isEmpty()) list.addView(txt("لسه مفيش محادثات. افتح بروفايل صديق وابدأ مراسلته.", 14f, C.muted)
-                    .apply { setPadding(dp(8), dp(24), dp(8), dp(24)) })
-                chats.forEach { chat ->
-                    val participants = chat.get("participantUids") as? List<*> ?: emptyList<Any>()
-                    val otherUid = participants.filterIsInstance<String>().firstOrNull { it != current.uid } ?: return@forEach
-                    db.collection("users").document(otherUid).get()
-                        .addOnSuccessListener { profile ->
-                        if (!profile.exists()) {
-                            android.util.Log.w("DOOSHAT_CHAT_LIST", "Chat partner profile missing: $otherUid")
-                            return@addOnSuccessListener
+                val chatDocs = mutableListOf<com.google.firebase.firestore.DocumentSnapshot>()
+                var completed = 0
+                friendUids.forEach { friendUid ->
+                    val chatId = listOf(current.uid, friendUid).sorted().joinToString("_")
+                    db.collection("chats").document(chatId).get()
+                        .addOnSuccessListener { chat ->
+                            if (chat.exists()) chatDocs.add(chat)
+                            completed++
+                            if (completed == friendUids.size) renderChatRows(chatDocs)
                         }
+                        .addOnFailureListener { error ->
+                            android.util.Log.e("DOOSHAT_CHAT_LIST", "Direct chat read failed. projectId=${FirebaseApp.getInstance().options.projectId}, uid=${current.uid}, friendUid=$friendUid", error)
+                            completed++
+                            if (completed == friendUids.size) renderChatRows(chatDocs)
+                        }
+                }
+            }
+        }
+
+        fun showChatLoadError(message: String) {
+            list.removeAllViews()
+            list.addView(txt(message, 13f, C.muted).apply {
+                setTextIsSelectable(true)
+                setPadding(dp(8), dp(12), dp(8), dp(12))
+            })
+        }
+
+        fun renderChatRows(chats: List<com.google.firebase.firestore.DocumentSnapshot>) {
+            list.removeAllViews()
+            val sorted = chats.sortedByDescending { it.getTimestamp("lastMessageAt")?.seconds ?: 0L }
+            if (sorted.isEmpty()) {
+                list.addView(txt("لسه مفيش محادثات. افتح بروفايل صديق وابدأ مراسلته.", 14f, C.muted)
+                    .apply { setPadding(dp(8), dp(24), dp(8), dp(24)) })
+                return
+            }
+            sorted.forEach { chat ->
+                val participants = chat.get("participantUids") as? List<*> ?: emptyList<Any>()
+                val otherUid = participants.filterIsInstance<String>().firstOrNull { it != current.uid }
+                    ?: listOf(current.uid, chat.id.substringAfter(current.uid + "_")).lastOrNull()
+                    ?: return@forEach
+                db.collection("users").document(otherUid).get()
+                    .addOnSuccessListener { profile ->
+                        if (!profile.exists()) return@addOnSuccessListener
                         val row = LinearLayout(this).apply {
                             orientation = LinearLayout.HORIZONTAL
                             gravity = Gravity.CENTER_VERTICAL
@@ -1657,24 +1671,22 @@ class MainActivity : Activity() {
                         })
                         row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
                         val meta = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
-                        val dot = txt("●", 12f, if (isRecentlyOnline(profile)) 0xFF20C76A.toInt() else 0xFFE05252.toInt())
-                        meta.addView(dot)
+                        meta.addView(txt("●", 12f, if (isRecentlyOnline(profile)) 0xFF20C76A.toInt() else 0xFFE05252.toInt()))
                         meta.addView(txt(formatChatTime(chat.getTimestamp("lastMessageAt")), 11f, C.muted))
-                        row.addView(meta)
                         list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
-                        db.collection("users").document(otherUid).addSnapshotListener { updated, profileError ->
-                            if (profileError != null) {
-                                android.util.Log.e("DOOSHAT_CHAT_LIST", "Partner profile listener failed: $otherUid", profileError)
-                            }
-                            if (updated != null && dot.parent != null)
-                                dot.setTextColor(if (isRecentlyOnline(updated)) 0xFF20C76A.toInt() else 0xFFE05252.toInt())
-                        }
                     }
-                    .addOnFailureListener { profileError ->
-                        android.util.Log.e("DOOSHAT_CHAT_LIST", "Partner profile fetch failed: $otherUid", profileError)
+                    .addOnFailureListener { error ->
+                        android.util.Log.e("DOOSHAT_CHAT_LIST", "Partner profile fetch failed: $otherUid", error)
                     }
-                }
             }
+        }
+
+        root.addView(pullToRefresh(scroll) {
+            loadPrivateChats()
+            toast("جاري تحديث المحادثات")
+        }, LinearLayout.LayoutParams(-1, 0, 1f))
+        showScreen(root)
+        loadPrivateChats()
     }
 
     private fun openChat(otherUid: String) {
