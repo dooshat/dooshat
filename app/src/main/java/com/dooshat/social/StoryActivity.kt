@@ -435,11 +435,11 @@ class StoryActivity : Activity() {
         val frame = previewOverlay?.parent as? FrameLayout ?: return
         if (frame.findViewWithTag<EditText>("dooshat_inline_story_text") != null) return
         val preview = previewOverlay ?: return
-        preview.background = GradientDrawable().apply { setColor(0x332FFFFFF); setStroke(dp(1), green); cornerRadius = dp(8).toFloat() }
+        preview.background = GradientDrawable().apply { setColor(0x33FFFFFF.toInt()); setStroke(dp(1), green); cornerRadius = dp(8).toFloat() }
         preview.visibility = View.INVISIBLE
         val input = EditText(this).apply {
             tag = "dooshat_inline_story_text"
-            setText(overlay?.text?.toString().orEmpty())
+            setText(overlay?.getText()?.toString().orEmpty())
             setTextColor(overlayColor); textSize = overlaySize; setSingleLine(false)
             minWidth = dp(120); maxWidth = frame.width * 4 / 5
             setPadding(dp(8), dp(5), dp(8), dp(5))
