@@ -278,8 +278,17 @@ service cloud.firestore {
           && request.resource.data.senderUid == resource.data.senderUid
           && request.resource.data.recipientUid == resource.data.recipientUid
           && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.deletedFor is list
+          && request.auth.uid in request.resource.data.deletedFor
+          && request.resource.data.deletedFor.hasAll(
+            resource.data.get('deletedFor', [])
+          )
           && request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['deleted', 'text'])
+            .hasOnly([
+              'deleted', 'text', 'deletedFor', 'imageData', 'audioData',
+              'fileData', 'fileName', 'mimeType', 'contactName',
+              'contactPhone', 'latitude', 'longitude', 'mediaType'
+            ])
         );
       allow delete: if false;
     }
