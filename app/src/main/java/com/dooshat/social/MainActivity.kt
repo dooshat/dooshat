@@ -77,6 +77,7 @@ class MainActivity : Activity() {
     private var resendToken: PhoneAuthProvider.ForceResendingToken? = null
     private var phoneNumber: String = ""
     private val updateExecutor = Executors.newSingleThreadExecutor()
+    private val chatWallpaperCache = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
     private var pendingUpdateFile: File? = null
     private var updateProgressPanel: LinearLayout? = null
     private var updateProgressBar: ProgressBar? = null
@@ -2015,6 +2016,89 @@ class MainActivity : Activity() {
             }
     }
 
+    private fun chatWallpaperUrl(index: Int): String? = when (index) {
+        1 -> "https://raw.githubusercontent.com/dooshat/dooshat/main/1798046406939.jpg"
+        2 -> "https://raw.githubusercontent.com/dooshat/dooshat/main/1798046420835.jpg"
+        3 -> "https://raw.githubusercontent.com/dooshat/dooshat/main/1798046425000.jpg"
+        4 -> "https://raw.githubusercontent.com/dooshat/dooshat/main/1798046478167.jpg"
+        5 -> "https://raw.githubusercontent.com/dooshat/dooshat/main/1798046481112.jpg"
+        6 -> "https://raw.githubusercontent.com/dooshat/dooshat/main/1798046483535.jpg"
+        7 -> "https://raw.githubusercontent.com/dooshat/dooshat/main/1798046486520.jpg"
+        8 -> "https://raw.githubusercontent.com/dooshat/dooshat/main/1798046486520.jpg"
+        else -> null
+    }
+
+    private fun loadChatWallpaper(target: ImageView, url: String) {
+        target.tag = url
+        val cached = chatWallpaperCache[url]
+        if (cached != null) { target.setImageBitmap(cached); return }
+        Thread {
+            val bitmap = try {
+                val connection = URL(url).openConnection().apply { connectTimeout = 8000; readTimeout = 12000 }
+                connection.getInputStream().use { BitmapFactory.decodeStream(it) }
+            } catch (_: Exception) { null }
+            if (bitmap != null) {
+                chatWallpaperCache[url] = bitmap
+                handler.post { if (target.tag == url) target.setImageBitmap(bitmap) }
+            }
+        }.start()
+    }
+
+    private fun chatWallpaperDialog(chatId: String) {
+        val current = getSharedPreferences("dooshat_chat_themes", MODE_PRIVATE).getInt(chatId, 0)
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(10), dp(14), dp(8)); setBackgroundColor(C.bg) }
+        root.addView(txt("اختار خلفية المحادثة", 17f, C.white, true))
+        root.addView(txt("8 خلفيات جديدة — اضغط على الصورة لتطبيقها", 12f, C.muted), LinearLayout.LayoutParams(-1, dp(30)))
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(grid) }
+        for (start in 1..8 step 2) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; }
+            for (number in start..minOf(start + 1, 8)) {
+                val url = chatWallpaperUrl(number) ?: continue
+                val card = FrameLayout(this).apply {
+                    background = GradientDrawable().apply { shape = GradientDrawable.RECTANGLE; cornerRadius = dp(18).toFloat(); setColor(0xFF263449.toInt()) }
+                    clipToOutline = true
+                    isClickable = true
+                    isFocusable = true
+                }
+                val preview = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; contentDescription = "الخلفية رقم $number"; background = card.background; clipToOutline = true }
+                card.addView(preview, FrameLayout.LayoutParams(-1, -1))
+                val numberLabel = TextView(this).apply {
+                    text = number.toString()
+                    textSize = 13f
+                    setTextColor(Color.WHITE)
+                    gravity = Gravity.CENTER
+                    setPadding(dp(11), dp(5), dp(11), dp(5))
+                    background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(0xCC101820.toInt()) }
+                }
+                val labelParams = FrameLayout.LayoutParams(dp(34), dp(32), Gravity.BOTTOM or Gravity.END).apply { rightMargin = dp(8); bottomMargin = dp(8) }
+                card.addView(numberLabel, labelParams)
+                if (current == number) card.foreground = GradientDrawable().apply { cornerRadius = dp(18).toFloat(); setStroke(dp(3), C.blue) }
+                loadChatWallpaper(preview, url)
+                card.setOnClickListener {
+                    getSharedPreferences("dooshat_chat_themes", MODE_PRIVATE).edit().putInt(chatId, number).apply()
+                    toast("تم تطبيق الخلفية رقم $number")
+                    (card.parent as? View)?.let { }
+                    val dialog = (root.parent as? View)?.let { null }
+                    reopenPrivateChat(chatId)
+                }
+                row.addView(card, LinearLayout.LayoutParams(0, dp(112), 1f).apply {
+                    if (number % 2 == 1) marginEnd = dp(6) else marginStart = dp(6)
+                    bottomMargin = dp(12)
+                })
+            }
+            grid.addView(row)
+        }
+        val dialog = android.app.AlertDialog.Builder(this).setView(root).setNegativeButton("إغلاق", null).create()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.show()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+    }
+
+    private fun reopenPrivateChat(chatId: String) {
+        val other = chatId.split("_").firstOrNull { it != auth.currentUser?.uid }
+        if (other != null) openChat(other)
+    }
     private fun chatTheme(chatId: String): ChatTheme {
         val index = getSharedPreferences("dooshat_chat_themes", MODE_PRIVATE).getInt(chatId, 0)
         return when (index) {
@@ -2036,21 +2120,17 @@ class MainActivity : Activity() {
             .setTitle(if (isGroup) "إعدادات المجموعة" else "إعدادات المحادثة الخاصة")
             .setItems(arrayOf("تغيير مظهر المحادثة", "إدارة الرسائل", "الخصوصية والوسائط")) { _, choice ->
                 when (choice) {
-                    0 -> android.app.AlertDialog.Builder(this)
+                    0 -> if (isGroup) android.app.AlertDialog.Builder(this)
                         .setTitle("اختار مظهر المحادثة")
                         .setSingleChoiceItems(themes, current) { dialog, which ->
                             getSharedPreferences("dooshat_chat_themes", MODE_PRIVATE).edit().putInt(chatId, which).apply()
                             dialog.dismiss()
-                            toast("تم تغيير سكن المحادثة على جهازك")
-                            if (isGroup) {
-                                db.collection("groups").document(chatId).get().addOnSuccessListener { doc ->
-                                    openGroupChat(chatId, doc.getString("name") ?: "مجموعة")
-                                }
-                            } else {
-                                val other = chatId.split("_").firstOrNull { it != auth.currentUser?.uid }
-                                if (other != null) openChat(other)
+                            toast("تم تغيير مظهر المجموعة")
+                            db.collection("groups").document(chatId).get().addOnSuccessListener { doc ->
+                                openGroupChat(chatId, doc.getString("name") ?: "مجموعة")
                             }
                         }.setNegativeButton("إلغاء", null).show()
+                    else chatWallpaperDialog(chatId)
                     1 -> android.app.AlertDialog.Builder(this)
                         .setTitle("إدارة الرسائل")
                         .setMessage("لحذف رسالة أرسلتها لدى الطرفين، اضغط ضغطة مطولة على الرسالة ثم اختر «حذف لدى الجميع». ستظهر عبارة «تم حذف هذه الرسالة» دون إظهار المحتوى.")
@@ -3402,8 +3482,13 @@ class MainActivity : Activity() {
             }
         }
         val messages = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val scroll = ScrollView(this).apply { addView(messages) }
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(12) })
+        val scroll = ScrollView(this).apply { setBackgroundColor(Color.TRANSPARENT); addView(messages) }
+        val chatArea = FrameLayout(this)
+        val wallpaper = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0.34f; setBackgroundColor(chatTheme(chatId).background) }
+        chatArea.addView(wallpaper, FrameLayout.LayoutParams(-1, -1))
+        chatWallpaperUrl(getSharedPreferences("dooshat_chat_themes", MODE_PRIVATE).getInt(chatId, 0))?.let { loadChatWallpaper(wallpaper, it) }
+        chatArea.addView(scroll, FrameLayout.LayoutParams(-1, -1))
+        root.addView(chatArea, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(12) })
         activeChatId = chatId
         activeChatRecipient = otherUid
         activeChatIsGroup = false
