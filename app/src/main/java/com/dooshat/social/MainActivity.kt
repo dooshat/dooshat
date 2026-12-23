@@ -247,7 +247,7 @@ class MainActivity : Activity() {
             }
         }
         icon.addView(ImageView(this).apply {
-            setImageResource(R.drawable.dooshat_logo)
+            setImageResource(brandLogoResource())
             scaleType = ImageView.ScaleType.FIT_CENTER
             setPadding(dp(12), dp(12), dp(12), dp(12))
         }, FrameLayout.LayoutParams(dp(86), dp(86), Gravity.CENTER))
@@ -375,27 +375,30 @@ class MainActivity : Activity() {
     }
 
 
+    private fun brandLogoResource(): Int =
+        if (C.darkMode) R.drawable.dooshat_logo_black else R.drawable.dooshat_logo_white
+
     private fun splash() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setBackgroundColor(C.bg)
+        val dark = C.darkMode
+        window.setFlags(
+            android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN,
+            android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN
+        )
+        window.decorView.systemUiVisibility = (
+            View.SYSTEM_UI_FLAG_FULLSCREEN or
+            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        )
+        val root = FrameLayout(this).apply {
+            setBackgroundColor(if (dark) Color.BLACK else Color.WHITE)
         }
-        root.addView(ImageView(this).apply { setImageResource(R.drawable.dooshat_logo); scaleType = ImageView.ScaleType.FIT_CENTER }, LinearLayout.LayoutParams(dp(210), dp(210)))
-        root.addView(txt("DOOSHAT", 30f, C.white, true).apply {
-            gravity = Gravity.CENTER
-            letterSpacing = 0.18f
-        }, LinearLayout.LayoutParams(-1, dp(48)))
-        root.addView(txt("مساحتك للتواصل", 16f, C.silver).apply {
-            gravity = Gravity.CENTER
-        }, LinearLayout.LayoutParams(-1, dp(32)))
-        val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            isIndeterminate = true
-            indeterminateTintList = android.content.res.ColorStateList.valueOf(C.blue)
-        }
-        root.addView(progress, LinearLayout.LayoutParams(dp(112), dp(3)).apply { topMargin = dp(30) })
+        root.addView(ImageView(this).apply {
+            setImageResource(brandLogoResource())
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            adjustViewBounds = true
+        }, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
         showScreen(root)
-        handler.postDelayed({ routeAfterSplash() }, 2300)
+        handler.postDelayed({ routeAfterSplash() }, 1800)
     }
 
     private fun isEmailVerificationExempt(user: com.google.firebase.auth.FirebaseUser, callback: (Boolean) -> Unit) {
@@ -413,6 +416,10 @@ class MainActivity : Activity() {
     }
 
     private fun routeAfterSplash() {
+        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+        window.statusBarColor = C.bg
+        window.navigationBarColor = C.bg
         screenStack.clear()
         val current = auth.currentUser
         if (current != null && current.email != null && !current.isEmailVerified) {
@@ -4077,7 +4084,7 @@ class MainActivity : Activity() {
                     val bitmap = decodeProfileImage(item.getString("photoData"))
                     if (bitmap != null) avatar.setImageBitmap(bitmap)
                     else {
-                        avatar.setImageResource(R.drawable.dooshat_logo)
+                        avatar.setImageResource(brandLogoResource())
                         val commenterUid = item.getString("uid")
                         if (!commenterUid.isNullOrBlank()) {
                             db.collection("users").document(commenterUid).get().addOnSuccessListener { profile ->
