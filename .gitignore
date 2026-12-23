@@ -1,0 +1,25 @@
+# Local Android/Gradle state
+.gradle/
+**/build/
+local.properties
+
+# Signing material and private credentials
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+*.mobileprovision
+service-account*.json
+*-service-account*.json
+secrets/
+.env
+.env.*
+!.env.example
+
+# IDE / OS
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
