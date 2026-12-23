@@ -1069,7 +1069,12 @@ class MainActivity : Activity() {
                     when (label) {
                         "حسابي" -> accountScreen()
                         "تعديل الملف الشخصي" -> auth.currentUser?.uid?.let { editProfileScreen(it) }
-                        else -> simpleSection(label, "إعدادات هذا القسم سيتم تفعيلها في المراحل القادمة.")
+                        "الخصوصية" -> privacySettingsScreen()
+                        "الأمان وتسجيل الدخول" -> securitySettingsScreen()
+                        "الإشعارات" -> notificationsScreen()
+                        "حظر المستخدمين" -> blockedUsersScreen()
+                        "المساعدة والإبلاغ" -> helpSettingsScreen()
+                        "حول DOOSHAT" -> aboutSettingsScreen()
                     }
                 }
             }
@@ -1153,7 +1158,11 @@ class MainActivity : Activity() {
         val visibility = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
                 listOf("عام — الكل يقدر يشوفه", "الأصدقاء فقط", "خاص — أنا فقط"))
-            setSelection(0)
+            setSelection(when (getSharedPreferences("dooshat_settings", MODE_PRIVATE).getString("default_post_visibility", "public")) {
+                "friends" -> 1
+                "private" -> 2
+                else -> 0
+            })
         }
         card.addView(txt("مين يقدر يشوف المنشور؟", 12f, C.silver).apply { setPadding(0, dp(10), 0, dp(4)) })
         card.addView(visibility, LinearLayout.LayoutParams(-1, dp(44)))
@@ -1250,30 +1259,39 @@ class MainActivity : Activity() {
         }
         if (message.isNotBlank()) card.addView(txt(message, 14f, C.silver).apply { setPadding(0, dp(14), 0, dp(8)) })
         decodeProfileImage(imageData)?.let { bitmap ->
+            val availableWidth = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt() - 60
+            val imageHeight = (availableWidth.toFloat() * bitmap.height / bitmap.width)
+                .toInt().coerceIn(dp(180), dp(420))
             val image = ImageView(this).apply {
                 setImageBitmap(bitmap)
-                // عرض الصورة بكامل عرض الشاشة مع الحفاظ على أبعادها الأصلية.
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 adjustViewBounds = false
                 setOnClickListener { showImageViewer(bitmap, postId, message) }
             }
-            card.addView(image, LinearLayout.LayoutParams(-1, dp(290)).apply {
-                leftMargin = -dp(30)
-                rightMargin = -dp(30)
+            card.addView(image, LinearLayout.LayoutParams(-1, imageHeight).apply {
                 topMargin = dp(8)
-                bottomMargin = dp(10)
+                bottomMargin = dp(8)
             })
         }
         card.addView(View(this).apply { setBackgroundColor(C.panel) }, LinearLayout.LayoutParams(-1, dp(1)))
-        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            minimumHeight = dp(48)
+            setPadding(dp(4), 0, dp(4), 0)
+            background = shape(C.panel, if (C.darkMode) 0xFF344B48.toInt() else 0xFFE1EDE6.toInt(), 1)
+        }
         val likeButton = TextView(this).apply { text = "♡ إعجاب"; textSize = 12f; gravity = Gravity.CENTER; setTextColor(C.muted) }
         val likeRef = db.collection("posts").document(postId).collection("likes").document(auth.currentUser?.uid ?: "_")
         likeRef.get().addOnSuccessListener { liked -> likeButton.text = if (liked.exists()) "♥ أعجبني" else "♡ إعجاب"; likeButton.setTextColor(if (liked.exists()) C.blue else C.muted) }
         likeButton.setOnClickListener { toggleLike(postId, likeButton) }
         actions.addView(likeButton, LinearLayout.LayoutParams(0, dp(42), 1f))
         actions.addView(TextView(this).apply { text = "◯ تعليق"; textSize = 12f; gravity = Gravity.CENTER; setTextColor(C.muted); setOnClickListener { commentsDialog(postId) } }, LinearLayout.LayoutParams(0, dp(42), 1f))
-        actions.addView(TextView(this).apply { text = "↗ مشاركة"; textSize = 12f; gravity = Gravity.CENTER; setTextColor(C.muted); setOnClickListener { toast("مشاركة المنشور هتتضاف لاحقًا") } }, LinearLayout.LayoutParams(0, dp(42), 1f))
-        card.addView(actions)
+        actions.addView(TextView(this).apply {
+            text = "↗ مشاركة"; textSize = 12f; gravity = Gravity.CENTER; setTextColor(C.muted)
+            setOnClickListener { sharePost(author, message, postId) }
+        }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        card.addView(actions, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(7) })
         return card
     }
 
@@ -2907,11 +2925,105 @@ class MainActivity : Activity() {
                     "الإشعارات" -> notificationsScreen()
                     "حظر المستخدمين" -> blockedUsersScreen()
                     "تعديل الملف الشخصي" -> auth.currentUser?.uid?.let { editProfileScreen(it) }
-                    else -> simpleSection(item, "هذا القسم يحتاج إعدادات إضافية.")
+                    "الخصوصية" -> privacySettingsScreen()
+                    "الأمان وتسجيل الدخول" -> securitySettingsScreen()
+                    "المساعدة والإبلاغ" -> helpSettingsScreen()
+                    "حول DOOSHAT" -> aboutSettingsScreen()
                 }
             }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(9) })
         }
         root.addView(action("رجوع") { accountScreen() }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(16) }); showScreen(root)
+    }
+
+    private fun privacySettingsScreen() {
+        val prefs = getSharedPreferences("dooshat_settings", MODE_PRIVATE)
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(12), dp(20), dp(20)); setBackgroundColor(C.bg) }
+        root.addView(homeShortcut())
+        root.addView(txt("الخصوصية", 23f, C.white, true))
+        root.addView(txt("اختار الجمهور الافتراضي للمنشورات الجديدة. تقدر تغيّر الجمهور لكل منشور وقت النشر.", 13f, C.silver).apply { setPadding(0, dp(8), 0, dp(12)) })
+        val audience = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("عام — الكل يقدر يشوفه", "الأصدقاء فقط", "خاص — أنا فقط"))
+            setSelection(when (prefs.getString("default_post_visibility", "public")) { "friends" -> 1; "private" -> 2; else -> 0 })
+        }
+        root.addView(audience, LinearLayout.LayoutParams(-1, dp(48)))
+        root.addView(action("حفظ إعداد الخصوصية") {
+            val value = when (audience.selectedItemPosition) { 1 -> "friends"; 2 -> "private"; else -> "public" }
+            prefs.edit().putString("default_post_visibility", value).apply()
+            toast("تم حفظ جمهور المنشورات الافتراضي")
+        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+        root.addView(action("إدارة المستخدمين المحظورين") { blockedUsersScreen() }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+        root.addView(action("رجوع للإعدادات") { settingsScreen() }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(16) })
+        showScreen(root)
+    }
+
+    private fun securitySettingsScreen() {
+        val user = auth.currentUser ?: run { loginScreen(); return }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(12), dp(20), dp(20)); setBackgroundColor(C.bg) }
+        root.addView(homeShortcut())
+        root.addView(txt("الأمان وتسجيل الدخول", 23f, C.white, true))
+        root.addView(txt("الحساب: " + (user.email ?: user.phoneNumber ?: "حساب DOOSHAT"), 13f, C.silver).apply { setPadding(0, dp(10), 0, dp(18)) })
+        if (!user.email.isNullOrBlank()) {
+            root.addView(action("إرسال رابط إعادة تعيين كلمة المرور") {
+                auth.sendPasswordResetEmail(user.email!!)
+                    .addOnSuccessListener { toast("تم إرسال رابط تغيير كلمة المرور إلى بريدك") }
+                    .addOnFailureListener { e -> toast(e.localizedMessage ?: "تعذر إرسال رابط إعادة التعيين") }
+            }, LinearLayout.LayoutParams(-1, dp(50)))
+        } else {
+            root.addView(txt("هذا الحساب مسجل برقم هاتف، لذلك لا يتوفر تغيير كلمة المرور بالبريد لهذا الحساب.", 13f, C.silver).apply { setPadding(0, 0, 0, dp(12)) })
+        }
+        root.addView(action("تسجيل الخروج") {
+            android.app.AlertDialog.Builder(this).setTitle("تسجيل الخروج")
+                .setMessage("هل تريد تسجيل الخروج من هذا الجهاز؟")
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("تسجيل الخروج") { _, _ -> auth.signOut(); screenStack.clear(); loginScreen() }
+                .show()
+        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(12) })
+        root.addView(action("رجوع للإعدادات") { settingsScreen() }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(16) })
+        showScreen(root)
+    }
+
+    private fun helpSettingsScreen() {
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(12), dp(20), dp(20)); setBackgroundColor(C.bg) }
+        root.addView(homeShortcut())
+        root.addView(txt("المساعدة والإبلاغ", 23f, C.white, true))
+        root.addView(txt("لو عندك مشكلة، تقدر تبعت وصفها من خلال تطبيق البريد أو أي تطبيق مشاركة على جهازك.", 13f, C.silver).apply { setPadding(0, dp(10), 0, dp(14)) })
+        root.addView(action("إرسال بلاغ أو ملاحظة") {
+            val report = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, "ملاحظة أو بلاغ عن DOOSHAT")
+                putExtra(Intent.EXTRA_TEXT, "بلاغ أو ملاحظة عن تطبيق DOOSHAT\nالإصدار: " + BuildConfig.VERSION_NAME + "\n\nاكتب تفاصيل المشكلة هنا:")
+            }
+            try { startActivity(Intent.createChooser(report, "إرسال ملاحظة")) }
+            catch (_: Exception) { toast("لا يوجد تطبيق مناسب لإرسال البلاغ") }
+        }, LinearLayout.LayoutParams(-1, dp(50)))
+        root.addView(action("رجوع للإعدادات") { settingsScreen() }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(16) })
+        showScreen(root)
+    }
+
+    private fun aboutSettingsScreen() {
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(12), dp(20), dp(20)); setBackgroundColor(C.bg) }
+        root.addView(homeShortcut())
+        root.addView(txt("حول DOOSHAT", 23f, C.white, true))
+        root.addView(txt("DOOSHAT — مساحتك للتواصل والمشاركة", 15f, C.silver, true).apply { setPadding(0, dp(12), 0, dp(8)) })
+        root.addView(txt("الإصدار " + BuildConfig.VERSION_NAME, 13f, C.muted))
+        root.addView(txt("منصة للتواصل ومشاركة المنشورات والصور والرسائل.", 13f, C.silver).apply { setPadding(0, dp(10), 0, dp(16)) })
+        root.addView(action("رجوع للإعدادات") { settingsScreen() }, LinearLayout.LayoutParams(-1, dp(48)))
+        showScreen(root)
+    }
+
+    private fun sharePost(author: String, message: String, postId: String) {
+        val shareText = buildString {
+            append("منشور من ").append(author).append(" على DOOSHAT")
+            if (message.isNotBlank()) append("\n\n").append(message)
+            append("\n\nمعرّف المنشور: ").append(postId)
+        }
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, shareText)
+        }
+        try { startActivity(Intent.createChooser(send, "مشاركة المنشور")) }
+        catch (_: Exception) { toast("لا يوجد تطبيق متاح للمشاركة") }
     }
 
     private fun adminScreen() {
