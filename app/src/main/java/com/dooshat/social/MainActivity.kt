@@ -2162,67 +2162,55 @@ class MainActivity : Activity() {
         markIncomingMessagesDelivered(current.uid)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(12))
+            setPadding(dp(10), dp(4), dp(10), dp(4))
             setBackgroundColor(if (C.darkMode) 0xFF101820.toInt() else 0xFFF4F7F5.toInt())
         }
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            background = shape(C.panel, if (C.darkMode) 0xFF3B5149.toInt() else 0xFFD1E2D8.toInt(), 1)
-            elevation = dp(5).toFloat()
+            setPadding(dp(4), dp(1), dp(4), dp(1))
         }
         topBar.addView(ImageView(this).apply {
             setImageResource(R.mipmap.ic_launcher)
             scaleType = ImageView.ScaleType.FIT_CENTER
             setPadding(dp(2), dp(2), dp(2), dp(2))
-        }, LinearLayout.LayoutParams(dp(44), dp(44)))
-        val titleBlock = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, 0, 0) }
+        }, LinearLayout.LayoutParams(dp(36), dp(36)))
+        val titleBlock = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), 0, 0, 0) }
         titleBlock.addView(txt("DOOSHAT", 17f, C.white, true))
-        titleBlock.addView(txt("المحادثات والرسائل", 11f, C.muted))
         topBar.addView(titleBlock, LinearLayout.LayoutParams(0, -2, 1f))
         topBar.addView(topIcon("⌂") { home() })
         topBar.addView(topIcon("⚙") { settingsScreen() })
-        root.addView(topBar, LinearLayout.LayoutParams(-1, dp(62)).apply { bottomMargin = dp(10) })
-        root.addView(View(this).apply {
-            setBackgroundColor(if (C.darkMode) 0xFF344B48.toInt() else 0xFFD3E2D9.toInt())
-        }, LinearLayout.LayoutParams(-1, dp(1)).apply { bottomMargin = dp(10) })
-        root.addView(txt("الأصدقاء", 15f, C.white, true).apply { setPadding(dp(2), 0, dp(2), dp(6)) })
-        root.addView(txt("آخر محادثاتك وحالة اتصال أصدقائك", 12f, C.muted).apply { setPadding(dp(2), 0, dp(2), dp(8)) })
-        val friendsCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-            background = shape(C.panel, if (C.darkMode) 0xFF344B48.toInt() else 0xFFDCE9E1.toInt(), 1)
-            elevation = dp(3).toFloat()
-        }
-        val friendsStrip = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val friendsStripScroll = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(friendsStrip)
-        }
-        friendsCard.addView(friendsStripScroll, LinearLayout.LayoutParams(-1, dp(82)))
-        root.addView(friendsCard, LinearLayout.LayoutParams(-1, dp(100)).apply { bottomMargin = dp(12) })
-        val chatsHeading = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            addView(txt("كل المحادثات", 16f, C.white, true), LinearLayout.LayoutParams(0, dp(36), 1f))
-            addView(txt("رسائلك الخاصة", 11f, C.muted))
-        }
-        root.addView(chatsHeading)
+        root.addView(topBar, LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(3) })
+
         val chatSearch = EditText(this).apply {
             hint = "ابحث عن محادثة أو رسالة..."
             textSize = 13f
             setSingleLine(true)
             setTextColor(C.white)
             setHintTextColor(C.muted)
-            background = shape(C.panel, if (C.darkMode) 0xFF344A5D.toInt() else 0xFFDCE8E1.toInt(), 1)
-            setPadding(dp(13), 0, dp(13), 0)
+            background = shape(C.panel, if (C.darkMode) 0xFF40594F.toInt() else 0xFFD0E1D7.toInt(), 1)
+            setPadding(dp(12), 0, dp(12), 0)
         }
-        chatSearch.background = shape(C.panel, if (C.darkMode) 0xFF40594F.toInt() else 0xFFD0E1D7.toInt(), 1)
-        root.addView(chatSearch, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(12) })
+        root.addView(chatSearch, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(5) })
+        root.addView(txt("الأصدقاء", 12f, C.muted, true).apply {
+            setPadding(dp(3), 0, dp(3), dp(2))
+        })
+        val friendsStrip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val friendsStripScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            addView(friendsStrip)
+        }
+        root.addView(friendsStripScroll, LinearLayout.LayoutParams(-1, dp(82)).apply { bottomMargin = dp(3) })
+        val chatsHeading = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(txt("المحادثات", 14f, C.white, true), LinearLayout.LayoutParams(0, dp(28), 1f))
+        }
+        root.addView(chatsHeading)
         loadFriendUids(current.uid) { friendUids ->
             friendsStrip.removeAllViews()
             if (friendUids.isEmpty()) {
@@ -2236,19 +2224,19 @@ class MainActivity : Activity() {
                         gravity = Gravity.CENTER
                         setPadding(dp(5), 0, dp(5), 0)
                     }
-                    item.addView(friendAvatar(friendUid, 56) { openChat(friendUid) })
+                    item.addView(friendAvatar(friendUid, 50) { openChat(friendUid) })
                     val name = txt("...", 10f, C.white, true).apply {
                         gravity = Gravity.CENTER
                         maxLines = 1
                     }
-                    item.addView(name, LinearLayout.LayoutParams(dp(68), dp(22)))
+                    item.addView(name, LinearLayout.LayoutParams(dp(64), dp(18)))
                     db.collection("users").document(friendUid).addSnapshotListener { profile, _ ->
                         if (profile != null && profile.exists()) {
                             name.text = profile.getString("displayName") ?: "صديق"
                             name.setTextColor(if (isRecentlyOnline(profile)) 0xFF20C76A.toInt() else C.white)
                         }
                     }
-                    friendsStrip.addView(item, LinearLayout.LayoutParams(dp(72), -2))
+                    friendsStrip.addView(item, LinearLayout.LayoutParams(dp(68), -2))
                 }
             }
         }
@@ -2274,14 +2262,14 @@ class MainActivity : Activity() {
                         val row = LinearLayout(this).apply {
                             orientation = LinearLayout.HORIZONTAL
                             gravity = Gravity.CENTER_VERTICAL
-                            setPadding(dp(12), dp(11), dp(12), dp(11))
+                            setPadding(dp(6), dp(7), dp(6), dp(7))
                             background = shape(if (C.darkMode) 0xFF1C2A33.toInt() else 0xFFFFFFFF.toInt(), if (C.darkMode) 0xFF496457.toInt() else 0xFFCADDD1.toInt(), 1)
                             elevation = dp(5).toFloat()
                             minimumHeight = dp(82)
                             isClickable = true
                             setOnClickListener { openChat(otherUid) }
                         }
-                        row.addView(friendAvatar(otherUid, 54) { openChat(otherUid) }, LinearLayout.LayoutParams(dp(54), dp(54)).apply { marginEnd = dp(12) })
+                        row.addView(friendAvatar(otherUid, 48) { openChat(otherUid) }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(10) })
                         val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                         info.addView(txt(profile.getString("displayName") ?: "مستخدم DOOSHAT", 15f, C.white, true))
                         info.addView(View(this).apply {
