@@ -8,6 +8,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.media.MediaPlayer
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -229,6 +230,17 @@ class StoryActivity : Activity() {
         box.addView(label(data["caption"] as? String ?: "", 15f, Color.WHITE, true))
         box.addView(label(data["overlayText"] as? String ?: "", 20f, Color.WHITE, true).apply { gravity = Gravity.CENTER })
         val url = data["mediaUrl"] as? String ?: ""
+        var musicPlayer: MediaPlayer? = null
+        val audioUrl = data["musicUrl"] as? String
+        if (!audioUrl.isNullOrBlank()) {
+            try {
+                musicPlayer = MediaPlayer().apply {
+                    setDataSource(audioUrl)
+                    setOnPreparedListener { it.isLooping = true; it.start() }
+                    prepareAsync()
+                }
+            } catch (_: Exception) { musicPlayer?.release(); musicPlayer = null }
+        }
         if (data["mediaType"] == "video") {
             val video = VideoView(this)
             box.addView(video, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -243,16 +255,22 @@ class StoryActivity : Activity() {
         val row = LinearLayout(this).apply { gravity = Gravity.CENTER }
         row.addView(btn("👍 إعجاب") {
             val uid = auth.currentUser?.uid ?: return@btn
-            db.collection("stories").document(id).collection("likes").document(uid)
-                .set(mapOf("uid" to uid, "createdAt" to FieldValue.serverTimestamp()))
-                .addOnSuccessListener { toast("تم تسجيل الإعجاب") }
+            val likeRef = db.collection("stories").document(id).collection("likes").document(uid)
+            likeRef.get().addOnSuccessListener { liked ->
+                if (liked.exists()) likeRef.delete().addOnSuccessListener { toast("تم إلغاء الإعجاب") }
+                else likeRef.set(mapOf("uid" to uid, "createdAt" to FieldValue.serverTimestamp()))
+                    .addOnSuccessListener { toast("تم تسجيل الإعجاب") }
+            }
         })
         row.addView(btn("💬 رد") { reply(id) })
         row.addView(btn("إغلاق") { dialog.dismiss() })
         box.addView(row); dialog.setContentView(box); dialog.window?.setLayout(-1, -1); dialog.show()
+        dialog.setOnDismissListener { try { musicPlayer?.stop(); musicPlayer?.release() } catch (_: Exception) {} }
         val uid = auth.currentUser?.uid ?: return
-        db.collection("stories").document(id).collection("views").document(uid)
-            .set(mapOf("uid" to uid, "viewedAt" to FieldValue.serverTimestamp()))
+        val viewRef = db.collection("stories").document(id).collection("views").document(uid)
+        viewRef.get().addOnSuccessListener { viewed ->
+            if (!viewed.exists()) viewRef.set(mapOf("uid" to uid, "viewedAt" to FieldValue.serverTimestamp()))
+        }
     }
 
     private fun reply(id: String) {
