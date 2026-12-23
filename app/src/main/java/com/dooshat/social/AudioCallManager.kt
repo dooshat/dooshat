@@ -195,6 +195,7 @@ class AudioCallManager(
                                         callDocumentReady = true
                                         flushLocalCandidates()
                                         listenForRemoteCandidates("callerCandidates")
+                                        observeCallEnd()
                                         onStatus("المكالمة متصلة")
                                         callback(true, incomingCallId)
                                     }?.addOnFailureListener { error ->
@@ -260,6 +261,19 @@ class AudioCallManager(
                     cleanup()
                 }
                 "ended", "missed" -> {
+                    onStatus("انتهت المكالمة")
+                    cleanup()
+                }
+            }
+        }
+    }
+
+    private fun observeCallEnd() {
+        callListener?.remove()
+        callListener = callRef?.addSnapshotListener { snapshot, error ->
+            if (error != null || snapshot == null || !snapshot.exists()) return@addSnapshotListener
+            when (snapshot.getString("status")) {
+                "ended", "missed", "rejected" -> {
                     onStatus("انتهت المكالمة")
                     cleanup()
                 }
