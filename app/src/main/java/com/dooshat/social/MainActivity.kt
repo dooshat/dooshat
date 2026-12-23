@@ -1279,16 +1279,22 @@ class MainActivity : Activity() {
             background = shape(C.panel, if (C.darkMode) 0xFF344B48.toInt() else 0xFFE1EDE6.toInt(), 1)
         }
         val likeButton = TextView(this).apply {
-            text = "♥  إعجاب"; textSize = 14f; gravity = Gravity.CENTER
-            setTextColor(0xFFFF304F.toInt())
+            text = "♡"; textSize = 29f; gravity = Gravity.CENTER
+            setTextColor(C.muted)
+            contentDescription = "إعجاب"
         }
         val likeRef = db.collection("posts").document(postId).collection("likes").document(auth.currentUser?.uid ?: "_")
         likeRef.get().addOnSuccessListener { liked ->
-            likeButton.text = if (liked.exists()) "♥  أعجبني" else "♥  إعجاب"
-            likeButton.textSize = if (liked.exists()) 17f else 15f
-            likeButton.setTextColor(0xFFFF304F.toInt())
+            val reaction = liked.getString("reaction") ?: "like"
+            likeButton.text = if (liked.exists()) (reactionEmoji(reaction)) else "♡"
+            likeButton.textSize = 29f
+            likeButton.setTextColor(if (liked.exists()) reactionColor(reaction) else C.muted)
         }
         likeButton.setOnClickListener { toggleLike(postId, likeButton) }
+        likeButton.setOnLongClickListener {
+            showReactionPicker(postId, likeButton)
+            true
+        }
         actions.addView(likeButton, LinearLayout.LayoutParams(0, dp(42), 1f))
         val commentLabel = TextView(this).apply {
             text = "💬 تعليق"; textSize = 13f; gravity = Gravity.CENTER; setTextColor(C.muted)
@@ -1326,6 +1332,7 @@ class MainActivity : Activity() {
                 val data = hashMapOf<String, Any>(
                     "uid" to user.uid,
                     "authorName" to (profile.getString("displayName") ?: "مستخدم DOOSHAT"),
+                    "photoData" to (profile.getString("photoData") ?: ""),
                     "content" to value,
                     "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
                 )
@@ -1347,12 +1354,48 @@ class MainActivity : Activity() {
     }
 
 
+    private fun reactionEmoji(reaction: String): String = when (reaction) {
+        "love" -> "❤️"; "haha" -> "😂"; "wow" -> "😮"; "sad" -> "😢"; "angry" -> "😡"; else -> "👍"
+    }
+
+    private fun reactionColor(reaction: String): Int = when (reaction) {
+        "love" -> 0xFFFF304F.toInt(); "haha" -> 0xFFF5B942.toInt()
+        "wow" -> 0xFFF5B942.toInt(); "sad" -> 0xFF4D9DE0.toInt()
+        "angry" -> 0xFFE85D45.toInt(); else -> 0xFF3B82F6.toInt()
+    }
+
+    private fun applyPostReaction(postId: String, button: TextView, reaction: String) {
+        val user = auth.currentUser ?: run { loginScreen(); return }
+        val ref = db.collection("posts").document(postId).collection("likes").document(user.uid)
+        ref.set(hashMapOf("uid" to user.uid, "reaction" to reaction,
+            "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+            .addOnSuccessListener {
+                button.text = reactionEmoji(reaction)
+                button.textSize = 29f
+                button.setTextColor(reactionColor(reaction))
+                button.animate().scaleX(1.28f).scaleY(1.28f).setDuration(120).withEndAction {
+                    button.animate().scaleX(1f).scaleY(1f).setDuration(150).start()
+                }.start()
+            }.addOnFailureListener { toast("تعذر تسجيل التفاعل. انشر قواعد Firestore الجديدة") }
+    }
+
+    private fun showReactionPicker(postId: String, button: TextView) {
+        val labels = arrayOf("👍 لايك", "❤️ حب", "😂 ضحك", "😮 اندهاش", "😢 حزن", "😡 غضب")
+        val values = arrayOf("like", "love", "haha", "wow", "sad", "angry")
+        android.app.AlertDialog.Builder(this)
+            .setTitle("اختار تفاعلك")
+            .setItems(labels) { _, which -> applyPostReaction(postId, button, values[which]) }
+            .show()
+    }
+
     private fun toggleLike(postId: String, button: TextView) {
         val user = auth.currentUser ?: run { loginScreen(); return }
         val ref = db.collection("posts").document(postId).collection("likes").document(user.uid)
         ref.get().addOnSuccessListener { doc ->
-            if (doc.exists()) ref.delete().addOnSuccessListener { button.text = "♥  إعجاب"; button.textSize = 15f; button.setTextColor(0xFFFF304F.toInt()) }.addOnFailureListener { toast("تعذر إلغاء الإعجاب") }
-            else ref.set(hashMapOf("uid" to user.uid, "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())).addOnSuccessListener { button.text = "♥  أعجبني"; button.textSize = 17f; button.setTextColor(0xFFFF304F.toInt()) }.addOnFailureListener { toast("تعذر تسجيل الإعجاب. راجع قواعد Firestore") }
+            if (doc.exists()) ref.delete().addOnSuccessListener {
+                button.text = "♡"; button.textSize = 29f; button.setTextColor(C.muted)
+            }.addOnFailureListener { toast("تعذر إلغاء الإعجاب") }
+            else applyPostReaction(postId, button, "like")
         }.addOnFailureListener { toast("تعذر التحقق من الإعجاب") }
     }
 
@@ -1378,7 +1421,7 @@ class MainActivity : Activity() {
                 val message = input.text.toString().trim()
                 if (message.isBlank()) { toast("اكتب التعليق الأول"); return@setOnClickListener }
                 db.collection("users").document(user.uid).get().addOnSuccessListener { profile ->
-                    val data = hashMapOf<String, Any>("uid" to user.uid, "authorName" to (profile.getString("displayName") ?: "مستخدم DOOSHAT"), "content" to message, "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())
+                    val data = hashMapOf<String, Any>("uid" to user.uid, "authorName" to (profile.getString("displayName") ?: "مستخدم DOOSHAT"), "photoData" to (profile.getString("photoData") ?: ""), "content" to message, "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())
                     db.collection("posts").document(postId).collection("comments").add(data).addOnSuccessListener { input.setText(""); loadComments(); toast("تم إضافة تعليقك") }.addOnFailureListener { toast("تعذر إضافة التعليق. راجع قواعد Firestore") }
                 }.addOnFailureListener { toast("تعذر قراءة ملفك الشخصي") }
             }
@@ -3252,10 +3295,37 @@ class MainActivity : Activity() {
             .addOnSuccessListener { result ->
                 if (result.isEmpty) target.addView(txt("لسه مفيش تعليقات. اكتب أول تعليق.", 13f, C.silver))
                 result.documents.forEach { item ->
-                    val block = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(5), dp(8), dp(5)) }
-                    block.addView(txt(item.getString("authorName") ?: "مستخدم DOOSHAT", 13f, C.white, true))
-                    block.addView(txt(item.getString("content") ?: "", 13f, C.silver))
-                    target.addView(block)
+                    val block = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        layoutDirection = View.LAYOUT_DIRECTION_RTL
+                        setPadding(dp(10), dp(8), dp(10), dp(8))
+                        background = shape(C.panel, if (C.darkMode) 0xFF344B48.toInt() else 0xFFDCE9E1.toInt(), 1)
+                    }
+                    val header = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        layoutDirection = View.LAYOUT_DIRECTION_RTL
+                    }
+                    val avatar = ImageView(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(9) }
+                        scaleType = ImageView.ScaleType.CENTER_CROP
+                        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(C.bg) }
+                        clipToOutline = true
+                    }
+                    val bitmap = decodeProfileImage(item.getString("photoData"))
+                    if (bitmap != null) avatar.setImageBitmap(bitmap)
+                    else avatar.setImageResource(R.drawable.dooshat_logo)
+                    header.addView(avatar)
+                    header.addView(txt(item.getString("authorName") ?: "مستخدم DOOSHAT", 14f, C.white, true).apply {
+                        gravity = Gravity.CENTER_VERTICAL
+                    }, LinearLayout.LayoutParams(0, dp(38), 1f))
+                    block.addView(header)
+                    block.addView(txt(item.getString("content") ?: "", 14f, C.white).apply {
+                        setPadding(dp(47), dp(5), dp(4), dp(2))
+                    })
+                    target.addView(block, LinearLayout.LayoutParams(-1, -2).apply {
+                        bottomMargin = dp(7)
+                    })
                 }
             }.addOnFailureListener { e ->
                 target.addView(txt(e.localizedMessage ?: "تعذر تحميل التعليقات", 12f, 0xFFFFA0A0.toInt()))
