@@ -15,6 +15,7 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.media.MediaPlayer
+import android.media.MediaMetadataRetriever
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -221,7 +222,18 @@ class StoryActivity : Activity() {
         if (requestCode == 7201) {
             val mime = contentResolver.getType(uri) ?: ""
             if (!mime.startsWith("image/") && mime != "video/mp4") { toast("اختار صورة أو MP4"); return }
-            mediaUri = uri; mediaType = if (mime.startsWith("video/")) "video" else "image"
+            val isVideo = mime.startsWith("video/")
+            if (isVideo) {
+                val retriever = MediaMetadataRetriever()
+                try {
+                    retriever.setDataSource(this, uri)
+                    val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                    if (duration > 15000L) { toast("مدة فيديو الستوري لازم تكون 15 ثانية أو أقل"); return }
+                } catch (_: Exception) {
+                    toast("تعذر التأكد من مدة الفيديو"); return
+                } finally { try { retriever.release() } catch (_: Exception) {} }
+            }
+            mediaUri = uri; mediaType = if (isVideo) "video" else "image"
             toast("تم اختيار الوسائط")
         } else if (requestCode == 7202) {
             musicUri = uri; musicInfo?.text = "تم اختيار ملف صوت"
