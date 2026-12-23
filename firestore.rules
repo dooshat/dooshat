@@ -384,6 +384,12 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // السماح باستعلامات إيصال الرسائل الخاصة للمستلم فقط.
+    match /{path=**}/messages/{messageId} {
+      allow list: if request.auth != null
+        && resource.data.recipientUid == request.auth.uid;
+    }
+
     // منع الوصول لأي بيانات أخرى
     match /{document=**} {
       allow read, write: if false;
