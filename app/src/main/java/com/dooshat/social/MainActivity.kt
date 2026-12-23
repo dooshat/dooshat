@@ -3448,13 +3448,13 @@ class MainActivity : Activity() {
 
     private fun youtubeStoriesScreen() {
         val dialog = android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
-        val root = StorySwipeFrameLayout(this) { direction -> moveStory(direction) }
-        root.setBackgroundColor(0xFF000000.toInt())
         val batch = mutableListOf<YouTubeStory>()
         var currentIndex = 0
         var currentWeb: android.webkit.WebView? = null
         lateinit var renderStory: (Int) -> Unit
         lateinit var moveStory: (Int) -> Unit
+        val root = StorySwipeFrameLayout(this) { direction -> moveStory(direction) }
+        root.setBackgroundColor(0xFF000000.toInt())
 
         fun refillBatch() {
             batch.clear()
@@ -3480,7 +3480,6 @@ class MainActivity : Activity() {
         }
 
         renderStory = { index ->
-            if (index !in batch.indices) return@renderStory
             currentWeb?.let { old -> root.removeView(old); old.stopLoading(); old.destroy() }
             val story = batch[index]
             counter.text = "${index + 1} / 3"
@@ -3772,6 +3771,46 @@ class MainActivity : Activity() {
         updateExecutor.shutdownNow()
         super.onDestroy()
     }
+}
+
+private class StorySwipeFrameLayout(
+    context: android.content.Context,
+    private val onStorySwipe: (Int) -> Unit
+) : FrameLayout(context) {
+    private var downX = 0f
+    private var downY = 0f
+    private var swipeDirection = 0
+
+    override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = event.x
+                downY = event.y
+                swipeDirection = 0
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = event.x - downX
+                val dy = event.y - downY
+                if (kotlin.math.abs(dy) > dp(58) && kotlin.math.abs(dy) > kotlin.math.abs(dx) * 1.2f) {
+                    swipeDirection = if (dy < 0) 1 else -1
+                    return true
+                }
+            }
+        }
+        return super.onInterceptTouchEvent(event)
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_UP) {
+            if (swipeDirection != 0) onStorySwipe(swipeDirection)
+            swipeDirection = 0
+            return true
+        }
+        if (event.actionMasked == MotionEvent.ACTION_CANCEL) swipeDirection = 0
+        return true
+    }
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 }
 
 private class ZoomablePostImageView(context: android.content.Context) : ImageView(context) {
