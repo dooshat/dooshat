@@ -2201,7 +2201,7 @@ class MainActivity : Activity() {
 
     private fun friendAvatar(uid: String, sizeDp: Int = 58, onClick: () -> Unit): View {
         val frame = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(sizeDp + 7), dp(sizeDp + 7))
+            layoutParams = LinearLayout.LayoutParams(dp(sizeDp + 12), dp(sizeDp + 12))
             clipChildren = false
             clipToPadding = false
             isClickable = true
@@ -2225,8 +2225,6 @@ class MainActivity : Activity() {
             visibility = View.GONE
         }
         frame.addView(dot, FrameLayout.LayoutParams(dp(14), dp(14), Gravity.BOTTOM or Gravity.END))
-        dot.translationX = dp(5).toFloat()
-        dot.translationY = dp(5).toFloat()
         db.collection("users").document(uid).addSnapshotListener { profile, _ ->
             if (profile != null && profile.exists()) {
                 val bitmap = decodeProfileImage(profile.getString("photoData"))
@@ -2359,7 +2357,7 @@ class MainActivity : Activity() {
                             isClickable = true
                             setOnClickListener { openChat(otherUid) }
                         }
-                        row.addView(friendAvatar(otherUid, 48) { openChat(otherUid) }, LinearLayout.LayoutParams(dp(55), dp(55)).apply { marginEnd = dp(10) })
+                        row.addView(friendAvatar(otherUid, 48) { openChat(otherUid) }, LinearLayout.LayoutParams(dp(60), dp(60)).apply { marginEnd = dp(10) })
                         val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                         info.addView(txt(profile.getString("displayName") ?: "مستخدم DOOSHAT", 14f, C.white, true))
                         info.addView(View(this).apply {
@@ -2943,7 +2941,7 @@ class MainActivity : Activity() {
         page.addView(txt("مكالمة صوتية", 14f, C.silver).apply {
             gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(-1, dp(34)))
-        page.addView(friendAvatar(otherUid, 148) { }, LinearLayout.LayoutParams(dp(148), dp(148)).apply {
+        page.addView(friendAvatar(otherUid, 148) { }, LinearLayout.LayoutParams(dp(160), dp(160)).apply {
             gravity = Gravity.CENTER
             topMargin = dp(34)
             bottomMargin = dp(22)
@@ -3069,7 +3067,7 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(-1, dp(48)))
         page.addView(txt("مكالمة صوتية واردة", 17f, C.white, true).apply { gravity = Gravity.CENTER },
             LinearLayout.LayoutParams(-1, dp(54)))
-        page.addView(friendAvatar(callerUid, 150) { }, LinearLayout.LayoutParams(dp(150), dp(150)).apply {
+        page.addView(friendAvatar(callerUid, 150) { }, LinearLayout.LayoutParams(dp(162), dp(162)).apply {
             gravity = Gravity.CENTER
             topMargin = dp(24)
             bottomMargin = dp(20)
@@ -3161,7 +3159,7 @@ class MainActivity : Activity() {
         header.addView(action("📞") { requestAudioCall(otherUid, otherName.text.toString()) },
             LinearLayout.LayoutParams(dp(48), dp(42)).apply { marginEnd = dp(6) })
         header.addView(friendAvatar(otherUid, 44) { },
-            LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(9) })
+            LinearLayout.LayoutParams(dp(56), dp(56)).apply { marginEnd = dp(9) })
         val headerInfo = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
