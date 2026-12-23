@@ -5,6 +5,12 @@ import android.app.AlertDialog
 import android.app.Dialog
 import android.content.Intent
 import android.graphics.BitmapFactory
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.util.Base64
+import java.io.File
+import java.io.FileOutputStream
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -44,7 +50,31 @@ class StoryActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (auth.currentUser == null) { finish(); return }
-        dashboard()
+        val sourceCaption = intent.getStringExtra("sourcePostCaption")
+        val sourceImage = intent.getStringExtra("sourcePostImageData").orEmpty()
+        if (sourceCaption != null || sourceImage.isNotBlank()) {
+            try {
+                val file = File(cacheDir, "story_from_post_" + System.currentTimeMillis() + ".jpg")
+                if (sourceImage.isNotBlank()) {
+                    FileOutputStream(file).use { it.write(Base64.decode(sourceImage, Base64.DEFAULT)) }
+                } else {
+                    val bitmap = Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888)
+                    val canvas = Canvas(bitmap)
+                    canvas.drawColor(0xFF173B2C.toInt())
+                    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.WHITE; textSize = 58f; textAlign = Paint.Align.CENTER
+                        typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+                    }
+                    val words = (sourceCaption ?: "منشور من DOOSHAT").take(52)
+                    canvas.drawText(words, 540f, 960f, paint)
+                    FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+                    bitmap.recycle()
+                }
+                mediaUri = Uri.fromFile(file)
+                mediaType = "image"
+            } catch (_: Exception) { toast("تعذر تجهيز المنشور كستوري") }
+            drawEditor(mapOf("caption" to (sourceCaption ?: "")))
+        } else dashboard()
     }
 
     private fun label(s: String, size: Float = 14f, color: Int = Color.WHITE, bold: Boolean = false) =
@@ -213,7 +243,7 @@ class StoryActivity : Activity() {
     private fun upload(uri: Uri, kind: String): String {
         val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw Exception("تعذر قراءة الملف")
         if (bytes.isEmpty() || bytes.size > 80 * 1024 * 1024) throw Exception("الملف أكبر من 80 ميجابايت")
-        val mime = contentResolver.getType(uri) ?: "application/octet-stream"
+        val mime = contentResolver.getType(uri) ?: if (kind == "image") "image/jpeg" else "audio/mpeg"
         val resource = if (kind == "image") "image" else "video"
         val boundary = "----DOOSHAT" + System.currentTimeMillis()
         val conn = URL("https://api.cloudinary.com/v1_1/udivymfz/" + resource + "/upload").openConnection() as HttpURLConnection
