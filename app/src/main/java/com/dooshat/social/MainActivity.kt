@@ -166,17 +166,96 @@ class MainActivity : Activity() {
                 }
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
-                    android.app.AlertDialog.Builder(this)
-                        .setTitle("تحديث جديد من DOOSHAT")
-                        .setMessage("الإصدار الحالي: $current\nالإصدار الجديد: $tag\n\nهل تريد تنزيل التحديث الآن؟")
-                        .setNegativeButton("لاحقًا", null)
-                        .setPositiveButton("تحديث الآن") { _, _ -> downloadAndInstallUpdate(apkUrl!!) }
-                        .show()
+                    showModernUpdateDialog(current, tag, apkUrl!!)
                 }
             } catch (_: Exception) {
                 if (manualCheck) runOnUiThread { if (!isFinishing && !isDestroyed) toast("تعذر التحقق من التحديث. حاول مرة أخرى") }
             }
         }
+    }
+
+    private fun showModernUpdateDialog(current: String, latest: String, apkUrl: String) {
+        val dialog = android.app.Dialog(this)
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(22), dp(22), dp(22), dp(20))
+            background = GradientDrawable().apply {
+                setColor(C.panel)
+                cornerRadius = dp(28).toFloat()
+                setStroke(dp(1), if (C.darkMode) 0xFF344B40.toInt() else 0xFFD7E8DE.toInt())
+            }
+        }
+        val icon = FrameLayout(this).apply {
+            background = GradientDrawable().apply {
+                setColor(if (C.darkMode) 0xFF263D32.toInt() else 0xFFE1F1E7.toInt())
+                cornerRadius = dp(30).toFloat()
+            }
+        }
+        icon.addView(ImageView(this).apply {
+            setImageResource(R.drawable.dooshat_logo)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+        }, FrameLayout.LayoutParams(dp(86), dp(86), Gravity.CENTER))
+        card.addView(icon, LinearLayout.LayoutParams(dp(96), dp(96)).apply { bottomMargin = dp(14) })
+        card.addView(txt("في تحديث جديد!", 22f, C.white, true).apply {
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(-1, dp(38)))
+        card.addView(txt("نسخة أحدث من DOOSHAT جاهزة ليك", 13f, C.silver).apply {
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(-1, dp(28)))
+        val versions = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = GradientDrawable().apply {
+                setColor(C.bg)
+                cornerRadius = dp(18).toFloat()
+            }
+        }
+        versions.addView(txt("الإصدار المثبت: $current", 13f, C.silver).apply { gravity = Gravity.CENTER })
+        versions.addView(txt("الإصدار الجديد: $latest", 16f, C.blue, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(7), 0, 0)
+        })
+        card.addView(versions, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(16)
+            bottomMargin = dp(18)
+        })
+        val updateButton = TextView(this).apply {
+            text = "تحديث الآن  ↓"
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(0xFF10251B.toInt())
+            background = GradientDrawable().apply {
+                setColor(C.blue)
+                cornerRadius = dp(18).toFloat()
+            }
+            setOnClickListener {
+                dialog.dismiss()
+                downloadAndInstallUpdate(apkUrl)
+            }
+        }
+        card.addView(updateButton, LinearLayout.LayoutParams(-1, dp(52)))
+        val laterButton = TextView(this).apply {
+            text = "لاحقًا"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(C.silver)
+            background = GradientDrawable().apply {
+                setColor(C.bg)
+                cornerRadius = dp(18).toFloat()
+            }
+            setOnClickListener { dialog.dismiss() }
+        }
+        card.addView(laterButton, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+        dialog.setContentView(card)
+        dialog.setCancelable(true)
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.show()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.setLayout((resources.displayMetrics.widthPixels - dp(36)).coerceAtMost(dp(420)), -2)
     }
 
     private fun compareVersions(first: String, second: String): Int {
