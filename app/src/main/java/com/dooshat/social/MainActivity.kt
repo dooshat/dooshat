@@ -695,6 +695,57 @@ class MainActivity : Activity() {
         }
         if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
+        if (requestCode == chatImageRequest) {
+            try {
+                val original = contentResolver.openInputStream(uri).use { BitmapFactory.decodeStream(it) }
+                    ?: throw IllegalStateException("الصورة غير صالحة")
+                val scaled = Bitmap.createScaledBitmap(original,
+                    minOf(1000, original.width),
+                    (original.height.toFloat() * minOf(1000f / original.width, 1000f / original.height)).toInt().coerceAtLeast(1), true)
+                val output = ByteArrayOutputStream()
+                var quality = 78
+                do {
+                    output.reset()
+                    scaled.compress(Bitmap.CompressFormat.JPEG, quality, output)
+                    quality -= 5
+                } while (output.size() > 210_000 && quality >= 38)
+                if (output.size() > 220_000) throw IllegalStateException("الصورة كبيرة؛ اختار صورة أصغر")
+                val encoded = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+                sendChatPayload(activeChatId ?: return, activeChatRecipient ?: return, "صورة", mapOf("mediaType" to "image", "imageData" to encoded))
+                if (scaled !== original) scaled.recycle()
+                original.recycle()
+            } catch (e: Exception) { toast(e.localizedMessage ?: "تعذر إرسال الصورة") }
+            return
+        }
+        if (requestCode == chatFileRequest) {
+            try {
+                val bytes = contentResolver.openInputStream(uri).use { it?.readBytes() }
+                    ?: throw IllegalStateException("تعذر قراءة الملف")
+                if (bytes.size > 150_000) throw IllegalStateException("حجم الملف أكبر من الحد المسموح (150 كيلوبايت)")
+                val encoded = Base64.encodeToString(bytes, Base64.NO_WRAP)
+                val name = uri.lastPathSegment?.substringAfterLast('/')?.take(80) ?: "ملف"
+                val mime = contentResolver.getType(uri) ?: "application/octet-stream"
+                sendChatPayload(activeChatId ?: return, activeChatRecipient ?: return, "ملف: $name",
+                    mapOf("mediaType" to "file", "fileData" to encoded, "fileName" to name, "mimeType" to mime))
+            } catch (e: Exception) { toast(e.localizedMessage ?: "تعذر إرسال الملف") }
+            return
+        }
+        if (requestCode == chatContactRequest) {
+            try {
+                val cursor = contentResolver.query(uri, null, null, null, null)
+                cursor?.use {
+                    if (it.moveToFirst()) {
+                        val nameIndex = it.getColumnIndex(android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                        val phoneIndex = it.getColumnIndex(android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER)
+                        val name = if (nameIndex >= 0) it.getString(nameIndex) ?: "جهة اتصال" else "جهة اتصال"
+                        val phone = if (phoneIndex >= 0) it.getString(phoneIndex) ?: "" else ""
+                        sendChatPayload(activeChatId ?: return, activeChatRecipient ?: return, "جهة اتصال: $name",
+                            mapOf("mediaType" to "contact", "contactName" to name.take(100), "contactPhone" to phone.take(40)))
+                    }
+                }
+            } catch (e: Exception) { toast(e.localizedMessage ?: "تعذر قراءة جهة الاتصال") }
+            return
+        }
         if (requestCode == postImageRequest) {
             try {
                 val bitmap = contentResolver.openInputStream(uri).use { stream ->
@@ -1942,6 +1993,179 @@ class MainActivity : Activity() {
         loadPrivateChats()
     }
 
+    private fun showChatAttachmentMenu(chatId: String, recipientUid: String) {
+        val options = arrayOf("📷 صورة أو فيديو", "📎 ملف", "👤 جهة اتصال", "📍 موقعي الحالي")
+        android.app.AlertDialog.Builder(this)
+            .setTitle("إرفاق في المحادثة")
+            .setItems(options) { _, which ->
+                activeChatId = chatId
+                activeChatRecipient = recipientUid
+                when (which) {
+                    0 -> startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).apply { type = "image/*" }, chatImageRequest)
+                    1 -> startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply { type = "*/*"; addCategory(Intent.CATEGORY_OPENABLE) }, chatFileRequest)
+                    2 -> startActivityForResult(Intent(Intent.ACTION_PICK, android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI), chatContactRequest)
+                    3 -> shareCurrentLocation()
+                }
+            }.show()
+    }
+
+    private fun sendChatPayload(chatId: String, recipientUid: String, text: String, extra: Map<String, Any>, done: (() -> Unit)? = null) {
+        val user = auth.currentUser ?: return
+        val preview = when (extra["mediaType"]) {
+            "image" -> "📷 صورة"
+            "audio" -> "🎙 رسالة صوتية"
+            "file" -> "📎 ملف"
+            "contact" -> "👤 جهة اتصال"
+            "location" -> "📍 موقع"
+            else -> text
+        }
+        val data = hashMapOf<String, Any>(
+            "senderUid" to user.uid,
+            "recipientUid" to recipientUid,
+            "text" to text,
+            "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+        )
+        data.putAll(extra)
+        val chatRef = db.collection("chats").document(chatId)
+        chatRef.set(mapOf(
+            "participantUids" to listOf(user.uid, recipientUid).sorted(),
+            "lastMessage" to preview,
+            "lastMessageAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+            "lastSenderUid" to user.uid
+        ), com.google.firebase.firestore.SetOptions.merge())
+            .addOnSuccessListener {
+                chatRef.collection("messages").add(data)
+                    .addOnSuccessListener { done?.invoke(); toast("تم الإرسال") }
+                    .addOnFailureListener { e -> toast("تعذر إرسال المرفق: ${e.localizedMessage ?: "راجع قواعد Firestore"}") }
+            }
+            .addOnFailureListener { e -> toast("تعذر تحديث المحادثة: ${e.localizedMessage ?: "راجع قواعد Firestore"}") }
+    }
+
+    private fun startChatVoiceRecording(chatId: String, recipientUid: String, button: TextView) {
+        activeChatId = chatId
+        activeChatRecipient = recipientUid
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), chatVoicePermissionRequest)
+            toast("اسمح باستخدام الميكروفون لتسجيل رسالة صوتية")
+            return
+        }
+        try {
+            val file = File(cacheDir, "dooshat-voice-${System.currentTimeMillis()}.m4a")
+            val recorder = android.media.MediaRecorder()
+            recorder.setAudioSource(android.media.MediaRecorder.AudioSource.MIC)
+            recorder.setOutputFormat(android.media.MediaRecorder.OutputFormat.MPEG_4)
+            recorder.setAudioEncoder(android.media.MediaRecorder.AudioEncoder.AAC)
+            recorder.setAudioEncodingBitRate(24000)
+            recorder.setAudioSamplingRate(22050)
+            recorder.setMaxDuration(20000)
+            recorder.setOutputFile(file.absolutePath)
+            recorder.prepare()
+            recorder.start()
+            voiceRecorder = recorder
+            voiceRecordingFile = file
+            button.text = "■"
+            toast("جاري التسجيل… اضغط لإيقاف وإرسال الرسالة")
+        } catch (e: Exception) {
+            voiceRecorder?.release()
+            voiceRecorder = null
+            toast("تعذر بدء التسجيل: ${e.localizedMessage ?: "تحقق من إذن الميكروفون"}")
+        }
+    }
+
+    private fun stopChatVoiceRecording(chatId: String, recipientUid: String, button: TextView) {
+        val recorder = voiceRecorder ?: return
+        val file = voiceRecordingFile
+        try {
+            recorder.stop()
+            recorder.release()
+            voiceRecorder = null
+            voiceRecordingFile = null
+            button.text = "🎙"
+            if (file == null || !file.exists() || file.length() == 0L) throw IllegalStateException("التسجيل فارغ")
+            if (file.length() > 220_000) throw IllegalStateException("التسجيل كبير؛ حاول تسجيل رسالة أقصر")
+            val encoded = Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)
+            sendChatPayload(chatId, recipientUid, "رسالة صوتية", mapOf("mediaType" to "audio", "audioData" to encoded))
+            file.delete()
+        } catch (e: Exception) {
+            try { recorder.reset(); recorder.release() } catch (_: Exception) {}
+            voiceRecorder = null
+            voiceRecordingFile?.delete()
+            voiceRecordingFile = null
+            button.text = "🎙"
+            toast("تعذر حفظ التسجيل؛ جرّب تسجيلًا أقصر")
+        }
+    }
+
+    private fun playChatAudio(encoded: String?) {
+        if (encoded.isNullOrBlank()) { toast("الرسالة الصوتية غير متاحة"); return }
+        try {
+            val bytes = Base64.decode(encoded, Base64.DEFAULT)
+            val file = File(cacheDir, "dooshat-play-${System.currentTimeMillis()}.m4a")
+            file.writeBytes(bytes)
+            val player = android.media.MediaPlayer()
+            player.setDataSource(file.absolutePath)
+            player.setOnCompletionListener { it.release(); file.delete() }
+            player.setOnErrorListener { mp, _, _ -> mp.release(); file.delete(); toast("تعذر تشغيل الرسالة الصوتية"); true }
+            player.prepareAsync()
+            player.setOnPreparedListener { it.start() }
+        } catch (_: Exception) { toast("تعذر تشغيل الرسالة الصوتية") }
+    }
+
+    private fun openChatFile(encoded: String?, name: String?, mime: String?) {
+        if (encoded.isNullOrBlank()) { toast("الملف غير متاح"); return }
+        try {
+            val safeName = (name ?: "attachment.bin").replace(Regex("[^A-Za-z0-9._-]"), "_")
+            val file = File(cacheDir, "chat-${System.currentTimeMillis()}-$safeName")
+            file.writeBytes(Base64.decode(encoded, Base64.DEFAULT))
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            startActivity(Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, mime ?: "*/*")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            })
+        } catch (_: Exception) { toast("لا يوجد تطبيق مناسب لفتح الملف") }
+    }
+
+    private fun shareCurrentLocation() {
+        if (checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.ACCESS_COARSE_LOCATION), chatLocationPermissionRequest)
+            toast("اسمح بالوصول للموقع لإرساله في المحادثة")
+            return
+        }
+        sendCurrentLocation()
+    }
+
+    private fun sendCurrentLocation() {
+        try {
+            val manager = getSystemService(LOCATION_SERVICE) as android.location.LocationManager
+            val location = manager.getProviders(true).asSequence().mapNotNull { provider ->
+                try { manager.getLastKnownLocation(provider) } catch (_: SecurityException) { null }
+            }.maxByOrNull { it.time }
+            if (location == null) { toast("فعّل الموقع على الموبايل وحاول مرة تانية"); return }
+            val chatId = activeChatId ?: return
+            val recipient = activeChatRecipient ?: return
+            sendChatPayload(chatId, recipient, "موقعي الحالي", mapOf(
+                "mediaType" to "location", "latitude" to location.latitude, "longitude" to location.longitude
+            ))
+        } catch (_: Exception) { toast("تعذر تحديد موقعك؛ تأكد من تشغيل GPS") }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (grantResults.isEmpty() || grantResults[0] != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            toast("لم يتم منح الإذن؛ لم يتم تنفيذ العملية")
+            return
+        }
+        when (requestCode) {
+            chatVoicePermissionRequest -> {
+                val chatId = activeChatId ?: return
+                val recipient = activeChatRecipient ?: return
+                val dummyButton = TextView(this)
+                startChatVoiceRecording(chatId, recipient, dummyButton)
+            }
+            chatLocationPermissionRequest -> sendCurrentLocation()
+        }
+    }
+
     private fun openChat(otherUid: String) {
         val current = auth.currentUser ?: run { loginScreen(); return }
         if (current.uid == otherUid) { toast("لا يمكنك مراسلة نفسك"); return }
@@ -1999,9 +2223,11 @@ class MainActivity : Activity() {
                 sendChatPayload(chatId, otherUid, message, emptyMap()) { input.setText("") }
             }
         }, LinearLayout.LayoutParams(dp(66), dp(48)).apply { marginStart = dp(5) })
-        val micButton = action("🎙") {
-            if (voiceRecorder == null) startChatVoiceRecording(chatId, otherUid, it as TextView)
-            else stopChatVoiceRecording(chatId, otherUid, it as TextView)
+        lateinit var micButton: View
+        micButton = action("🎙") {
+            val label = micButton as TextView
+            if (voiceRecorder == null) startChatVoiceRecording(chatId, otherUid, label)
+            else stopChatVoiceRecording(chatId, otherUid, label)
         }
         composer.addView(micButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(5) })
         root.addView(composer, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(8) })
