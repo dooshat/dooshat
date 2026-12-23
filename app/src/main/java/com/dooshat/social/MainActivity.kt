@@ -25,6 +25,7 @@ import android.util.Base64
 import android.graphics.Typeface
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.MotionEvent
 import android.widget.FrameLayout
 import android.view.animation.LinearInterpolator
