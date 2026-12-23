@@ -174,15 +174,27 @@ class StoryActivity : Activity() {
                     val payload = hashMapOf<String, Any>(
                         "ownerUid" to uid, "authorName" to (profile.getString("displayName") ?: "مستخدم DOOSHAT"),
                         "mediaUrl" to finalMedia, "mediaType" to mediaType, "caption" to captionText,
-                        "overlayText" to overlayText, "visibility" to visibility, "createdAt" to now,
+                        "overlayText" to overlayText, "visibility" to visibility, "createdAt" to FieldValue.serverTimestamp(),
                         "expiresAt" to Timestamp(Date(now.toDate().time + 12L * 60L * 60L * 1000L)),
                         "updatedAt" to now
                     )
                     if (finalMusic != null) payload["musicUrl"] = finalMusic
-                    val ref = if (editingId == null) db.collection("stories").document() else db.collection("stories").document(editingId!!)
-                    if (editingId == null) { payload["likesCount"] = 0L; payload["viewsCount"] = 0L }
-                    ref.set(payload).addOnSuccessListener { toast("تم حفظ الستوري"); dashboard() }
-                        .addOnFailureListener { toast("تعذر حفظ بيانات الستوري في Firestore") }
+                    if (editingId == null) {
+                        payload["likesCount"] = 0L; payload["viewsCount"] = 0L
+                        db.collection("stories").add(payload).addOnSuccessListener { toast("تم حفظ الستوري"); dashboard() }
+                            .addOnFailureListener { toast("تعذر حفظ بيانات الستوري في Firestore") }
+                    } else {
+                        val changes = hashMapOf<String, Any>(
+                            "mediaUrl" to finalMedia, "mediaType" to mediaType, "caption" to captionText,
+                            "overlayText" to overlayText, "visibility" to visibility,
+                            "expiresAt" to Timestamp(Date(now.toDate().time + 12L * 60L * 60L * 1000L)),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                        if (finalMusic != null) changes["musicUrl"] = finalMusic
+                        db.collection("stories").document(editingId!!).update(changes)
+                            .addOnSuccessListener { toast("تم حفظ تعديلات الستوري"); dashboard() }
+                            .addOnFailureListener { toast("تعذر حفظ التعديلات") }
+                    }
                 }.addOnFailureListener { toast("تعذر قراءة بيانات الحساب") }
             } catch (e: Exception) { runOnUiThread { toast("فشل الرفع: " + (e.message ?: "خطأ اتصال")) } }
         }
