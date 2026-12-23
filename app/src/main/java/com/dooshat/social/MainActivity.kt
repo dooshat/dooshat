@@ -1896,6 +1896,7 @@ class MainActivity : Activity() {
         root.addView(homeShortcut())
         root.addView(txt("المحادثات", 23f, C.white, true).apply { setPadding(0, dp(6), 0, dp(8)) })
         root.addView(txt("الأصدقاء", 14f, C.silver, true).apply { setPadding(0, 0, 0, dp(7)) })
+        root.addView(txt("آخر محادثاتك وحالة اتصال أصدقائك", 12f, C.muted).apply { setPadding(0, 0, 0, dp(8)) })
         val friendsStrip = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -1957,10 +1958,11 @@ class MainActivity : Activity() {
                             orientation = LinearLayout.HORIZONTAL
                             gravity = Gravity.CENTER_VERTICAL
                             setPadding(dp(12), dp(11), dp(12), dp(11))
-                            background = shape(C.panel, C.panel, 0)
+                            background = shape(if (C.darkMode) 0xFF1B2936.toInt() else 0xFFFFFFFF.toInt(), if (C.darkMode) 0xFF2A3A49.toInt() else 0xFFE3EAE6.toInt(), 1)
                             isClickable = true
                             setOnClickListener { openChat(otherUid) }
                         }
+                        row.addView(friendAvatar(otherUid, 54) { openChat(otherUid) }, LinearLayout.LayoutParams(dp(54), dp(54)).apply { marginEnd = dp(12) })
                         val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                         info.addView(txt(profile.getString("displayName") ?: "مستخدم DOOSHAT", 15f, C.white, true))
                         info.addView(txt(chat.getString("lastMessage").orEmpty().ifBlank { "ابدأ المحادثة برسالة" }, 13f, C.muted).apply {
@@ -1971,7 +1973,7 @@ class MainActivity : Activity() {
                         val meta = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
                         meta.addView(txt("●", 12f, if (isRecentlyOnline(profile)) 0xFF20C76A.toInt() else 0xFFE05252.toInt()))
                         meta.addView(txt(formatChatTime(chat.getTimestamp("lastMessageAt")), 11f, C.muted))
-                        list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
+                        list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) })
                     }
                     .addOnFailureListener { error ->
                         android.util.Log.e("DOOSHAT_CHAT_LIST", "Partner profile fetch failed: $otherUid", error)
