@@ -68,12 +68,20 @@ service cloud.firestore {
         allow create: if request.auth != null
           && request.auth.uid == userId
           && request.resource.data.uid == userId
-          && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
-          && request.resource.data.createdAt == request.time;
+          && request.resource.data.keys().hasOnly(['uid', 'createdAt', 'reaction'])
+          && request.resource.data.createdAt == request.time
+          && (!('reaction' in request.resource.data)
+            || request.resource.data.reaction in ['like', 'love', 'haha', 'wow', 'sad', 'angry']);
+
+        allow update: if request.auth != null
+          && request.auth.uid == userId
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.reaction in ['like', 'love', 'haha', 'wow', 'sad', 'angry']
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reaction']);
 
         allow delete: if request.auth != null
           && request.auth.uid == userId;
-        allow update: if false;
       }
 
       match /comments/{commentId} {
@@ -86,8 +94,11 @@ service cloud.firestore {
           && request.resource.data.content.size() > 0
           && request.resource.data.content.size() <= 1000
           && request.resource.data.keys().hasOnly([
-            'uid', 'authorName', 'content', 'createdAt'
+            'uid', 'authorName', 'photoData', 'content', 'createdAt'
           ])
+          && (!('photoData' in request.resource.data)
+            || (request.resource.data.photoData is string
+              && request.resource.data.photoData.size() <= 300000))
           && request.resource.data.createdAt == request.time;
 
         allow delete: if request.auth != null
