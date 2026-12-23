@@ -425,6 +425,8 @@ class MainActivity : Activity() {
 
     private fun checkProfile() {
         val user = auth.currentUser ?: run { loginScreen(); return }
+        registerFcmDevice()
+        requestNotificationPermissionIfNeeded()
         db.collection("users").document(user.uid).get()
             .addOnSuccessListener { doc ->
                 if (doc.exists() && doc.getBoolean("profileComplete") == true) home() else profileScreen()
@@ -535,7 +537,13 @@ class MainActivity : Activity() {
                             db.collection("users").document(user.uid).set(hashMapOf("uid" to user.uid, "email" to mail, "emailVerified" to false, "profileComplete" to false))
                                 .addOnCompleteListener {
                                     if (verifyTask.isSuccessful) emailVerificationScreen(mail)
-                                    else { emailVerificationScreen(mail); toast("تم إنشاء الحساب لكن تعذر إرسال رسالة التأكيد. جرّب إعادة الإرسال") }
+                                    else {
+                                        emailVerificationScreen(mail)
+                                        val error = verifyTask.exception
+                                        val code = (error as? com.google.firebase.auth.FirebaseAuthException)?.errorCode
+                                            ?: error?.javaClass?.simpleName ?: "UNKNOWN"
+                                        toast("الحساب اتعمل لكن رسالة التأكيد فشلت ($code): ${error?.localizedMessage ?: "راجع إعدادات Firebase"}")
+                                    }
                                 }
                         }
                     } else { loginScreen(); toast("تعذر إنشاء الحساب؛ فعّل Email/Password في Firebase") }
@@ -3408,6 +3416,11 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(12), dp(18), dp(18)); setBackgroundColor(C.bg) }
         root.addView(homeShortcut())
         root.addView(txt("الإشعارات", 23f, C.white, true))
+        root.addView(action("تفعيل إشعارات الهاتف") {
+            registerFcmDevice()
+            requestNotificationPermissionIfNeeded()
+            toast("تم تجهيز التطبيق لاستقبال إشعارات DOOSHAT بعد تفعيل الإذن")
+        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8); bottomMargin = dp(10) })
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this).apply { addView(list) }
         root.addView(pullToRefresh(scroll) { loadNotifications(list, current.uid) }, LinearLayout.LayoutParams(-1, 0, 1f))
