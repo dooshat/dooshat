@@ -3661,6 +3661,8 @@ class MainActivity : Activity() {
 
 private class ZoomablePostImageView(context: android.content.Context) : ImageView(context) {
     private val imageMatrixValue = android.graphics.Matrix()
+    private val mappedImageRect = android.graphics.RectF()
+    private var baseMatrixReady = false
     private val scaleDetector = android.view.ScaleGestureDetector(context,
         object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
             override fun onScale(detector: android.view.ScaleGestureDetector): Boolean {
@@ -3668,6 +3670,7 @@ private class ZoomablePostImageView(context: android.content.Context) : ImageVie
                 val factor = next / currentScale
                 currentScale = next
                 imageMatrixValue.postScale(factor, factor, detector.focusX, detector.focusY)
+                clampImageToBounds()
                 imageMatrix = imageMatrixValue
                 return true
             }
@@ -3677,28 +3680,85 @@ private class ZoomablePostImageView(context: android.content.Context) : ImageVie
     private var lastY = 0f
     private var dragging = false
 
-    init { scaleType = ScaleType.MATRIX; imageMatrix = imageMatrixValue }
+    init {
+        scaleType = ScaleType.MATRIX
+        imageMatrix = imageMatrixValue
+        isClickable = true
+        isFocusable = true
+    }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         val d = drawable ?: return
-        val rect = android.graphics.RectF(0f, 0f, d.intrinsicWidth.toFloat(), d.intrinsicHeight.toFloat())
+        if (w <= 0 || h <= 0 || d.intrinsicWidth <= 0 || d.intrinsicHeight <= 0) return
+        val source = android.graphics.RectF(0f, 0f, d.intrinsicWidth.toFloat(), d.intrinsicHeight.toFloat())
         val target = android.graphics.RectF(0f, 0f, w.toFloat(), h.toFloat())
-        imageMatrixValue.setRectToRect(rect, target, android.graphics.Matrix.ScaleToFit.CENTER)
+        imageMatrixValue.setRectToRect(source, target, android.graphics.Matrix.ScaleToFit.CENTER)
         currentScale = 1f
+        baseMatrixReady = true
+        clampImageToBounds()
         imageMatrix = imageMatrixValue
+    }
+
+    // Keep at least one image edge aligned with each viewport edge; if the
+    // image is smaller on an axis, center it instead of allowing empty drags.
+    private fun clampImageToBounds() {
+        if (!baseMatrixReady || width <= 0 || height <= 0) return
+        val d = drawable ?: return
+        mappedImageRect.set(0f, 0f, d.intrinsicWidth.toFloat(), d.intrinsicHeight.toFloat())
+        imageMatrixValue.mapRect(mappedImageRect)
+        var dx = 0f
+        var dy = 0f
+        if (mappedImageRect.width() <= width) {
+            dx = width / 2f - mappedImageRect.centerX()
+        } else if (mappedImageRect.left > 0f) {
+            dx = -mappedImageRect.left
+        } else if (mappedImageRect.right < width) {
+            dx = width - mappedImageRect.right
+        }
+        if (mappedImageRect.height() <= height) {
+            dy = height / 2f - mappedImageRect.centerY()
+        } else if (mappedImageRect.top > 0f) {
+            dy = -mappedImageRect.top
+        } else if (mappedImageRect.bottom < height) {
+            dy = height - mappedImageRect.bottom
+        }
+        if (dx != 0f || dy != 0f) imageMatrixValue.postTranslate(dx, dy)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         scaleDetector.onTouchEvent(event)
         when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { lastX = event.x; lastY = event.y; dragging = true }
-            MotionEvent.ACTION_MOVE -> if (dragging && !scaleDetector.isInProgress && currentScale > 1f) {
-                imageMatrixValue.postTranslate(event.x - lastX, event.y - lastY)
-                imageMatrix = imageMatrixValue
-                lastX = event.x; lastY = event.y
+            MotionEvent.ACTION_DOWN -> {
+                lastX = event.x
+                lastY = event.y
+                dragging = true
+                parent?.requestDisallowInterceptTouchEvent(true)
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> dragging = false
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                lastX = event.x
+                lastY = event.y
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (dragging && event.pointerCount == 1 && !scaleDetector.isInProgress && currentScale > 1f) {
+                    imageMatrixValue.postTranslate(event.x - lastX, event.y - lastY)
+                    clampImageToBounds()
+                    imageMatrix = imageMatrixValue
+                }
+                lastX = event.x
+                lastY = event.y
+            }
+            MotionEvent.ACTION_POINTER_UP -> {
+                val remaining = if (event.actionIndex == 0) 1 else 0
+                if (event.pointerCount > 1) {
+                    lastX = event.getX(remaining)
+                    lastY = event.getY(remaining)
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                dragging = false
+                parent?.requestDisallowInterceptTouchEvent(false)
+            }
         }
         return true
     }
