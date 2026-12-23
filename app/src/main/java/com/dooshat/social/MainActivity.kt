@@ -136,7 +136,14 @@ class MainActivity : Activity() {
         if (::auth.isInitialized && auth.currentUser != null) {
             registerFcmDevice()
             requestNotificationPermissionIfNeeded()
+            startPresence()
             startIncomingCallListener()
+        }
+        val file = pendingUpdateFile
+        if (file != null && file.exists() &&
+            (android.os.Build.VERSION.SDK_INT < 26 || packageManager.canRequestPackageInstalls())) {
+            pendingUpdateFile = null
+            handler.postDelayed({ if (!isFinishing) installUpdateFile(file) }, 350)
         }
     }
 
@@ -367,18 +374,6 @@ class MainActivity : Activity() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        if (::auth.isInitialized && auth.currentUser != null) {
-            startPresence()
-            startIncomingCallListener()
-        }
-        val file = pendingUpdateFile
-        if (file != null && file.exists() && (android.os.Build.VERSION.SDK_INT < 26 || packageManager.canRequestPackageInstalls())) {
-            pendingUpdateFile = null
-            handler.postDelayed({ if (!isFinishing) installUpdateFile(file) }, 350)
-        }
-    }
 
     private fun splash() {
         val root = LinearLayout(this).apply {
