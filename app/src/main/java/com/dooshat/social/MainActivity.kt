@@ -3447,123 +3447,109 @@ class MainActivity : Activity() {
     )
 
     private fun youtubeStoriesScreen() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(C.bg)
-        }
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(8), dp(14), dp(8))
-        }
-        header.addView(topIcon("‹") { onBackPressed() })
-        header.addView(txt("ستوريات يوتيوب", 21f, C.white, true), LinearLayout.LayoutParams(0, dp(48), 1f))
-        header.addView(topIcon("⤮") { youtubeStoriesScreen() })
-        root.addView(header, LinearLayout.LayoutParams(-1, dp(58)))
-        root.addView(txt("مقاطع Shorts قصيرة وممتعة", 13f, C.muted).apply {
-            setPadding(dp(16), dp(2), dp(16), dp(12))
-        })
-        val scroll = ScrollView(this)
-        val grid = GridLayout(this).apply {
-            columnCount = 2
-            setPadding(dp(10), dp(4), dp(10), dp(18))
-            useDefaultMargins = false
-        }
-        youtubeStoryPool.shuffled().forEach { story ->
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(6), dp(6), dp(6), dp(8))
-                background = shape(C.panel, if (C.darkMode) 0xFF30453B.toInt() else 0xFFE0EAE3.toInt(), 1)
-                setOnClickListener { openYouTubeStory(story) }
-            }
-            val thumb = FrameLayout(this).apply {
-                background = shape(0xFF17221D.toInt(), 0xFF17221D.toInt(), 0)
-                clipToOutline = true
-            }
-            val image = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-            thumb.addView(image, FrameLayout.LayoutParams(-1, -1))
-            val play = TextView(this).apply {
-                text = "▶"
-                textSize = 23f
-                gravity = Gravity.CENTER
-                setTextColor(0xFFFFFFFF.toInt())
-                background = GradientDrawable().apply {
-                    setColor(0xCCDA2525.toInt())
-                    cornerRadius = dp(14).toFloat()
-                }
-            }
-            thumb.addView(play, FrameLayout.LayoutParams(dp(52), dp(38), Gravity.CENTER))
-            card.addView(thumb, LinearLayout.LayoutParams(-1, dp(190)))
-            card.addView(txt(story.title, 13f, C.white, true).apply {
-                maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                setPadding(dp(3), dp(8), dp(3), 0)
-            })
-            val params = GridLayout.LayoutParams().apply {
-                width = 0
-                height = dp(236)
-                columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
-                setMargins(dp(5), dp(5), dp(5), dp(5))
-            }
-            grid.addView(card, params)
-            Thread {
-                try {
-                    val connection = (URL("https://img.youtube.com/vi/${story.id}/hqdefault.jpg").openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 9000
-                        readTimeout = 9000
-                    }
-                    val bitmap = connection.inputStream.use { BitmapFactory.decodeStream(it) }
-                    connection.disconnect()
-                    if (bitmap != null) runOnUiThread { if (!isFinishing && image.isAttachedToWindow) image.setImageBitmap(bitmap) }
-                } catch (_: Exception) {}
-            }.start()
-        }
-        scroll.addView(grid)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        showScreen(root)
-    }
-
-    private fun openYouTubeStory(story: YouTubeStory) {
         val dialog = android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
-        val layout = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()) }
-        val web = android.webkit.WebView(this).apply {
-            setBackgroundColor(0xFF000000.toInt())
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.mediaPlaybackRequiresUserGesture = false
-            settings.javaScriptCanOpenWindowsAutomatically = true
-            settings.loadWithOverviewMode = true
-            settings.useWideViewPort = true
-            webChromeClient = android.webkit.WebChromeClient()
-            webViewClient = android.webkit.WebViewClient()
-            val html = """
-                <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1"></head>
-                <body style="margin:0;background:#000;display:flex;align-items:center;justify-content:center;width:100vw;height:100vh;overflow:hidden">
-                <iframe style="width:min(100vw,56.25vh);height:min(100vh,177.78vw);border:0;flex:none"
-                src="https://www.youtube.com/embed/${story.id}?autoplay=1&playsinline=1&rel=0"
-                title="YouTube video player" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
-                </body></html>
-            """.trimIndent()
-            loadDataWithBaseURL("https://dooshat.github.io/dooshat/", html, "text/html", "UTF-8", null)
+        val root = StorySwipeFrameLayout(this) { direction -> moveStory(direction) }
+        root.setBackgroundColor(0xFF000000.toInt())
+        val batch = mutableListOf<YouTubeStory>()
+        var currentIndex = 0
+        var currentWeb: android.webkit.WebView? = null
+        lateinit var renderStory: (Int) -> Unit
+        lateinit var moveStory: (Int) -> Unit
+
+        fun refillBatch() {
+            batch.clear()
+            batch.addAll(youtubeStoryPool.shuffled().take(3))
+            currentIndex = 0
         }
-        layout.addView(web, FrameLayout.LayoutParams(-1, -1))
+
         val close = TextView(this).apply {
-            text = "✕"
-            textSize = 22f
-            gravity = Gravity.CENTER
+            text = "✕"; textSize = 22f; gravity = Gravity.CENTER
             setTextColor(0xFFFFFFFF.toInt())
             background = GradientDrawable().apply { setColor(0x99000000.toInt()); shape = GradientDrawable.OVAL }
             setOnClickListener { dialog.dismiss() }
         }
-        layout.addView(close, FrameLayout.LayoutParams(dp(46), dp(46), Gravity.TOP or Gravity.END).apply {
-            topMargin = dp(18); marginEnd = dp(16)
+        val counter = TextView(this).apply {
+            textSize = 13f; gravity = Gravity.CENTER; setTextColor(0xFFFFFFFF.toInt())
+            setPadding(dp(12), dp(7), dp(12), dp(7))
+            background = GradientDrawable().apply { setColor(0x77000000.toInt()); cornerRadius = dp(18).toFloat() }
+        }
+        val title = TextView(this).apply {
+            textSize = 15f; setTextColor(0xFFFFFFFF.toInt()); maxLines = 2
+            setShadowLayer(5f, 1f, 2f, 0xFF000000.toInt())
+            setPadding(dp(18), dp(8), dp(18), dp(22))
+        }
+
+        renderStory = { index ->
+            if (index !in batch.indices) return@renderStory
+            currentWeb?.let { old -> root.removeView(old); old.stopLoading(); old.destroy() }
+            val story = batch[index]
+            counter.text = "${index + 1} / 3"
+            title.text = story.title
+            val web = android.webkit.WebView(this).apply {
+                setBackgroundColor(0xFF000000.toInt())
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.mediaPlaybackRequiresUserGesture = false
+                settings.javaScriptCanOpenWindowsAutomatically = true
+                settings.loadWithOverviewMode = true
+                settings.useWideViewPort = true
+                webChromeClient = android.webkit.WebChromeClient()
+                webViewClient = android.webkit.WebViewClient()
+                addJavascriptInterface(object {
+                    @android.webkit.JavascriptInterface
+                    fun onEnded() { runOnUiThread { moveStory(1) } }
+                }, "AndroidStory")
+                val html = """
+                    <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"></head>
+                    <body style="margin:0;background:#000;width:100vw;height:100vh;overflow:hidden">
+                    <div id="player" style="position:fixed;inset:0;width:100vw;height:100vh"></div>
+                    <script>
+                    var tag=document.createElement("script");tag.src="https://www.youtube.com/iframe_api";
+                    document.head.appendChild(tag);
+                    function onYouTubeIframeAPIReady(){
+                      new YT.Player("player",{width:"100%",height:"100%",videoId:"${story.id}",
+                        playerVars:{autoplay:1,playsinline:1,controls:1,rel:0,modestbranding:1},
+                        events:{onStateChange:function(e){if(e.data===0){AndroidStory.onEnded();}}}});
+                    }
+                    </script></body></html>
+                """.trimIndent()
+                loadDataWithBaseURL("https://dooshat.github.io/dooshat/", html, "text/html", "UTF-8", null)
+            }
+            currentWeb = web
+            root.addView(web, 0, FrameLayout.LayoutParams(-1, -1))
+        }
+
+        moveStory = { direction ->
+            if (direction > 0) {
+                if (currentIndex < batch.lastIndex) currentIndex++ else refillBatch()
+                renderStory(currentIndex)
+            } else if (currentIndex > 0) {
+                currentIndex--
+                renderStory(currentIndex)
+            }
+        }
+
+        root.addView(close, FrameLayout.LayoutParams(dp(46), dp(46), Gravity.TOP or Gravity.END).apply {
+            topMargin = dp(18); marginEnd = dp(14)
         })
-        dialog.setContentView(layout)
-        dialog.setOnDismissListener { web.destroy() }
+        root.addView(counter, FrameLayout.LayoutParams(-2, dp(34), Gravity.TOP or Gravity.START).apply {
+            topMargin = dp(24); marginStart = dp(14)
+        })
+        root.addView(title, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        refillBatch()
+        renderStory(0)
+        dialog.setContentView(root)
+        dialog.setOnDismissListener {
+            currentWeb?.let { it.stopLoading(); it.destroy() }
+            currentWeb = null
+        }
         dialog.show()
         dialog.window?.setLayout(-1, -1)
+        dialog.window?.setFlags(
+            android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN,
+            android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN
+        )
     }
-
     private fun bottomBar(): View {
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(dp(4), dp(5), dp(4), dp(5)); setBackgroundColor(C.panel) }
         val icons = listOf("⌂", "♧", "▶", "✉", "＋")
