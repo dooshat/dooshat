@@ -3541,15 +3541,16 @@ class MainActivity : Activity() {
             settings.loadWithOverviewMode = true
             settings.useWideViewPort = true
             webChromeClient = android.webkit.WebChromeClient()
+            webViewClient = android.webkit.WebViewClient()
             val html = """
                 <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1"></head>
                 <body style="margin:0;background:#000;display:flex;align-items:center;justify-content:center;height:100vh">
                 <iframe style="width:100vw;height:56.25vw;max-height:100vh;max-width:177.78vh;border:0"
                 src="https://www.youtube.com/embed/${story.id}?autoplay=1&playsinline=1&rel=0"
-                title="YouTube video player" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
+                title="YouTube video player" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
                 </body></html>
             """.trimIndent()
-            loadDataWithBaseURL("https://www.youtube.com", html, "text/html", "UTF-8", null)
+            loadDataWithBaseURL("https://dooshat.github.io/dooshat/", html, "text/html", "UTF-8", null)
         }
         layout.addView(web, FrameLayout.LayoutParams(-1, -1))
         val close = TextView(this).apply {
