@@ -288,7 +288,7 @@ class StoryActivity : Activity() {
                 setColor(0xFF202A32.toInt()); cornerRadius = dp(12).toFloat()
             })
             setPadding(dp(12), 0, dp(12), 0)
-            singleLine = true
+            setSingleLine(true)
             textSize = 13f
         }
         root.addView(caption, LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(6) })
@@ -352,7 +352,7 @@ class StoryActivity : Activity() {
         tool("النص", "T") {
             val input = EditText(this).apply {
                 hint = "اكتب النص على الستوري"
-                setText(overlay?.text?.toString().orEmpty())
+                setText(overlay?.getText()?.toString().orEmpty())
                 setTextColor(Color.WHITE)
             }
             AlertDialog.Builder(this).setTitle("إضافة نص")
@@ -383,7 +383,7 @@ class StoryActivity : Activity() {
             val stickers = arrayOf("❤️", "🔥", "😍", "😂", "👏", "⭐", "🎉", "☀️", "🌙", "💚")
             AlertDialog.Builder(this).setTitle("اختار ملصق").setItems(stickers) { _, i ->
                 overlaySticker = stickers[i]
-                previewOverlay?.text = (overlaySticker + " " + overlay?.text?.toString().orEmpty()).trim()
+                previewOverlay?.text = (overlaySticker + " " + overlay?.getText()?.toString().orEmpty()).trim()
             }.show()
         }
         tool("فلاتر", "🖼") {
@@ -531,7 +531,7 @@ class StoryActivity : Activity() {
         val uid = auth.currentUser?.uid ?: return
         if (mediaUri == null && mediaUrl.isNullOrBlank()) { toast("اختار صورة أو فيديو"); return }
         val captionText = caption?.text?.toString()?.trim().orEmpty().take(1500)
-        val overlayText = overlay?.text?.toString()?.trim().orEmpty().take(120)
+        val overlayText = overlay?.getText()?.toString()?.trim().orEmpty().take(120)
         val visibility = when (privacy?.selectedItemPosition ?: 0) { 1 -> "friends"; 2 -> "private"; else -> "public" }
         toast("جاري رفع الوسائط…")
         io.execute {
