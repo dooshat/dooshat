@@ -3437,28 +3437,42 @@ class MainActivity : Activity() {
 
     private data class YouTubeStory(val id: String, val title: String)
 
-    // روابط Shorts عمودية قصيرة؛ ليست فيديوهات يوتيوب الطويلة التجريبية.
+    // مقاطع Shorts متنوعة من ترند مصر: كوميديا، ألعاب، مواقف، وأكل.
     private val youtubeStoryPool = listOf(
-        YouTubeStory("I0ZJtSYkiJ0", "تحدي حلوى Squid Game 🍬"),
-        YouTubeStory("jNTSX4aASbI", "بيت Minecraft على شكل قلب ❤️"),
-        YouTubeStory("39iVFbSoYZ0", "كواليس مضحكة 🎬"),
-        YouTubeStory("XzcOjWbOHPw", "رقصة قصيرة 💃"),
-        YouTubeStory("twi1CibPnvM", "أكل ممتع 🍔")
+        YouTubeStory("nwNfiQHWgNE", "تحدي وألغاز ممتعة 🧩"),
+        YouTubeStory("RrykETBa5Ww", "موقف مضحك ومفاجأة 😂"),
+        YouTubeStory("SuT2ocuqTaU", "لقطات ترفيهية مصرية 🎬"),
+        YouTubeStory("oorbnvUn3Co", "أكل ومغامرة في البر 🍖"),
+        YouTubeStory("XsxpiHj-o7c", "مواقف وحظوظ غريبة 😍"),
+        YouTubeStory("BsqTXrG4_cU", "مواقف مضحكة من البيت 😂"),
+        YouTubeStory("8TWx6q9cR0U", "كوميديا ومواقف زوجية 😄"),
+        YouTubeStory("ICJPG16K-dI", "اسكتش كوميدي قصير 😅")
     )
 
     private fun youtubeStoriesScreen() {
         val dialog = android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
-        val batch = mutableListOf<YouTubeStory>()
+        val playlist = mutableListOf<YouTubeStory>()
         var currentIndex = 0
         var currentWeb: android.webkit.WebView? = null
+        var storyGeneration = 0
+        var endHandled = false
         lateinit var renderStory: (Int) -> Unit
         lateinit var moveStory: (Int) -> Unit
         val root = StorySwipeFrameLayout(this) { direction -> moveStory(direction) }
         root.setBackgroundColor(0xFF000000.toInt())
 
-        fun refillBatch() {
-            batch.clear()
-            batch.addAll(youtubeStoryPool.shuffled().take(3))
+        fun refillPlaylist() {
+            val previousId = playlist.getOrNull(playlist.lastIndex)?.id
+            playlist.clear()
+            playlist.addAll(youtubeStoryPool.shuffled())
+            if (playlist.size > 1 && playlist.first().id == previousId) {
+                val swapIndex = playlist.indexOfFirst { it.id != previousId }
+                if (swapIndex > 0) {
+                    val first = playlist[0]
+                    playlist[0] = playlist[swapIndex]
+                    playlist[swapIndex] = first
+                }
+            }
             currentIndex = 0
         }
 
@@ -3468,11 +3482,6 @@ class MainActivity : Activity() {
             background = GradientDrawable().apply { setColor(0x99000000.toInt()); shape = GradientDrawable.OVAL }
             setOnClickListener { dialog.dismiss() }
         }
-        val counter = TextView(this).apply {
-            textSize = 13f; gravity = Gravity.CENTER; setTextColor(0xFFFFFFFF.toInt())
-            setPadding(dp(12), dp(7), dp(12), dp(7))
-            background = GradientDrawable().apply { setColor(0x77000000.toInt()); cornerRadius = dp(18).toFloat() }
-        }
         val title = TextView(this).apply {
             textSize = 15f; setTextColor(0xFFFFFFFF.toInt()); maxLines = 2
             setShadowLayer(5f, 1f, 2f, 0xFF000000.toInt())
@@ -3480,9 +3489,14 @@ class MainActivity : Activity() {
         }
 
         renderStory = { index ->
-            currentWeb?.let { old -> root.removeView(old); old.stopLoading(); old.destroy() }
-            val story = batch[index]
-            counter.text = "${index + 1} / 3"
+            currentWeb?.let { old ->
+                root.removeView(old)
+                old.stopLoading()
+                old.destroy()
+            }
+            val story = playlist[index]
+            val generation = ++storyGeneration
+            endHandled = false
             title.text = story.title
             val web = android.webkit.WebView(this).apply {
                 setBackgroundColor(0xFF000000.toInt())
@@ -3496,19 +3510,46 @@ class MainActivity : Activity() {
                 webViewClient = android.webkit.WebViewClient()
                 addJavascriptInterface(object {
                     @android.webkit.JavascriptInterface
-                    fun onEnded() { runOnUiThread { moveStory(1) } }
+                    fun onEnded() {
+                        runOnUiThread {
+                            if (generation == storyGeneration && !endHandled && dialog.isShowing) {
+                                endHandled = true
+                                handler.postDelayed({
+                                    if (generation == storyGeneration && dialog.isShowing) moveStory(1)
+                                }, 350)
+                            }
+                        }
+                    }
                 }, "AndroidStory")
                 val html = """
-                    <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"></head>
-                    <body style="margin:0;background:#000;width:100vw;height:100vh;overflow:hidden">
+                    <!doctype html><html><head>
+                    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+                    <style>html,body,#player{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#000}</style>
+                    </head><body>
                     <div id="player" style="position:fixed;inset:0;width:100vw;height:100vh"></div>
                     <script>
-                    var tag=document.createElement("script");tag.src="https://www.youtube.com/iframe_api";
+                    var player=null, advanceSent=false;
+                    function notifyEnded(){
+                      if(advanceSent) return;
+                      advanceSent=true;
+                      try{AndroidStory.onEnded();}catch(e){}
+                    }
+                    var tag=document.createElement("script");
+                    tag.src="https://www.youtube.com/iframe_api";
                     document.head.appendChild(tag);
                     function onYouTubeIframeAPIReady(){
-                      new YT.Player("player",{width:"100%",height:"100%",videoId:"${story.id}",
+                      player=new YT.Player("player",{
+                        width:"100%",height:"100%",videoId:"${story.id}",
                         playerVars:{autoplay:1,playsinline:1,controls:1,rel:0,modestbranding:1},
-                        events:{onStateChange:function(e){if(e.data===0){AndroidStory.onEnded();}}}});
+                        events:{
+                          onReady:function(e){try{e.target.playVideo();}catch(x){}},
+                          onStateChange:function(e){if(e.data===0) notifyEnded();},
+                          onError:function(){notifyEnded();}
+                        }
+                      });
+                      setInterval(function(){
+                        try{if(player && player.getPlayerState && player.getPlayerState()===0) notifyEnded();}catch(e){}
+                      },500);
                     }
                     </script></body></html>
                 """.trimIndent()
@@ -3520,7 +3561,7 @@ class MainActivity : Activity() {
 
         moveStory = { direction ->
             if (direction > 0) {
-                if (currentIndex < batch.lastIndex) currentIndex++ else refillBatch()
+                if (currentIndex < playlist.lastIndex) currentIndex++ else refillPlaylist()
                 renderStory(currentIndex)
             } else if (currentIndex > 0) {
                 currentIndex--
@@ -3531,14 +3572,12 @@ class MainActivity : Activity() {
         root.addView(close, FrameLayout.LayoutParams(dp(46), dp(46), Gravity.TOP or Gravity.END).apply {
             topMargin = dp(18); marginEnd = dp(14)
         })
-        root.addView(counter, FrameLayout.LayoutParams(-2, dp(34), Gravity.TOP or Gravity.START).apply {
-            topMargin = dp(24); marginStart = dp(14)
-        })
         root.addView(title, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
-        refillBatch()
+        refillPlaylist()
         renderStory(0)
         dialog.setContentView(root)
         dialog.setOnDismissListener {
+            storyGeneration++
             currentWeb?.let { it.stopLoading(); it.destroy() }
             currentWeb = null
         }
@@ -3549,6 +3588,7 @@ class MainActivity : Activity() {
             android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN
         )
     }
+
     private fun bottomBar(): View {
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(dp(4), dp(5), dp(4), dp(5)); setBackgroundColor(C.panel) }
         val icons = listOf("⌂", "♧", "▶", "✉", "＋")
