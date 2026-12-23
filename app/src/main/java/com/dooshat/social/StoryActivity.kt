@@ -52,6 +52,12 @@ class StoryActivity : Activity() {
     private var overlayColor = Color.WHITE
     private var overlaySize = 26f
     private var overlaySticker = ""
+    private var overlayTypeface = "normal"
+    private var overlayBackground = "none"
+    private var overlayAlignment = "center"
+    private var overlayRotation = 0f
+    private var overlayBold = false
+    private var overlayItalic = false
     private var selectedFilter = "normal"
     private var musicVolume = 100
     private val bg = 0xFF101820.toInt()
@@ -203,6 +209,12 @@ class StoryActivity : Activity() {
         overlayColor = (data["overlayColor"] as? Number)?.toInt() ?: Color.WHITE
         overlaySize = (data["overlaySize"] as? Number)?.toFloat()?.coerceIn(14f, 48f) ?: 26f
         overlaySticker = data["overlaySticker"] as? String ?: ""
+        overlayTypeface = data["overlayTypeface"] as? String ?: "normal"
+        overlayBackground = data["overlayBackground"] as? String ?: "none"
+        overlayAlignment = data["overlayAlignment"] as? String ?: "center"
+        overlayRotation = (data["overlayRotation"] as? Number)?.toFloat() ?: 0f
+        overlayBold = data["overlayBold"] as? Boolean ?: false
+        overlayItalic = data["overlayItalic"] as? Boolean ?: false
         selectedFilter = data["storyFilter"] as? String ?: "normal"
         musicVolume = (data["musicVolume"] as? Number)?.toInt()?.coerceIn(0, 100) ?: 100
 
@@ -243,25 +255,35 @@ class StoryActivity : Activity() {
             setShadowLayer(5f, 1f, 2f, Color.BLACK)
             gravity = Gravity.CENTER
             setPadding(dp(10), dp(6), dp(10), dp(6))
+            isClickable = true
+            isFocusable = true
         }
+        applyOverlayStyle()
         previewFrame.addView(previewOverlay, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         previewFrame.post { placePreviewOverlay() }
         var dragOffsetX = 0f
         var dragOffsetY = 0f
         previewOverlay?.setOnTouchListener { view, event ->
             val frame = view.parent as? FrameLayout ?: return@setOnTouchListener false
-            when (event.action) {
+            when (event.actionMasked) {
                 android.view.MotionEvent.ACTION_DOWN -> {
+                    frame.requestDisallowInterceptTouchEvent(true)
+                    view.parent?.requestDisallowInterceptTouchEvent(true)
                     dragOffsetX = event.rawX - view.x
                     dragOffsetY = event.rawY - view.y
+                    view.isPressed = true
                     true
                 }
                 android.view.MotionEvent.ACTION_MOVE -> {
-                    view.x = (event.rawX - dragOffsetX).coerceIn(0f, (frame.width - view.width).coerceAtLeast(0).toFloat())
-                    view.y = (event.rawY - dragOffsetY).coerceIn(0f, (frame.height - view.height).coerceAtLeast(0).toFloat())
+                    val maxX = (frame.width - view.width).coerceAtLeast(0).toFloat()
+                    val maxY = (frame.height - view.height).coerceAtLeast(0).toFloat()
+                    view.x = (event.rawX - dragOffsetX).coerceIn(0f, maxX)
+                    view.y = (event.rawY - dragOffsetY).coerceIn(0f, maxY)
                     true
                 }
-                android.view.MotionEvent.ACTION_UP -> {
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    view.isPressed = false
+                    frame.requestDisallowInterceptTouchEvent(false)
                     overlayX = ((view.x + view.width / 2f) / frame.width.coerceAtLeast(1)).coerceIn(0f, 1f)
                     overlayY = ((view.y + view.height / 2f) / frame.height.coerceAtLeast(1)).coerceIn(0f, 1f)
                     true
@@ -414,10 +436,97 @@ class StoryActivity : Activity() {
                 dialog.dismiss()
             }.show()
         }
+        tool("استوديو", "✦") { openTextStudio() }
         tool("نشر", "✓") { save() }
         toolbarScroll.addView(toolbar)
         root.addView(toolbarScroll, LinearLayout.LayoutParams(-1, dp(70)))
         root.addView(btn("رجوع إلى القصص") { dashboard() }, LinearLayout.LayoutParams(-1, dp(40)))
+    }
+
+    private fun applyOverlayStyle() {
+        val view = previewOverlay ?: return
+        val family = when (overlayTypeface) {
+            "serif" -> "serif"
+            "mono" -> "monospace"
+            "rounded" -> "sans-serif-rounded"
+            else -> "sans-serif"
+        }
+        val style = when {
+            overlayBold && overlayItalic -> android.graphics.Typeface.BOLD_ITALIC
+            overlayBold -> android.graphics.Typeface.BOLD
+            overlayItalic -> android.graphics.Typeface.ITALIC
+            else -> android.graphics.Typeface.NORMAL
+        }
+        view.typeface = android.graphics.Typeface.create(family, style)
+        view.gravity = when (overlayAlignment) {
+            "left" -> Gravity.CENTER_VERTICAL or Gravity.LEFT
+            "right" -> Gravity.CENTER_VERTICAL or Gravity.RIGHT
+            else -> Gravity.CENTER
+        }
+        view.rotation = overlayRotation
+        view.background = when (overlayBackground) {
+            "dark" -> GradientDrawable().apply { setColor(0xCC000000.toInt()); cornerRadius = 14f }
+            "light" -> GradientDrawable().apply { setColor(0xCCFFFFFF.toInt()); cornerRadius = 14f }
+            "accent" -> GradientDrawable().apply { setColor(0xCC72D3A0.toInt()); cornerRadius = 14f }
+            else -> null
+        }
+        view.setTextColor(if (overlayBackground == "light") Color.BLACK else overlayColor)
+        view.setShadowLayer(if (overlayBackground == "none") 6f else 0f, 1f, 2f, Color.BLACK)
+        view.textSize = overlaySize
+        view.requestLayout()
+    }
+
+    private fun openTextStudio() {
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(22, 12, 22, 8)
+        }
+        fun studioButton(title: String, action: () -> Unit) {
+            content.addView(Button(this).apply {
+                text = title
+                isAllCaps = false
+                setOnClickListener { action() }
+            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 5 })
+        }
+        studioButton(if (overlayBold) "إلغاء الخط العريض" else "خط عريض") {
+            overlayBold = !overlayBold; applyOverlayStyle()
+        }
+        studioButton(if (overlayItalic) "إلغاء المائل" else "خط مائل") {
+            overlayItalic = !overlayItalic; applyOverlayStyle()
+        }
+        studioButton("نوع الخط: ${overlayTypeface}") {
+            val names = arrayOf("حديث", "كلاسيكي", "أحادي", "مستدير")
+            val values = arrayOf("normal", "serif", "mono", "rounded")
+            AlertDialog.Builder(this).setTitle("نوع الخط").setItems(names) { _, i ->
+                overlayTypeface = values[i]; applyOverlayStyle(); openTextStudio()
+            }.show()
+        }
+        studioButton("خلفية النص: ${overlayBackground}") {
+            val names = arrayOf("بدون", "داكنة", "فاتحة", "خضراء")
+            val values = arrayOf("none", "dark", "light", "accent")
+            AlertDialog.Builder(this).setTitle("خلفية النص").setItems(names) { _, i ->
+                overlayBackground = values[i]; applyOverlayStyle(); openTextStudio()
+            }.show()
+        }
+        studioButton("محاذاة النص: ${overlayAlignment}") {
+            val names = arrayOf("وسط", "يمين", "يسار")
+            val values = arrayOf("center", "right", "left")
+            AlertDialog.Builder(this).setTitle("محاذاة النص").setItems(names) { _, i ->
+                overlayAlignment = values[i]; applyOverlayStyle(); openTextStudio()
+            }.show()
+        }
+        studioButton("تدوير النص") {
+            overlayRotation = (overlayRotation + 15f) % 360f
+            applyOverlayStyle()
+        }
+        studioButton("إعادة ضبط التنسيق") {
+            overlayTypeface = "normal"; overlayBackground = "none"; overlayAlignment = "center"
+            overlayRotation = 0f; overlayBold = false; overlayItalic = false
+            applyOverlayStyle()
+        }
+        val scroll = ScrollView(this).apply { addView(content) }
+        AlertDialog.Builder(this).setTitle("استوديو النص").setView(scroll)
+            .setPositiveButton("تم", null).show()
     }
 
     private fun placePreviewOverlay() {
@@ -545,6 +654,9 @@ class StoryActivity : Activity() {
                         "mediaUrl" to finalMedia, "mediaType" to mediaType, "caption" to captionText,
                         "overlayText" to overlayText, "overlayX" to overlayX, "overlayY" to overlayY,
                         "overlayColor" to overlayColor, "overlaySize" to overlaySize, "overlaySticker" to overlaySticker,
+                        "overlayTypeface" to overlayTypeface, "overlayBackground" to overlayBackground,
+                        "overlayAlignment" to overlayAlignment, "overlayRotation" to overlayRotation,
+                        "overlayBold" to overlayBold, "overlayItalic" to overlayItalic,
                         "storyFilter" to selectedFilter, "musicVolume" to musicVolume,
                         "visibility" to visibility, "createdAt" to FieldValue.serverTimestamp(),
                         "expiresAt" to Timestamp(Date(now.toDate().time + 12L * 60L * 60L * 1000L)),
