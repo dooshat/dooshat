@@ -527,7 +527,7 @@ service cloud.firestore {
     // قصص DOOSHAT: تنتهي صلاحيتها في التطبيق بعد 12 ساعة.
     match /stories/{storyId} {
       function canViewStory() {
-        let story = resource.data;
+        let story = get(/databases/$(database)/documents/stories/$(storyId)).data;
         return request.auth != null
           && (
             story.ownerUid == request.auth.uid
@@ -552,10 +552,8 @@ service cloud.firestore {
       allow create: if request.auth != null
         && request.resource.data.keys().hasOnly([
           'ownerUid', 'authorName', 'mediaUrl', 'mediaType', 'caption',
-          'overlayText', 'overlayX', 'overlayY', 'overlayColor', 'overlaySize',
-          'overlaySticker', 'overlayTypeface', 'overlayBackground', 'overlayAlignment',
-          'overlayRotation', 'overlayBold', 'overlayItalic', 'storyFilter', 'musicVolume',
-          'visibility', 'createdAt', 'expiresAt', 'updatedAt', 'likesCount', 'viewsCount', 'musicUrl'
+          'overlayText', 'visibility', 'createdAt', 'expiresAt',
+          'updatedAt', 'likesCount', 'viewsCount', 'musicUrl'
         ])
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.authorName is string
@@ -582,10 +580,8 @@ service cloud.firestore {
         && request.resource.data.ownerUid == resource.data.ownerUid
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'mediaUrl', 'mediaType', 'caption', 'overlayText', 'overlayX', 'overlayY',
-          'overlayColor', 'overlaySize', 'overlaySticker', 'overlayTypeface', 'overlayBackground',
-          'overlayAlignment', 'overlayRotation', 'overlayBold', 'overlayItalic', 'storyFilter',
-          'musicVolume', 'visibility', 'expiresAt', 'updatedAt', 'musicUrl'
+          'mediaUrl', 'mediaType', 'caption', 'overlayText', 'visibility',
+          'expiresAt', 'updatedAt', 'musicUrl'
         ])
         && request.resource.data.mediaUrl is string
         && request.resource.data.mediaUrl.matches('https://res\\.cloudinary\\.com/.*')

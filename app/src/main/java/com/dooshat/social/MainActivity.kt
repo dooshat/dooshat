@@ -601,11 +601,7 @@ class MainActivity : Activity() {
         window.navigationBarColor = C.bg
         screenStack.clear()
         val current = auth.currentUser
-        if (current != null && current.email != null && !current.isEmailVerified) {
-            isEmailVerificationExempt(current) { exempt ->
-                if (exempt) checkProfile() else emailVerificationScreen(current.email!!)
-            }
-        } else if (current != null) checkProfile() else loginScreen()
+        if (current != null) checkProfile() else loginScreen()
     }
 
     private fun checkProfile() {
@@ -662,15 +658,7 @@ class MainActivity : Activity() {
                     getSharedPreferences("dooshat_settings", MODE_PRIVATE).edit().putBoolean("remember_me", remember).apply()
                     val user = auth.currentUser
                     if (user != null) {
-                        isEmailVerificationExempt(user) { exempt ->
-                            if (exempt) {
-                                handler.postDelayed({ checkProfile() }, 500)
-                            } else if (!user.isEmailVerified) {
-                                // لا تعِد إرسال رسالة التحقق تلقائيًا عند كل محاولة دخول.
-                                emailVerificationScreen(email)
-                                toast("افتح رسالة التأكيد الموجودة في بريدك، أو اطلب إعادة الإرسال يدويًا")
-                            } else handler.postDelayed({ checkProfile() }, 500)
-                        }
+                        handler.postDelayed({ checkProfile() }, 500)
                     } else handler.postDelayed({ checkProfile() }, 500)
                 } else { loginScreen(); toast("تعذر تسجيل الدخول. راجع البيانات وتفعيل Email/Password في Firebase") }
             }
@@ -830,10 +818,16 @@ class MainActivity : Activity() {
                 val refreshed = auth.currentUser
                 if (refreshed?.isEmailVerified == true) {
                     db.collection("users").document(refreshed.uid).update("emailVerified", true)
-                        .addOnCompleteListener { profileScreen() }
+                        .addOnCompleteListener { checkProfile() }
                 } else toast("لسه البريد مش متأكد. افتح رسالة Gmail واضغط رابط التأكيد.")
             }
         }, LinearLayout.LayoutParams(-1, dp(52)))
+        root.addView(action("لاحقًا — الدخول إلى DOOSHAT") {
+            val user = auth.currentUser
+            if (user != null) getSharedPreferences("dooshat_settings", MODE_PRIVATE).edit()
+                .putString("verification_banner_hidden_uid", user.uid).apply()
+            checkProfile()
+        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
         root.addView(action("إعادة إرسال رسالة التأكيد") {
             val user = auth.currentUser
             if (user == null) { loginScreen(); return@action }
@@ -1340,6 +1334,47 @@ class MainActivity : Activity() {
         content.addView(top, LinearLayout.LayoutParams(-1, dp(62)).apply {
             leftMargin = dp(10); rightMargin = dp(10); topMargin = dp(0); bottomMargin = dp(5)
         })
+        val signedInUser = auth.currentUser
+        if (signedInUser?.email != null && !signedInUser.isEmailVerified &&
+            getSharedPreferences("dooshat_settings", MODE_PRIVATE)
+                .getString("verification_banner_hidden_uid", "") != signedInUser.uid) {
+            val verificationBanner = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(7), dp(12), dp(7))
+                background = GradientDrawable().apply {
+                    setColor(0xFFFFF2C6.toInt())
+                    cornerRadius = dp(12).toFloat()
+                    setStroke(dp(1), 0xFFE5C35B.toInt())
+                }
+            }
+            val bannerText = TextView(this).apply {
+                text = "⚠ أكّد بريدك الإلكتروني لزيادة أمان حسابك (اختياري)"
+                textSize = 12f; setTextColor(0xFF624B12.toInt())
+            }
+            verificationBanner.addView(bannerText, LinearLayout.LayoutParams(0, -2, 1f))
+            val verifyNow = TextView(this).apply {
+                text = "تأكيد"; textSize = 12f; setTypeface(null, Typeface.BOLD)
+                setTextColor(0xFF624B12.toInt()); setPadding(dp(8), dp(8), dp(8), dp(8))
+                setOnClickListener { emailVerificationScreen(signedInUser.email!!) }
+            }
+            verificationBanner.addView(verifyNow)
+            val later = TextView(this).apply {
+                text = "لاحقًا"; textSize = 12f; setTextColor(0xFF806B36.toInt())
+                setPadding(dp(8), dp(8), dp(4), dp(8))
+                setOnClickListener {
+                    getSharedPreferences("dooshat_settings", MODE_PRIVATE).edit()
+                        .putString("verification_banner_hidden_uid", signedInUser.uid).apply()
+                    verificationBanner.animate().alpha(0f).setDuration(160).withEndAction {
+                        content.removeView(verificationBanner)
+                    }.start()
+                }
+            }
+            verificationBanner.addView(later)
+            content.addView(verificationBanner, LinearLayout.LayoutParams(-1, -2).apply {
+                leftMargin = dp(10); rightMargin = dp(10); bottomMargin = dp(6)
+            })
+        }
 
         val scroll = ScrollView(this)
         val body = LinearLayout(this).apply {
