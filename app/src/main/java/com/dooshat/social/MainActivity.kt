@@ -1995,7 +1995,7 @@ class MainActivity : Activity() {
     }
 
     private fun showChatAttachmentMenu(chatId: String, recipientUid: String) {
-        val options = arrayOf("📷 صورة أو فيديو", "📎 ملف", "👤 جهة اتصال", "📍 موقعي الحالي")
+        val options = arrayOf("📷 صورة", "📎 ملف", "👤 جهة اتصال", "📍 موقعي الحالي")
         android.app.AlertDialog.Builder(this)
             .setTitle("إرفاق في المحادثة")
             .setItems(options) { _, which ->
@@ -2058,19 +2058,16 @@ class MainActivity : Activity() {
             recorder.setAudioEncoder(android.media.MediaRecorder.AudioEncoder.AAC)
             recorder.setAudioEncodingBitRate(24000)
             recorder.setAudioSamplingRate(22050)
-            recorder.setMaxDuration(20000)
-            recorder.setOnInfoListener { _, what, _ ->
-                if (what == android.media.MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED) {
-                    runOnUiThread { stopChatVoiceRecording(chatId, recipientUid, button) }
-                }
-            }
             recorder.setOutputFile(file.absolutePath)
             recorder.prepare()
             recorder.start()
             voiceRecorder = recorder
             voiceRecordingFile = file
             button.text = "■"
-            toast("جاري التسجيل… اضغط لإيقاف وإرسال الرسالة")
+            handler.postDelayed({
+                if (voiceRecorder === recorder) stopChatVoiceRecording(chatId, recipientUid, button)
+            }, 20000)
+            toast("جاري التسجيل… اضغط لإيقاف وإرسال الرسالة (حد أقصى 20 ثانية)")
         } catch (e: Exception) {
             voiceRecorder?.release()
             voiceRecorder = null
