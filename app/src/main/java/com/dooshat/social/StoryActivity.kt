@@ -46,6 +46,14 @@ class StoryActivity : Activity() {
     private var musicInfo: TextView? = null
     private var mediaStatus: TextView? = null
     private var mediaPreview: ImageView? = null
+    private var previewOverlay: TextView? = null
+    private var overlayX = 0.5f
+    private var overlayY = 0.5f
+    private var overlayColor = Color.WHITE
+    private var overlaySize = 26f
+    private var overlaySticker = ""
+    private var selectedFilter = "normal"
+    private var musicVolume = 100
     private val bg = 0xFF101820.toInt()
     private val panel = 0xFF1B2936.toInt()
     private val green = 0xFF72D3A0.toInt()
@@ -190,15 +198,51 @@ class StoryActivity : Activity() {
     }
 
     private fun drawEditor(data: Map<String, Any>) {
+        overlayX = (data["overlayX"] as? Number)?.toFloat()?.coerceIn(0f, 1f) ?: 0.5f
+        overlayY = (data["overlayY"] as? Number)?.toFloat()?.coerceIn(0f, 1f) ?: 0.5f
+        overlayColor = (data["overlayColor"] as? Number)?.toInt() ?: Color.WHITE
+        overlaySize = (data["overlaySize"] as? Number)?.toFloat()?.coerceIn(14f, 48f) ?: 26f
+        overlaySticker = data["overlaySticker"] as? String ?: ""
+        selectedFilter = data["storyFilter"] as? String ?: "normal"
+        musicVolume = (data["musicVolume"] as? Number)?.toInt()?.coerceIn(0,100) ?: 100
         page(if (editingId == null) "إنشاء ستوري جديدة" else "تعديل الستوري")
         root.addView(label("صورة أو فيديو، نص، موسيقى، وخصوصية.", 13f, 0xFFB8C8C0.toInt()))
         root.addView(btn("اختيار صورة أو فيديو") { pick(7201, "*/*", arrayOf("image/*", "video/*")) })
+        val previewFrame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         mediaPreview = ImageView(this).apply {
             setBackgroundColor(Color.BLACK)
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "معاينة الستوري"
+            setColorFilter(storyColorFilter(selectedFilter))
         }
-        root.addView(mediaPreview, LinearLayout.LayoutParams(-1, (360 * resources.displayMetrics.density).toInt()).apply { topMargin = 10 })
+        previewFrame.addView(mediaPreview, FrameLayout.LayoutParams(-1, -1))
+        previewOverlay = TextView(this).apply {
+            text = (overlaySticker + " " + (data["overlayText"] as? String).orEmpty()).trim()
+            setTextColor(overlayColor); textSize = overlaySize
+            setShadowLayer(5f, 1f, 2f, Color.BLACK)
+            gravity = Gravity.CENTER
+            setPadding(10, 6, 10, 6)
+        }
+        previewFrame.addView(previewOverlay, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        previewFrame.post { placePreviewOverlay() }
+        previewOverlay?.setOnTouchListener { view, event ->
+            val frame = view.parent as? FrameLayout ?: return@setOnTouchListener false
+            when (event.action) {
+                android.view.MotionEvent.ACTION_DOWN -> true
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    view.x = (event.rawX - view.width / 2f).coerceIn(0f, (frame.width - view.width).coerceAtLeast(0).toFloat())
+                    view.y = (event.rawY - frame.top - view.height / 2f).coerceIn(0f, (frame.height - view.height).coerceAtLeast(0).toFloat())
+                    true
+                }
+                android.view.MotionEvent.ACTION_UP -> {
+                    overlayX = ((view.x + view.width / 2f) / frame.width.coerceAtLeast(1)).coerceIn(0f,1f)
+                    overlayY = ((view.y + view.height / 2f) / frame.height.coerceAtLeast(1)).coerceIn(0f,1f)
+                    true
+                }
+                else -> true
+            }
+        }
+        root.addView(previewFrame, LinearLayout.LayoutParams(-1, (360 * resources.displayMetrics.density).toInt()).apply { topMargin = 10 })
         mediaStatus = label("لم يتم اختيار الوسائط", 12f, green)
         root.addView(mediaStatus)
         if (mediaUri != null) showPreview(mediaUri!!, mediaType == "video")
@@ -213,6 +257,52 @@ class StoryActivity : Activity() {
             setTextColor(Color.WHITE); setHintTextColor(0xFF9EB4A8.toInt()); setBackgroundColor(panel); setPadding(12, 8, 12, 8)
         }
         root.addView(overlay, LinearLayout.LayoutParams(-1, 52).apply { topMargin = 8 })
+        overlay?.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                previewOverlay?.text = (overlaySticker + " " + s.toString()).trim()
+            }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        root.addView(btn("🎨 لون النص") {
+            val colors = arrayOf("أبيض", "أصفر", "وردي", "أزرق", "أخضر")
+            val values = intArrayOf(Color.WHITE, 0xFFFFD54F.toInt(), 0xFFFF80AB.toInt(), 0xFF80D8FF.toInt(), 0xFF69F0AE.toInt())
+            AlertDialog.Builder(this).setTitle("لون الكتابة").setItems(colors) { _, i ->
+                overlayColor = values[i]; previewOverlay?.setTextColor(overlayColor)
+            }.show()
+        })
+        root.addView(btn("🔠 حجم النص") {
+            val sizes = arrayOf("صغير", "متوسط", "كبير", "كبير جدًا")
+            val values = floatArrayOf(18f, 26f, 34f, 44f)
+            AlertDialog.Builder(this).setTitle("حجم الكتابة").setItems(sizes) { _, i ->
+                overlaySize = values[i]; previewOverlay?.textSize = overlaySize
+            }.show()
+        })
+        root.addView(btn("✨ إضافة ملصق") {
+            val stickers = arrayOf("❤️", "🔥", "😍", "😂", "👏", "⭐", "🎉", "☀️", "🌙", "💚")
+            AlertDialog.Builder(this).setTitle("اختار ملصق").setItems(stickers) { _, i ->
+                overlaySticker = stickers[i]
+                previewOverlay?.text = (overlaySticker + " " + overlay?.text?.toString().orEmpty()).trim()
+            }.show()
+        })
+        root.addView(btn("🖼️ تغيير الفلتر") {
+            val filters = arrayOf("عادي", "أبيض وأسود", "دافئ", "بارد")
+            val keys = arrayOf("normal", "mono", "warm", "cool")
+            AlertDialog.Builder(this).setTitle("فلتر الصورة").setItems(filters) { _, i ->
+                selectedFilter = keys[i]; mediaPreview?.setColorFilter(storyColorFilter(selectedFilter))
+            }.show()
+        })
+        root.addView(btn("إزالة الملصق") { overlaySticker = ""; previewOverlay?.text = overlay?.text?.toString().orEmpty() })
+        root.addView(label("مستوى صوت الموسيقى", 13f, 0xFFB8C8C0.toInt()))
+        root.addView(SeekBar(this).apply {
+            max = 100; progress = musicVolume
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { musicVolume = progress }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        })
+        root.addView(label("اسحب الكتابة داخل المعاينة لتحديد مكانها.", 12f, green))
         root.addView(label("من يستطيع المشاهدة؟", 13f, 0xFFB8C8C0.toInt()))
         privacy = Spinner(this).apply {
             adapter = ArrayAdapter(this@StoryActivity, android.R.layout.simple_spinner_dropdown_item, listOf("عام", "الأصدقاء", "أنا فقط"))
@@ -224,6 +314,25 @@ class StoryActivity : Activity() {
         root.addView(musicInfo)
         root.addView(btn(if (editingId == null) "نشر الستوري" else "حفظ التعديلات") { save() })
         root.addView(btn("رجوع") { dashboard() })
+    }
+
+    private fun placePreviewOverlay() {
+        val frame = previewOverlay?.parent as? FrameLayout ?: return
+        val view = previewOverlay ?: return
+        view.post {
+            view.x = (overlayX * frame.width - view.width / 2f).coerceIn(0f, (frame.width - view.width).coerceAtLeast(0).toFloat())
+            view.y = (overlayY * frame.height - view.height / 2f).coerceIn(0f, (frame.height - view.height).coerceAtLeast(0).toFloat())
+        }
+    }
+
+    private fun storyColorFilter(name: String): android.graphics.ColorFilter? {
+        val matrix = when (name) {
+            "mono" -> android.graphics.ColorMatrix().apply { setSaturation(0f) }
+            "warm" -> android.graphics.ColorMatrix(floatArrayOf(1.12f,0f,0f,0f,12f, 0f,1.02f,0f,0f,4f, 0f,0f,0.88f,0f,0f, 0f,0f,0f,1f,0f))
+            "cool" -> android.graphics.ColorMatrix(floatArrayOf(0.92f,0f,0f,0f,0f, 0f,1.02f,0f,0f,0f, 0f,0f,1.12f,0f,10f, 0f,0f,0f,1f,0f))
+            else -> return null
+        }
+        return android.graphics.ColorMatrixColorFilter(matrix)
     }
 
     private fun pick(code: Int, type: String, mimeTypes: Array<String>?) {
@@ -330,7 +439,10 @@ class StoryActivity : Activity() {
                     val payload = hashMapOf<String, Any>(
                         "ownerUid" to uid, "authorName" to (profile.getString("displayName") ?: "مستخدم DOOSHAT"),
                         "mediaUrl" to finalMedia, "mediaType" to mediaType, "caption" to captionText,
-                        "overlayText" to overlayText, "visibility" to visibility, "createdAt" to FieldValue.serverTimestamp(),
+                        "overlayText" to overlayText, "overlayX" to overlayX, "overlayY" to overlayY,
+                        "overlayColor" to overlayColor, "overlaySize" to overlaySize, "overlaySticker" to overlaySticker,
+                        "storyFilter" to selectedFilter, "musicVolume" to musicVolume,
+                        "visibility" to visibility, "createdAt" to FieldValue.serverTimestamp(),
                         "expiresAt" to Timestamp(Date(now.toDate().time + 12L * 60L * 60L * 1000L)),
                         "updatedAt" to now
                     )
@@ -342,7 +454,9 @@ class StoryActivity : Activity() {
                     } else {
                         val changes = hashMapOf<String, Any>(
                             "mediaUrl" to finalMedia, "mediaType" to mediaType, "caption" to captionText,
-                            "overlayText" to overlayText, "visibility" to visibility,
+                            "overlayText" to overlayText, "overlayX" to overlayX, "overlayY" to overlayY,
+                            "overlayColor" to overlayColor, "overlaySize" to overlaySize, "overlaySticker" to overlaySticker,
+                            "storyFilter" to selectedFilter, "musicVolume" to musicVolume, "visibility" to visibility,
                             "expiresAt" to Timestamp(Date(now.toDate().time + 12L * 60L * 60L * 1000L)),
                             "updatedAt" to FieldValue.serverTimestamp()
                         )
@@ -402,7 +516,7 @@ class StoryActivity : Activity() {
             try {
                 musicPlayer = MediaPlayer().apply {
                     setDataSource(audioUrl)
-                    setOnPreparedListener { it.isLooping = true; it.start() }
+                    setOnPreparedListener { it.isLooping = true; it.setVolume(musicVolume / 100f, musicVolume / 100f); it.start() }
                     prepareAsync()
                 }
             } catch (_: Exception) { musicPlayer?.release(); musicPlayer = null }
@@ -412,7 +526,10 @@ class StoryActivity : Activity() {
             box.addView(video, LinearLayout.LayoutParams(-1, 0, 1f))
             video.setVideoURI(Uri.parse(url)); video.setOnPreparedListener { it.isLooping = true; video.start() }
         } else {
-            val image = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
+            val image = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setColorFilter(storyColorFilter(data["storyFilter"] as? String ?: "normal"))
+            }
             box.addView(image, LinearLayout.LayoutParams(-1, 0, 1f))
             io.execute {
                 try { val bitmap = URL(url).openStream().use { BitmapFactory.decodeStream(it) }; runOnUiThread { image.setImageBitmap(bitmap) } } catch (_: Exception) {}
