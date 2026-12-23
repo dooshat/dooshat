@@ -1,0 +1,283 @@
+package com.dooshat.social
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.app.Dialog
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.widget.*
+import com.google.firebase.Timestamp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.Date
+import java.util.concurrent.Executors
+
+class StoryActivity : Activity() {
+    private val auth by lazy { FirebaseAuth.getInstance() }
+    private val db by lazy { FirebaseFirestore.getInstance() }
+    private val io = Executors.newSingleThreadExecutor()
+    private lateinit var root: LinearLayout
+    private var mediaUri: Uri? = null
+    private var musicUri: Uri? = null
+    private var editingId: String? = null
+    private var mediaUrl: String? = null
+    private var musicUrl: String? = null
+    private var mediaType = "image"
+    private var caption: EditText? = null
+    private var overlay: EditText? = null
+    private var privacy: Spinner? = null
+    private var musicInfo: TextView? = null
+    private val bg = 0xFF101820.toInt()
+    private val panel = 0xFF1B2936.toInt()
+    private val green = 0xFF72D3A0.toInt()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (auth.currentUser == null) { finish(); return }
+        dashboard()
+    }
+
+    private fun label(s: String, size: Float = 14f, color: Int = Color.WHITE, bold: Boolean = false) =
+        TextView(this).apply {
+            text = s; textSize = size; setTextColor(color); gravity = Gravity.CENTER_VERTICAL
+            if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+        }
+
+    private fun btn(s: String, click: () -> Unit) = Button(this).apply {
+        text = s; isAllCaps = false; setOnClickListener { click() }
+    }
+
+    private fun page(title: String) {
+        root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(16, 14, 16, 20); setBackgroundColor(bg)
+        }
+        root.addView(label(title, 22f, Color.WHITE, true), LinearLayout.LayoutParams(-1, 52))
+        setContentView(ScrollView(this).apply { addView(root) })
+    }
+
+    private fun dashboard() {
+        page("قصص DOOSHAT")
+        root.addView(label("إنشاء القصص وإدارتها ومتابعة التفاعل.", 13f, 0xFFB8C8C0.toInt()))
+        root.addView(btn("＋ إنشاء ستوري") { editor(null) })
+        root.addView(btn("تحديث القصص") { dashboard() })
+        root.addView(label("القصص النشطة", 17f, Color.WHITE, true))
+        val loading = label("جاري تحميل القصص…", 12f, green)
+        root.addView(loading)
+        db.collection("stories").get().addOnSuccessListener { snap ->
+            loading.visibility = View.GONE
+            val uid = auth.currentUser?.uid ?: return@addOnSuccessListener
+            val items = snap.documents.filter {
+                val expiry = it.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
+                expiry > System.currentTimeMillis() &&
+                    (it.getString("ownerUid") == uid || it.getString("visibility") == "public")
+            }.sortedByDescending { it.getTimestamp("createdAt")?.toDate()?.time ?: 0L }
+            if (items.isEmpty()) root.addView(label("مفيش قصص متاحة حاليًا.", 13f, 0xFFB8C8C0.toInt()))
+            items.forEach { doc ->
+                val own = doc.getString("ownerUid") == uid
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; setPadding(12, 10, 12, 10)
+                    background = GradientDrawable().apply { setColor(panel); cornerRadius = 18f }
+                }
+                card.addView(label(doc.getString("authorName") ?: "مستخدم DOOSHAT", 15f, Color.WHITE, true))
+                card.addView(label(doc.getString("caption") ?: "ستوري", 13f, 0xFFB8C8C0.toInt()))
+                card.addView(btn("فتح الستوري") { viewer(doc.id, doc.data ?: emptyMap()) })
+                if (own) card.addView(btn("إدارة: تعديل / مشاهدات / حذف") { ownerOptions(doc.id) })
+                else card.addView(btn("إبلاغ عن الستوري") { report(doc.id) })
+                root.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 10 })
+            }
+        }.addOnFailureListener { loading.text = "تعذر التحميل — راجع قواعد Firestore" }
+    }
+
+    private fun editor(id: String?) {
+        editingId = id; mediaUri = null; musicUri = null; mediaUrl = null; musicUrl = null; mediaType = "image"
+        if (id == null) drawEditor(emptyMap())
+        else db.collection("stories").document(id).get().addOnSuccessListener { doc ->
+            if (doc.getString("ownerUid") != auth.currentUser?.uid) { toast("مش مسموح بالتعديل"); return@addOnSuccessListener }
+            mediaUrl = doc.getString("mediaUrl"); mediaType = doc.getString("mediaType") ?: "image"
+            musicUrl = doc.getString("musicUrl"); drawEditor(doc.data ?: emptyMap())
+        }.addOnFailureListener { toast("تعذر فتح الستوري") }
+    }
+
+    private fun drawEditor(data: Map<String, Any>) {
+        page(if (editingId == null) "إنشاء ستوري جديدة" else "تعديل الستوري")
+        root.addView(label("صورة أو فيديو، نص، موسيقى، وخصوصية.", 13f, 0xFFB8C8C0.toInt()))
+        root.addView(btn("اختيار صورة أو فيديو") { pick(7201, "*/*", arrayOf("image/*", "video/mp4")) })
+        root.addView(label(if (mediaUri != null || mediaUrl != null) "تم تحديد الوسائط" else "لم يتم اختيار الوسائط", 12f, green))
+        caption = EditText(this).apply {
+            hint = "وصف الستوري"; setText(data["caption"] as? String ?: "")
+            setTextColor(Color.WHITE); setHintTextColor(0xFF9EB4A8.toInt()); setBackgroundColor(panel); setPadding(12, 8, 12, 8); minLines = 2
+        }
+        root.addView(caption, LinearLayout.LayoutParams(-1, 86).apply { topMargin = 10 })
+        overlay = EditText(this).apply {
+            hint = "كتابة على الصورة (اختياري)"; setText(data["overlayText"] as? String ?: "")
+            setTextColor(Color.WHITE); setHintTextColor(0xFF9EB4A8.toInt()); setBackgroundColor(panel); setPadding(12, 8, 12, 8)
+        }
+        root.addView(overlay, LinearLayout.LayoutParams(-1, 52).apply { topMargin = 8 })
+        root.addView(label("من يستطيع المشاهدة؟", 13f, 0xFFB8C8C0.toInt()))
+        privacy = Spinner(this).apply {
+            adapter = ArrayAdapter(this@StoryActivity, android.R.layout.simple_spinner_dropdown_item, listOf("عام", "الأصدقاء", "أنا فقط"))
+            setSelection(when (data["visibility"] as? String) { "friends" -> 1; "private" -> 2; else -> 0 })
+        }
+        root.addView(privacy)
+        root.addView(btn("＋ إضافة موسيقى / صوت") { pick(7202, "audio/*", null) })
+        musicInfo = label(if (musicUrl != null) "موسيقى مضافة بالفعل" else "اختياري: ملف صوت مرخّص أو تملكه", 12f, green)
+        root.addView(musicInfo)
+        root.addView(btn(if (editingId == null) "نشر الستوري" else "حفظ التعديلات") { save() })
+        root.addView(btn("رجوع") { dashboard() })
+    }
+
+    private fun pick(code: Int, type: String, mimeTypes: Array<String>?) {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            this.type = type; addCategory(Intent.CATEGORY_OPENABLE)
+            if (mimeTypes != null) putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes)
+        }
+        startActivityForResult(intent, code)
+    }
+
+    @Deprecated("Legacy picker callback")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        if (requestCode == 7201) {
+            val mime = contentResolver.getType(uri) ?: ""
+            if (!mime.startsWith("image/") && mime != "video/mp4") { toast("اختار صورة أو MP4"); return }
+            mediaUri = uri; mediaType = if (mime.startsWith("video/")) "video" else "image"
+            toast("تم اختيار الوسائط")
+        } else if (requestCode == 7202) {
+            musicUri = uri; musicInfo?.text = "تم اختيار ملف صوت"
+        }
+    }
+
+    private fun save() {
+        val uid = auth.currentUser?.uid ?: return
+        if (mediaUri == null && mediaUrl.isNullOrBlank()) { toast("اختار صورة أو فيديو"); return }
+        val captionText = caption?.text?.toString()?.trim().orEmpty().take(1500)
+        val overlayText = overlay?.text?.toString()?.trim().orEmpty().take(120)
+        val visibility = when (privacy?.selectedItemPosition ?: 0) { 1 -> "friends"; 2 -> "private"; else -> "public" }
+        toast("جاري رفع الوسائط…")
+        io.execute {
+            try {
+                val finalMedia = if (mediaUri != null) upload(mediaUri!!, mediaType) else mediaUrl!!
+                val finalMusic = if (musicUri != null) upload(musicUri!!, "audio") else musicUrl
+                db.collection("users").document(uid).get().addOnSuccessListener { profile ->
+                    val now = Timestamp.now()
+                    val payload = hashMapOf<String, Any>(
+                        "ownerUid" to uid, "authorName" to (profile.getString("displayName") ?: "مستخدم DOOSHAT"),
+                        "mediaUrl" to finalMedia, "mediaType" to mediaType, "caption" to captionText,
+                        "overlayText" to overlayText, "visibility" to visibility, "createdAt" to now,
+                        "expiresAt" to Timestamp(Date(now.toDate().time + 12L * 60L * 60L * 1000L)),
+                        "updatedAt" to now
+                    )
+                    if (finalMusic != null) payload["musicUrl"] = finalMusic
+                    val ref = if (editingId == null) db.collection("stories").document() else db.collection("stories").document(editingId!!)
+                    if (editingId == null) { payload["likesCount"] = 0L; payload["viewsCount"] = 0L }
+                    ref.set(payload).addOnSuccessListener { toast("تم حفظ الستوري"); dashboard() }
+                        .addOnFailureListener { toast("تعذر حفظ بيانات الستوري في Firestore") }
+                }.addOnFailureListener { toast("تعذر قراءة بيانات الحساب") }
+            } catch (e: Exception) { runOnUiThread { toast("فشل الرفع: " + (e.message ?: "خطأ اتصال")) } }
+        }
+    }
+
+    private fun upload(uri: Uri, kind: String): String {
+        val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw Exception("تعذر قراءة الملف")
+        if (bytes.isEmpty() || bytes.size > 80 * 1024 * 1024) throw Exception("الملف أكبر من 80 ميجابايت")
+        val mime = contentResolver.getType(uri) ?: "application/octet-stream"
+        val resource = if (kind == "image") "image" else "video"
+        val boundary = "----DOOSHAT" + System.currentTimeMillis()
+        val conn = URL("https://api.cloudinary.com/v1_1/udivymfz/" + resource + "/upload").openConnection() as HttpURLConnection
+        conn.requestMethod = "POST"; conn.doOutput = true; conn.connectTimeout = 20000; conn.readTimeout = 90000
+        conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary)
+        val out = conn.outputStream
+        fun field(name: String, value: String) {
+            out.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + name + "\"\r\n\r\n" + value + "\r\n").toByteArray())
+        }
+        field("upload_preset", "dooshat_stories")
+        out.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"story_upload\"\r\nContent-Type: " + mime + "\r\n\r\n").toByteArray())
+        out.write(bytes); out.write(("\r\n--" + boundary + "--\r\n").toByteArray()); out.flush(); out.close()
+        val code = conn.responseCode
+        val response = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+        conn.disconnect()
+        if (code !in 200..299) throw Exception("Cloudinary HTTP " + code + ": " + response.take(150))
+        return org.json.JSONObject(response).optString("secure_url").takeIf { it.isNotBlank() } ?: throw Exception("لم يرجع رابط الملف")
+    }
+
+    private fun viewer(id: String, data: Map<String, Any>) {
+        val dialog = Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(12, 20, 12, 14); setBackgroundColor(Color.BLACK) }
+        box.addView(label(data["caption"] as? String ?: "", 15f, Color.WHITE, true))
+        box.addView(label(data["overlayText"] as? String ?: "", 20f, Color.WHITE, true).apply { gravity = Gravity.CENTER })
+        val url = data["mediaUrl"] as? String ?: ""
+        if (data["mediaType"] == "video") {
+            val video = VideoView(this)
+            box.addView(video, LinearLayout.LayoutParams(-1, 0, 1f))
+            video.setVideoURI(Uri.parse(url)); video.setOnPreparedListener { it.isLooping = true; video.start() }
+        } else {
+            val image = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
+            box.addView(image, LinearLayout.LayoutParams(-1, 0, 1f))
+            io.execute {
+                try { val bitmap = URL(url).openStream().use { BitmapFactory.decodeStream(it) }; runOnUiThread { image.setImageBitmap(bitmap) } } catch (_: Exception) {}
+            }
+        }
+        val row = LinearLayout(this).apply { gravity = Gravity.CENTER }
+        row.addView(btn("👍 إعجاب") {
+            val uid = auth.currentUser?.uid ?: return@btn
+            db.collection("stories").document(id).collection("likes").document(uid)
+                .set(mapOf("uid" to uid, "createdAt" to FieldValue.serverTimestamp()))
+                .addOnSuccessListener { toast("تم تسجيل الإعجاب") }
+        })
+        row.addView(btn("💬 رد") { reply(id) })
+        row.addView(btn("إغلاق") { dialog.dismiss() })
+        box.addView(row); dialog.setContentView(box); dialog.window?.setLayout(-1, -1); dialog.show()
+        val uid = auth.currentUser?.uid ?: return
+        db.collection("stories").document(id).collection("views").document(uid)
+            .set(mapOf("uid" to uid, "viewedAt" to FieldValue.serverTimestamp()))
+    }
+
+    private fun reply(id: String) {
+        val input = EditText(this).apply { hint = "اكتب ردك" }
+        AlertDialog.Builder(this).setTitle("رد على الستوري").setView(input)
+            .setNegativeButton("إلغاء", null).setPositiveButton("إرسال") { _, _ ->
+                val message = input.text.toString().trim()
+                if (message.isNotBlank()) db.collection("stories").document(id).collection("replies")
+                    .add(mapOf("uid" to auth.currentUser!!.uid, "text" to message.take(500), "createdAt" to FieldValue.serverTimestamp()))
+                    .addOnSuccessListener { toast("تم إرسال الرد") }
+            }.show()
+    }
+
+    private fun ownerOptions(id: String) {
+        AlertDialog.Builder(this).setTitle("إدارة الستوري")
+            .setItems(arrayOf("تعديل", "المشاهدات", "حذف")) { _, choice ->
+                when (choice) {
+                    0 -> editor(id)
+                    1 -> db.collection("stories").document(id).collection("views").get().addOnSuccessListener { toast("عدد المشاهدات: " + it.size()) }
+                    2 -> AlertDialog.Builder(this).setMessage("حذف الستوري نهائيًا؟").setNegativeButton("إلغاء", null)
+                        .setPositiveButton("حذف") { _, _ ->
+                            db.collection("stories").document(id).delete().addOnSuccessListener { toast("تم الحذف"); dashboard() }
+                        }.show()
+                }
+            }.show()
+    }
+
+    private fun report(id: String) {
+        val reasons = arrayOf("محتوى غير لائق", "تنمر أو مضايقة", "انتحال شخصية", "مخالفة أخرى")
+        AlertDialog.Builder(this).setTitle("الإبلاغ عن الستوري").setItems(reasons) { _, index ->
+            db.collection("storyReports").add(mapOf(
+                "storyId" to id, "reporterUid" to auth.currentUser!!.uid, "reason" to reasons[index],
+                "status" to "new", "createdAt" to FieldValue.serverTimestamp()
+            )).addOnSuccessListener { toast("تم إرسال البلاغ") }
+                .addOnFailureListener { toast("تعذر إرسال البلاغ") }
+        }.show()
+    }
+
+    private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+}
