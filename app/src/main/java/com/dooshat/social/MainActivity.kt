@@ -2788,7 +2788,9 @@ class MainActivity : Activity() {
             incomingCallPermissionRequest -> {
                 val callId = pendingIncomingCallId ?: return
                 pendingIncomingCallId = null
-                acceptIncomingAudioCall(callId, pendingIncomingCallName)
+                val callerUid = pendingIncomingCallerUid ?: return
+                pendingIncomingCallerUid = null
+                acceptIncomingAudioCall(callId, callerUid, pendingIncomingCallName)
             }
             chatLocationPermissionRequest -> {
                 if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -2914,6 +2916,29 @@ class MainActivity : Activity() {
         dialog.window?.setLayout(-1, -1)
     }
 
+    private fun beginOutgoingAudioCall(targetUid: String, targetName: String) {
+        if (activeCallManager != null) {
+            toast("أنهِ المكالمة الحالية أولاً")
+            return
+        }
+        val manager = createAudioCallManager() ?: run { toast("سجّل الدخول أولاً"); return }
+        showActiveAudioCallDialog("مكالمة صوتية مع $targetName", targetUid, targetName)
+        manager.startCall(targetUid) { success, message ->
+            runOnUiThread {
+                if (!success) {
+                    toast(message ?: "تعذر بدء المكالمة")
+                    activeCallDialog?.dismiss()
+                    activeCallDialog = null
+                    activeCallManager?.release()
+                    activeCallManager = null
+                    activeCallStatusText = null
+                } else {
+                    activeCallStatusText?.text = "بيرن عند $targetName..."
+                }
+            }
+        }
+    }
+
     private fun startIncomingCallListener() {
         if (incomingCallsListener != null) return
         val currentUid = auth.currentUser?.uid ?: return
@@ -2978,7 +3003,7 @@ class MainActivity : Activity() {
                 requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), incomingCallPermissionRequest)
                 return@setOnClickListener
             }
-            acceptIncomingAudioCall(callId, callerName)
+            acceptIncomingAudioCall(callId, callerUid, callerName)
         }
         reject.setOnClickListener {
             db.collection("calls").document(callId).update(
@@ -2997,9 +3022,10 @@ class MainActivity : Activity() {
 
     private var pendingIncomingCallId: String? = null
     private var pendingIncomingCallName: String = "صديقك"
+    private var pendingIncomingCallerUid: String? = null
     private val incomingCallPermissionRequest = 4116
 
-    private fun acceptIncomingAudioCall(callId: String, callerName: String) {
+    private fun acceptIncomingAudioCall(callId: String, callerUid: String, callerName: String) {
         if (activeCallManager != null) return
         val manager = createAudioCallManager() ?: return
         showActiveAudioCallDialog("مكالمة صوتية من $callerName", callerUid, callerName)
