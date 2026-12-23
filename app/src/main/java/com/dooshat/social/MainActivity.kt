@@ -2044,6 +2044,7 @@ class MainActivity : Activity() {
     }
 
     private fun chatWallpaperDialog(chatId: String) {
+        lateinit var dialog: android.app.AlertDialog
         val current = getSharedPreferences("dooshat_chat_themes", MODE_PRIVATE).getInt(chatId, 0)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
