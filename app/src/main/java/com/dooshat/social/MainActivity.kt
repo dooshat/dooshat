@@ -1388,6 +1388,22 @@ class MainActivity : Activity() {
                 }
             }
             db.collection("stories").whereEqualTo("visibility", "public").get().addOnSuccessListener { addStories(it) }
+            fun addAcceptedFriends(snapshot: com.google.firebase.firestore.QuerySnapshot, sentByMe: Boolean) {
+                snapshot.documents.forEach { request ->
+                    if (request.getString("status") == "accepted") {
+                        val friendUid = if (sentByMe) request.getString("recipientUid") else request.getString("senderUid")
+                        if (!friendUid.isNullOrBlank() && friendUid != uid) {
+                            db.collection("stories").whereEqualTo("ownerUid", friendUid)
+                                .whereEqualTo("visibility", "friends").get()
+                                .addOnSuccessListener { addStories(it) }
+                        }
+                    }
+                }
+            }
+            db.collection("friendRequests").whereEqualTo("senderUid", uid).get()
+                .addOnSuccessListener { addAcceptedFriends(it, true) }
+            db.collection("friendRequests").whereEqualTo("recipientUid", uid).get()
+                .addOnSuccessListener { addAcceptedFriends(it, false) }
         }
         return card
     }
