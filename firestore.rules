@@ -199,8 +199,13 @@ service cloud.firestore {
         && request.resource.data.keys().hasAll([
           'senderUid', 'recipientUid', 'text', 'createdAt'
         ])
-        && request.resource.data.keys().hasOnly([
+        && request.resource.data.keys().hasAll([
           'senderUid', 'recipientUid', 'text', 'createdAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'senderUid', 'recipientUid', 'text', 'createdAt',
+          'mediaType', 'imageData', 'audioData', 'fileData', 'fileName',
+          'mimeType', 'contactName', 'contactPhone', 'latitude', 'longitude'
         ])
         && request.resource.data.senderUid == request.auth.uid
         && request.resource.data.recipientUid is string
@@ -209,7 +214,35 @@ service cloud.firestore {
         && request.resource.data.text is string
         && request.resource.data.text.size() > 0
         && request.resource.data.text.size() <= 5000
-        && request.resource.data.createdAt == request.time;
+        && request.resource.data.createdAt == request.time
+        && (
+          !('mediaType' in request.resource.data)
+          || request.resource.data.mediaType in ['image', 'audio', 'file', 'contact', 'location']
+        )
+        && (!('imageData' in request.resource.data)
+          || (request.resource.data.mediaType == 'image'
+            && request.resource.data.imageData is string
+            && request.resource.data.imageData.size() <= 300000))
+        && (!('audioData' in request.resource.data)
+          || (request.resource.data.mediaType == 'audio'
+            && request.resource.data.audioData is string
+            && request.resource.data.audioData.size() <= 300000))
+        && (!('fileData' in request.resource.data)
+          || (request.resource.data.mediaType == 'file'
+            && request.resource.data.fileData is string
+            && request.resource.data.fileData.size() <= 200000))
+        && (!('fileName' in request.resource.data)
+          || (request.resource.data.fileName is string && request.resource.data.fileName.size() <= 100))
+        && (!('mimeType' in request.resource.data)
+          || (request.resource.data.mimeType is string && request.resource.data.mimeType.size() <= 100))
+        && (!('contactName' in request.resource.data)
+          || (request.resource.data.contactName is string && request.resource.data.contactName.size() <= 100))
+        && (!('contactPhone' in request.resource.data)
+          || (request.resource.data.contactPhone is string && request.resource.data.contactPhone.size() <= 40))
+        && (!('latitude' in request.resource.data)
+          || (request.resource.data.latitude is number && request.resource.data.latitude >= -90 && request.resource.data.latitude <= 90))
+        && (!('longitude' in request.resource.data)
+          || (request.resource.data.longitude is number && request.resource.data.longitude >= -180 && request.resource.data.longitude <= 180));
 
       allow update: if isChatParticipant()
         && resource.data.senderUid == request.auth.uid
