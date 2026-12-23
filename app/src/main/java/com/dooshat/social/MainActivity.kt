@@ -2939,6 +2939,38 @@ class MainActivity : Activity() {
             }
     }
 
+    private fun sendPushNotificationViaAppsScript(user: com.google.firebase.auth.FirebaseUser, chatId: String, messageId: String) {
+        val endpoint = "https://script.google.com/macros/s/AKfycby_Y7OsvHr0f1Vv7EPE6LNQn8dcCL6uc2rUS7zk2fApVY197QluFVAflGF315bMTmNAfw/exec"
+        user.getIdToken(false).addOnSuccessListener { tokenResult ->
+            val idToken = tokenResult.token ?: return@addOnSuccessListener
+            Thread {
+                var connection: HttpURLConnection? = null
+                try {
+                    connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 15000
+                        readTimeout = 20000
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    }
+                    val payload = JSONObject()
+                        .put("idToken", idToken)
+                        .put("chatId", chatId)
+                        .put("messageId", messageId)
+                        .toString()
+                    connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                    android.util.Log.d("DOOSHAT_PUSH", "Apps Script response: ${connection.responseCode}")
+                } catch (e: Exception) {
+                    android.util.Log.e("DOOSHAT_PUSH", "Push request failed", e)
+                } finally {
+                    connection?.disconnect()
+                }
+            }.start()
+        }.addOnFailureListener { e ->
+            android.util.Log.e("DOOSHAT_PUSH", "Could not get Firebase ID token", e)
+        }
+    }
+
     private fun sendChatPayload(chatId: String, recipientUid: String, text: String, extra: Map<String, Any>, done: (() -> Unit)? = null) {
         val user = auth.currentUser ?: return
         val preview = when (extra["mediaType"]) {
@@ -2967,7 +2999,12 @@ class MainActivity : Activity() {
         ), com.google.firebase.firestore.SetOptions.merge())
             .addOnSuccessListener {
                 chatRef.collection("messages").add(data)
-                    .addOnSuccessListener { playUiSound(if (extra["mediaType"] == "audio") "voice" else "send"); done?.invoke(); toast("تم الإرسال") }
+                    .addOnSuccessListener { messageRef ->
+                        sendPushNotificationViaAppsScript(user, chatId, messageRef.id)
+                        playUiSound(if (extra["mediaType"] == "audio") "voice" else "send")
+                        done?.invoke()
+                        toast("تم الإرسال")
+                    }
                     .addOnFailureListener { e -> showChatSendDiagnostic("تعذر إرسال المرفق", "chats/$chatId/messages", extra["mediaType"]?.toString() ?: "text", e) }
             }
             .addOnFailureListener { e -> showChatSendDiagnostic("تعذر تحديث المحادثة", "chats/$chatId", extra["mediaType"]?.toString() ?: "text", e) }
