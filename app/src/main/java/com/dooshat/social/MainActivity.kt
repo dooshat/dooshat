@@ -1015,8 +1015,7 @@ class MainActivity : Activity() {
 
     private fun chooseProfileImage(field: String) {
         pendingProfileImageField = field
-        val intent = Intent(Intent.ACTION_GET_CONTENT).apply { type = "image/*" }
-        startActivityForResult(Intent.createChooser(intent, if (field == "photoData") "اختار صورة شخصية" else "اختار صورة الغلاف"), profileImageRequest)
+        startActivityForResult(Intent(this, DooshatMediaPickerActivity::class.java), profileImageRequest)
     }
 
     private fun openProfileCropper(original: Bitmap, field: String) {
@@ -1069,8 +1068,7 @@ class MainActivity : Activity() {
     }
 
     private fun choosePostImage() {
-        val intent = Intent(Intent.ACTION_GET_CONTENT).apply { type = "image/*" }
-        startActivityForResult(Intent.createChooser(intent, "اختار صورة للمنشور"), postImageRequest)
+        startActivityForResult(Intent(this, DooshatMediaPickerActivity::class.java), postImageRequest)
     }
 
     private fun openPostCropper(original: Bitmap) {
@@ -2592,7 +2590,7 @@ class MainActivity : Activity() {
             try { startActivityForResult(Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE), chatCameraRequest) }
             catch (_: Exception) { toast("الكاميرا غير متاحة على الجهاز") }
         }
-        option("🖼️", "الصور والمعرض") { startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).apply { type = "image/*" }, chatImageRequest) }
+        option("🖼️", "الصور والمعرض") { startActivityForResult(Intent(this, DooshatMediaPickerActivity::class.java), chatImageRequest) }
         option("📎", "ملف") { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply { type = "*/*"; addCategory(Intent.CATEGORY_OPENABLE) }, chatFileRequest) }
         option("👤", "جهة اتصال") { startActivityForResult(Intent(Intent.ACTION_PICK, android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI), chatContactRequest) }
         option("📍", "موقعي الحالي") { shareCurrentLocation() }
