@@ -1442,7 +1442,7 @@ class MainActivity : Activity() {
                         background = shape(bubbleColor, bubbleColor, 0)
                         when (item.getString("mediaType")) {
                             "image" -> decodeProfileImage(item.getString("imageData"))?.let { bitmap ->
-                                addView(ImageView(this).apply { setImageBitmap(bitmap); adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER },
+                                addView(ImageView(this@MainActivity).apply { setImageBitmap(bitmap); adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER },
                                     LinearLayout.LayoutParams(dp(220), dp(220)))
                             }
                             "audio" -> addView(action("▶ تشغيل الرسالة الصوتية") { playChatAudio(item.getString("audioData")) })
@@ -2319,7 +2319,7 @@ class MainActivity : Activity() {
                                             addView(preview, LinearLayout.LayoutParams(dp(220), dp(220)))
                                             preview.setOnClickListener {
                                                 val imageDialog = ImageView(this).apply { setImageBitmap(bitmap); adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER }
-                                                android.app.AlertDialog.Builder(this).setView(imageDialog).setPositiveButton("إغلاق", null).show()
+                                                android.app.AlertDialog.Builder(this@MainActivity).setView(imageDialog).setPositiveButton("إغلاق", null).show()
                                             }
                                         }
                                     }
