@@ -416,7 +416,7 @@ class StoryActivity : Activity() {
             thumbTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {
-                    if (fromUser) videoPreview?.let { player -> if (player.duration > 0) player.seekTo((player.duration * value) / 1000) }
+                    if (fromUser) videoPreview?.let { player -> if (player.duration > 0) player.seekTo(videoStartMs + (videoDurationMs * value) / 1000) }
                 }
                 override fun onStartTrackingTouch(bar: SeekBar?) {}
                 override fun onStopTrackingTouch(bar: SeekBar?) {}
@@ -1055,8 +1055,9 @@ class StoryActivity : Activity() {
             mediaStatus?.text = "الفيديو جاهز للمعاينة — شغّله واسحب الشريط للتنقل بالثواني"
             videoPreview?.setVideoURI(uri)
             videoPreview?.setOnPreparedListener { player ->
-                player.isLooping = true
-                videoTimeLabel?.text = "00:00 / " + formatDuration(player.duration)
+                player.isLooping = false
+                player.seekTo(videoStartMs)
+                videoTimeLabel?.text = "00:00 / " + formatDuration(videoDurationMs)
                 player.start()
                 startVideoProgress()
             }
@@ -1134,7 +1135,7 @@ class StoryActivity : Activity() {
         AlertDialog.Builder(this).setTitle("قص الفيديو")
             .setView(content)
             .setNegativeButton("إلغاء", null)
-            .setPositiveButton("اعتماد الجزء") { _, _ -> update(); mediaStatus?.text = "تم تحديد الجزء: " + formatDuration(videoStartMs) + " — " + formatDuration(videoStartMs + videoDurationMs) }
+            .setPositiveButton("اعتماد الجزء") { _, _ -> update(); videoPreview?.seekTo(videoStartMs); videoPreview?.start(); mediaStatus?.text = "تم تحديد الجزء: " + formatDuration(videoStartMs) + " — " + formatDuration(videoStartMs + videoDurationMs) }
             .show()
     }
 
@@ -1156,8 +1157,13 @@ class StoryActivity : Activity() {
             override fun run() {
                 val player = videoPreview ?: return
                 if (player.duration > 0) {
-                    videoSeekBar?.progress = (player.currentPosition * 1000 / player.duration).coerceIn(0, 1000)
-                    videoTimeLabel?.text = formatDuration(player.currentPosition) + " / " + formatDuration(player.duration)
+                    if (player.currentPosition >= videoStartMs + videoDurationMs) {
+                        player.seekTo(videoStartMs)
+                        player.start()
+                    }
+                    val elapsed = (player.currentPosition - videoStartMs).coerceAtLeast(0)
+                    videoSeekBar?.progress = (elapsed * 1000 / videoDurationMs.coerceAtLeast(1)).coerceIn(0, 1000)
+                    videoTimeLabel?.text = formatDuration(elapsed) + " / " + formatDuration(videoDurationMs)
                 }
                 audioHandler.postDelayed(this, 250)
             }
