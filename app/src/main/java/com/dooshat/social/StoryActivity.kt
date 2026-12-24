@@ -123,12 +123,82 @@ class StoryActivity : Activity() {
 
     private fun dashboard() {
         page("قصص DOOSHAT")
-        root.addView(label("إنشاء القصص وإدارتها ومتابعة التفاعل.", 13f, 0xFFB8C8C0.toInt()))
-        root.addView(btn("＋ إنشاء ستوري") { editor(null) })
-        root.addView(btn("تحديث القصص") { dashboard() })
-        root.addView(label("القصص النشطة", 17f, Color.WHITE, true))
-        val loading = label("جاري تحميل القصص…", 12f, green)
-        root.addView(loading)
+        val density = resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
+        val muted = 0xFFB8C8C0.toInt()
+        val border = 0xFF355044.toInt()
+        val accent = 0xFF72D3A0.toInt()
+
+        fun framed(color: Int = panel, radius: Int = 20): GradientDrawable =
+            GradientDrawable().apply {
+                setColor(color)
+                cornerRadius = dp(radius).toFloat()
+                setStroke(dp(1), border)
+            }
+
+        fun sectionTitle(text: String): TextView =
+            label(text, 16f, Color.WHITE, true).apply {
+                setPadding(dp(2), dp(8), dp(2), dp(8))
+            }
+
+        fun actionCard(title: String, subtitle: String, icon: String, primary: Boolean, action: () -> Unit): LinearLayout {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(12), dp(14), dp(12), dp(14))
+                background = framed(if (primary) 0xFF173F32.toInt() else panel, 18)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { action() }
+            }
+            val symbol = label(icon, 25f, if (primary) accent else Color.WHITE, true).apply { gravity = Gravity.CENTER }
+            card.addView(symbol, LinearLayout.LayoutParams(-1, dp(34)))
+            card.addView(label(title, 14f, Color.WHITE, true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, dp(28)))
+            card.addView(label(subtitle, 10f, muted).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, dp(22)))
+            return card
+        }
+
+        val intro = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = framed(0xFF172A24.toInt(), 22)
+        }
+        intro.addView(label("مساحتك للحظات اليومية", 19f, Color.WHITE, true))
+        intro.addView(label("أنشئ ستوري جديدة أو تابع قصصك وقصص الأصدقاء من مكان واحد.", 12f, muted).apply {
+            setPadding(0, dp(6), 0, dp(2))
+        })
+        root.addView(intro, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
+
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        actions.addView(actionCard("إنشاء ستوري", "شارك لحظتك الآن", "＋", true) { editor(null) },
+            LinearLayout.LayoutParams(0, dp(116), 1f).apply { marginEnd = dp(6) })
+        actions.addView(actionCard("تحديث القصص", "عرض أحدث القصص", "↻", false) { dashboard() },
+            LinearLayout.LayoutParams(0, dp(116), 1f).apply { marginStart = dp(6) })
+        root.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(18) })
+
+        val listHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        listHeader.addView(sectionTitle("القصص النشطة"), LinearLayout.LayoutParams(0, dp(42), 1f))
+        listHeader.addView(label("تختفي القصص بعد 12 ساعة", 10f, muted))
+        root.addView(listHeader)
+
+        val listFrame = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            background = framed(0xFF141F27.toInt(), 20)
+        }
+        root.addView(listFrame, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+
+        val loading = label("◌  جاري تحميل القصص…", 12f, accent).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(18), dp(8), dp(18))
+        }
+        listFrame.addView(loading)
         val uid = auth.currentUser?.uid ?: return
         val storyDocs = linkedMapOf<String, com.google.firebase.firestore.DocumentSnapshot>()
         val renderedIds = mutableSetOf<String>()
@@ -141,20 +211,71 @@ class StoryActivity : Activity() {
                 val expiry = it.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
                 expiry > System.currentTimeMillis()
             }.sortedByDescending { it.getTimestamp("createdAt")?.toDate()?.time ?: 0L }
-            if (items.isEmpty()) root.addView(label("مفيش قصص متاحة حاليًا.", 13f, 0xFFB8C8C0.toInt()))
+            if (items.isEmpty() && listFrame.childCount <= 1) {
+                val empty = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    setPadding(dp(12), dp(24), dp(12), dp(24))
+                }
+                empty.addView(label("◌", 30f, accent).apply { gravity = Gravity.CENTER })
+                empty.addView(label("لا توجد قصص نشطة حاليًا", 14f, Color.WHITE, true).apply { gravity = Gravity.CENTER })
+                empty.addView(label("ابدأ بمشاركة أول لحظة مع أصحابك.", 11f, muted).apply { gravity = Gravity.CENTER })
+                listFrame.addView(empty)
+            }
             items.forEach { doc ->
                 if (!renderedIds.add(doc.id)) return@forEach
                 val own = doc.getString("ownerUid") == uid
                 val card = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL; setPadding(12, 10, 12, 10)
-                    background = GradientDrawable().apply { setColor(panel); cornerRadius = 18f }
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(12), dp(12), dp(12), dp(12))
+                    background = framed(panel, 16)
                 }
-                card.addView(label(doc.getString("authorName") ?: "مستخدم DOOSHAT", 15f, Color.WHITE, true))
-                card.addView(label(doc.getString("caption") ?: "ستوري", 13f, 0xFFB8C8C0.toInt()))
-                card.addView(btn("فتح الستوري") { viewer(doc.id, doc.data ?: emptyMap()) })
-                if (own) card.addView(btn("إدارة: تعديل / مشاهدات / حذف") { ownerOptions(doc.id) })
-                else card.addView(btn("إبلاغ عن الستوري") { report(doc.id) })
-                root.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 10 })
+                val nameRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                val avatarMark = label("◉", 18f, accent, true).apply {
+                    gravity = Gravity.CENTER
+                    background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFF244A3B.toInt()) }
+                }
+                nameRow.addView(avatarMark, LinearLayout.LayoutParams(dp(38), dp(38)))
+                val nameColumn = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(9), 0, 0, 0)
+                }
+                nameColumn.addView(label(doc.getString("authorName") ?: "مستخدم DOOSHAT", 14f, Color.WHITE, true))
+                nameColumn.addView(label(if (own) "قصتك" else "من مجتمع DOOSHAT", 10f, accent))
+                nameRow.addView(nameColumn, LinearLayout.LayoutParams(0, -2, 1f))
+                nameRow.addView(label(if (doc.getString("mediaType") == "video") "▶ فيديو" else "▧ صورة", 10f, muted))
+                card.addView(nameRow)
+
+                val captionText = doc.getString("caption").orEmpty().ifBlank { "ستوري بدون وصف" }
+                card.addView(label(captionText, 12f, muted).apply {
+                    setPadding(dp(2), dp(10), dp(2), dp(10))
+                })
+                val buttons = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER
+                }
+                fun smallAction(text: String, action: () -> Unit): TextView =
+                    label(text, 11f, Color.WHITE, true).apply {
+                        gravity = Gravity.CENTER
+                        setPadding(dp(8), dp(10), dp(8), dp(10))
+                        background = framed(0xFF263744.toInt(), 12)
+                        isClickable = true
+                        isFocusable = true
+                        setOnClickListener { action() }
+                    }
+                buttons.addView(smallAction("فتح الستوري  ◉") { viewer(doc.id, doc.data ?: emptyMap()) },
+                    LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(4) })
+                if (own) {
+                    buttons.addView(smallAction("إدارة قصتك  ⋯") { ownerOptions(doc.id) },
+                        LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(4) })
+                } else {
+                    buttons.addView(smallAction("إبلاغ  ⚑") { report(doc.id) },
+                        LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(4) })
+                }
+                card.addView(buttons)
+                listFrame.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
+                    if (listFrame.childCount > 1) topMargin = dp(10)
+                })
             }
         }
         db.collection("stories").whereEqualTo("visibility", "public").get()
