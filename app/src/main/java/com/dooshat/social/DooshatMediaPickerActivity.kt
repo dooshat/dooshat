@@ -56,7 +56,12 @@ class DooshatMediaPickerActivity : Activity() {
 
     private fun hasAccess(): Boolean {
         if (Build.VERSION.SDK_INT < 23) return true
-        return permissions.any { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+        val required = if (currentKind == "audio") Manifest.permission.READ_MEDIA_AUDIO else if (currentKind == "image") Manifest.permission.READ_MEDIA_IMAGES else if (currentKind == "video") Manifest.permission.READ_MEDIA_VIDEO else null
+        return if (required != null && Build.VERSION.SDK_INT >= 33) checkSelfPermission(required) == PackageManager.PERMISSION_GRANTED
+        else if (Build.VERSION.SDK_INT >= 33 && currentKind == "all") {
+            checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED ||
+            checkSelfPermission(Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED
+        } else checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
     }
 
     private fun buildUi() {
@@ -67,7 +72,7 @@ class DooshatMediaPickerActivity : Activity() {
         }
         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         val title = TextView(this).apply {
-            text = "معرض DOOSHAT"; textSize = 21f; setTextColor(Color.WHITE)
+            text = if (currentKind == "audio") "اختيار أغنية من الجهاز" else "معرض DOOSHAT"; textSize = 21f; setTextColor(Color.WHITE)
             typeface = android.graphics.Typeface.DEFAULT_BOLD
         }
         header.addView(title, LinearLayout.LayoutParams(0, dp(48), 1f))
@@ -79,13 +84,14 @@ class DooshatMediaPickerActivity : Activity() {
         root.addView(header)
         tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; }
         root.addView(tabs, LinearLayout.LayoutParams(-1, dp(48)))
+        tabs.visibility = if (currentKind == "audio") View.GONE else View.VISIBLE
         status = TextView(this).apply {
             text = "جاري تحميل الوسائط…"; textSize = 13f; setTextColor(0xFFB9C9C2.toInt())
             gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(8))
         }
         root.addView(status, LinearLayout.LayoutParams(-1, dp(42)))
         grid = GridView(this).apply {
-            numColumns = 3; horizontalSpacing = dp(6); verticalSpacing = dp(6)
+            numColumns = if (currentKind == "audio") 1 else 3; horizontalSpacing = dp(6); verticalSpacing = dp(6)
             stretchMode = GridView.STRETCH_COLUMN_WIDTH; selector = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
         }
         root.addView(grid, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -94,6 +100,8 @@ class DooshatMediaPickerActivity : Activity() {
     }
 
     private fun renderTabs() {
+        tabs.visibility = if (currentKind == "audio") View.GONE else View.VISIBLE
+        grid.numColumns = if (currentKind == "audio") 1 else 3
         tabs.removeAllViews()
         listOf("all" to "الكل", "image" to "الصور", "video" to "الفيديو", "audio" to "الصوت").forEach { pair ->
             val selected = currentKind == pair.first
@@ -128,7 +136,10 @@ class DooshatMediaPickerActivity : Activity() {
             found.sortByDescending { it.uri.toString() }
             runOnUiThread {
                 items.clear(); items.addAll(found)
-                status.text = if (found.isEmpty()) "مفيش وسائط ظاهرة. راجع إذن الصور والفيديو والصوت." else "اختار ملفًا لفتحه"
+                status.text = if (found.isEmpty()) {
+                    if (currentKind == "audio") "مفيش ملفات صوت ظاهرة. اسمح للتطبيق بالوصول إلى الصوت."
+                    else "مفيش وسائط ظاهرة. راجع أذونات الوسائط."
+                } else if (currentKind == "audio") "اختار الأغنية اللي عايز تضيفها للستوري" else "اختار ملفًا لفتحه"
                 grid.adapter = MediaAdapter()
             }
         }
@@ -157,7 +168,7 @@ class DooshatMediaPickerActivity : Activity() {
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
             val item = items[position]
             val frame = (convertView as? FrameLayout) ?: FrameLayout(this@DooshatMediaPickerActivity).apply {
-                layoutParams = AbsListView.LayoutParams(-1, dp(126))
+                layoutParams = AbsListView.LayoutParams(-1, dp(if (currentKind == "audio") 72 else 126))
                 background = GradientDrawable().apply { setColor(panel); cornerRadius = dp(12).toFloat() }
             }
             frame.removeAllViews()
@@ -170,7 +181,7 @@ class DooshatMediaPickerActivity : Activity() {
             val fallback = TextView(this@DooshatMediaPickerActivity).apply {
                 text = icon; textSize = 32f; gravity = Gravity.CENTER; setTextColor(green)
             }
-            frame.addView(fallback, FrameLayout.LayoutParams(-1, -1))
+            frame.addView(fallback, FrameLayout.LayoutParams(if (item.kind == "audio") dp(64) else -1, -1, if (item.kind == "audio") Gravity.START else Gravity.CENTER))
             if (Build.VERSION.SDK_INT >= 29 && item.kind != "audio") {
                 worker.execute {
                     try {
@@ -186,10 +197,10 @@ class DooshatMediaPickerActivity : Activity() {
             }
             val name = TextView(this@DooshatMediaPickerActivity).apply {
                 text = item.name; textSize = 10f; setTextColor(Color.WHITE)
-                setPadding(dp(4), dp(4), dp(4), dp(4)); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
-                setBackgroundColor(0x99000000.toInt())
+                setPadding(dp(if (item.kind == "audio") 72 else 4), dp(4), dp(4), dp(4)); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+                setBackgroundColor(if (item.kind == "audio") 0xFF223B52.toInt() else 0x99000000.toInt())
             }
-            frame.addView(name, FrameLayout.LayoutParams(-1, dp(28), Gravity.BOTTOM))
+            frame.addView(name, FrameLayout.LayoutParams(-1, dp(if (item.kind == "audio") 72 else 28), if (item.kind == "audio") Gravity.CENTER_VERTICAL else Gravity.BOTTOM))
             frame.setOnClickListener { returnItem(item) }
             return frame
         }
@@ -203,8 +214,8 @@ class DooshatMediaPickerActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 8010) {
-            if (grantResults.any { it == PackageManager.PERMISSION_GRANTED }) loadItems()
-            else status.text = "لازم تسمح بالوصول للوسائط عشان نعرضها داخل DOOSHAT."
+            if (hasAccess()) loadItems()
+            else status.text = if (currentKind == "audio") "لازم تسمح بالوصول إلى ملفات الصوت لاختيار الأغنية." else "لازم تسمح بالوصول للوسائط عشان نعرضها داخل DOOSHAT."
         }
     }
 
