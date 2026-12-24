@@ -224,7 +224,20 @@ class MainActivity : Activity() {
             else registerReceiver(inAppMessageReceiver, filter)
             inAppMessageReceiverRegistered = true
         }
-        if (::auth.isInitialized && auth.currentUser != null) {
+        if (::auth.isInitialized && ::db.isInitialized && auth.currentUser != null) {
+            val activeUser = auth.currentUser
+            db.collection("users").document(activeUser!!.uid).get().addOnSuccessListener { userDoc ->
+                if (userDoc.getString("accountStatus") == "suspended" && auth.currentUser?.uid == activeUser.uid) {
+                    auth.signOut()
+                    screenStack.clear()
+                    loginScreen()
+                    android.app.AlertDialog.Builder(this)
+                        .setTitle("تم إيقاف الحساب")
+                        .setMessage("تم إيقاف حسابك مؤقتًا بواسطة إدارة DOOSHAT. تواصل مع الدعم إذا كنت تعتقد أن هذا القرار صدر بالخطأ.")
+                        .setPositiveButton("موافق", null)
+                        .show()
+                }
+            }
             registerFcmDevice()
             requestNotificationPermissionIfNeeded()
             startPresence()
@@ -4951,7 +4964,12 @@ class MainActivity : Activity() {
         root.addView(txt(user.phoneNumber ?: "حساب DOOSHAT", 14f, C.silver).apply { setPadding(0, dp(8), 0, dp(18)) })
         root.addView(action("عرض ملفي الشخصي") { profileScreen(user.uid) }, LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(10) })
         root.addView(action("الإعدادات والخصوصية") { settingsScreen() }, LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(10) })
-        db.collection("admins").document(user.uid).get().addOnSuccessListener { doc -> if (doc.exists()) root.addView(action("لوحة تحكم الأدمن") { adminScreen() }, LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(10) }) }
+        db.collection("admins").document(user.uid).get().addOnSuccessListener { doc ->
+            if (doc.exists() && doc.getBoolean("active") == true) {
+                root.addView(action("مركز إدارة ودعم DOOSHAT") { adminScreen() },
+                    LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(10) })
+            }
+        }
         root.addView(action("تسجيل الخروج") {
             android.app.AlertDialog.Builder(this).setTitle("تسجيل الخروج")
                 .setMessage("هل أنت متأكد أنك تريد تسجيل الخروج؟")
@@ -5133,20 +5151,61 @@ class MainActivity : Activity() {
     }
 
     private fun helpSettingsScreen() {
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(12), dp(20), dp(20)); setBackgroundColor(C.bg) }
+        val user = auth.currentUser ?: run { loginScreen(); return }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(20))
+            setBackgroundColor(C.bg)
+        }
         root.addView(homeShortcut())
-        root.addView(txt("المساعدة والإبلاغ", 23f, C.white, true))
-        root.addView(txt("لو عندك مشكلة، تقدر تبعت وصفها من خلال تطبيق البريد أو أي تطبيق مشاركة على جهازك.", 13f, C.silver).apply { setPadding(0, dp(10), 0, dp(14)) })
-        root.addView(action("إرسال بلاغ أو ملاحظة") {
-            val report = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_SUBJECT, "ملاحظة أو بلاغ عن DOOSHAT")
-                putExtra(Intent.EXTRA_TEXT, "بلاغ أو ملاحظة عن تطبيق DOOSHAT\nالإصدار: " + "1.3.5" + "\n\nاكتب تفاصيل المشكلة هنا:")
-            }
-            try { startActivity(Intent.createChooser(report, "إرسال ملاحظة")) }
-            catch (_: Exception) { toast("لا يوجد تطبيق مناسب لإرسال البلاغ") }
-        }, LinearLayout.LayoutParams(-1, dp(50)))
-        root.addView(action("رجوع للإعدادات") { settingsScreen() }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(16) })
+        root.addView(txt("مركز المساعدة والدعم", 23f, C.white, true))
+        root.addView(txt("اكتب مشكلتك، وهيتم تسجيل طلب دعم تقدر الإدارة تتابعه من مركز DOOSHAT.", 13f, C.silver)
+            .apply { setPadding(0, dp(8), 0, dp(14)) })
+        val subject = EditText(this).apply {
+            hint = "عنوان المشكلة"
+            setSingleLine(true)
+            setTextColor(C.white); setHintTextColor(C.muted)
+            background = shape(C.panel, 0xFFD6EEE0.toInt(), 1)
+            setPadding(dp(12), 0, dp(12), 0)
+        }
+        val message = EditText(this).apply {
+            hint = "اشرح المشكلة بالتفصيل..."
+            minLines = 5
+            gravity = Gravity.TOP
+            setTextColor(C.white); setHintTextColor(C.muted)
+            background = shape(C.panel, 0xFFD6EEE0.toInt(), 1)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+        root.addView(subject, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(10) })
+        root.addView(message, LinearLayout.LayoutParams(-1, dp(170)))
+        root.addView(action("إرسال طلب الدعم") {
+            val title = subject.text.toString().trim()
+            val details = message.text.toString().trim()
+            if (title.length < 3) { toast("اكتب عنوانًا واضحًا للمشكلة"); return@action }
+            if (details.length < 5) { toast("اكتب تفاصيل أكثر للمشكلة"); return@action }
+            val version = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "غير معروف" }
+                catch (_: Exception) { "غير معروف" }
+            val ticket = hashMapOf<String, Any>(
+                "userUid" to user.uid,
+                "userName" to (user.displayName ?: "مستخدم DOOSHAT"),
+                "email" to (user.email ?: ""),
+                "subject" to title,
+                "message" to details,
+                "status" to "new",
+                "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+                "appVersion" to version
+            )
+            db.collection("supportTickets").add(ticket)
+                .addOnSuccessListener {
+                    subject.setText("")
+                    message.setText("")
+                    toast("تم إرسال طلبك إلى فريق الدعم")
+                    settingsScreen()
+                }
+                .addOnFailureListener { e -> toast(e.localizedMessage ?: "تعذر إرسال طلب الدعم") }
+        }, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(12) })
+        root.addView(action("رجوع للإعدادات") { settingsScreen() },
+            LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(12) })
         showScreen(root)
     }
 
@@ -5176,10 +5235,22 @@ class MainActivity : Activity() {
     }
 
     private fun adminScreen() {
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(24), dp(20), dp(20)); setBackgroundColor(C.bg) }
-        root.addView(txt("لوحة تحكم DOOSHAT", 23f, C.white, true)); root.addView(txt("إدارة المنصة", 14f, C.silver).apply { setPadding(0, dp(8), 0, dp(16)) })
-        listOf("إدارة المستخدمين", "مراجعة المنشورات", "البلاغات والشكاوى", "إدارة الحظر", "إحصائيات المنصة", "إعدادات عامة").forEach { item -> root.addView(action(item) { simpleSection(item, "سيتم تفعيل أدوات الإدارة الفعلية بصلاحيات الأدمن.") }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(9) }) }
-        root.addView(action("رجوع للحساب") { accountScreen() }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(16) }); showScreen(root)
+        val user = auth.currentUser ?: run { loginScreen(); return }
+        db.collection("admins").document(user.uid).get()
+            .addOnSuccessListener { admin ->
+                if (!admin.exists() || admin.getBoolean("active") != true) {
+                    toast("هذا الحساب غير مصرح له بدخول مركز الإدارة")
+                    accountScreen()
+                    return@addOnSuccessListener
+                }
+                val portal = "https://dooshat.github.io/dooshat/admin/"
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(portal)))
+                } catch (_: Exception) {
+                    toast("تعذر فتح مركز الإدارة")
+                }
+            }
+            .addOnFailureListener { toast("تعذر التحقق من صلاحيات الأدمن") }
     }
 
     private fun createPostScreen() {
