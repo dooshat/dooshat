@@ -1,15 +1,31 @@
-DOOSHAT — Facebook-inspired original UI icon pack
-=================================================
+DOOSHAT ADMIN BRAND PACK
+========================
 
-This pack contains 26 separate editable vector SVG icons.
-They are original, clean outline icons designed for social-app navigation and actions.
-They are NOT copied Facebook logo assets.
+Contents
+- icons/*.svg: 12 editable vector icons, 512x512, transparent-free dark rounded tile.
+- preview.svg: overview sheet.
+- Color palette:
+  Navy #10243D / #071321
+  Cyan #55D8F2
+  Blue #2688F5
+  Border #29445F
 
-Files:
-- Navigation: home, friends, watch, notifications, profile, menu, search, messenger, back, more
-- Profile/content: camera, add, photo, feed, info, edit, globe, lock, bookmark
-- Post actions: like, comment, share
-- Utility: close, settings, bell, plus, video
+Icon files:
+admin-dashboard.svg
+users.svg
+content-moderation.svg
+reports.svg
+support-center.svg
+notifications.svg
+security.svg
+analytics.svg
+settings.svg
+admin-role.svg
+activity-log.svg
+dooshat-mark.svg
 
-SVGs use currentColor, so Android/Web can recolor them to match the app theme.
-Default stroke width: 1.8; viewBox: 24x24.
+Use:
+Upload the icons folder to the DOOSHAT GitHub repository, then reference paths such as:
+assets/admin-icons/admin-dashboard.svg
+
+These are SVG vector assets: they stay sharp at any size and can be recolored by editing the SVG gradients.
