@@ -554,7 +554,7 @@ service cloud.firestore {
           'ownerUid', 'authorName', 'mediaUrl', 'mediaType', 'caption',
           'overlayText', 'overlayX', 'overlayY', 'overlayColor', 'overlaySize',
           'overlaySticker', 'overlayTypeface', 'overlayBackground', 'overlayAlignment',
-          'overlayRotation', 'overlayBold', 'overlayItalic', 'storyFilter',
+          'overlayRotation', 'overlayBold', 'overlayItalic', 'storyFilter', 'musicVolume',
           'visibility', 'createdAt', 'expiresAt', 'updatedAt',
           'likesCount', 'viewsCount', 'musicUrl', 'musicStartMs', 'musicDurationMs'
         ])
@@ -586,7 +586,7 @@ service cloud.firestore {
           'mediaUrl', 'mediaType', 'caption', 'overlayText', 'overlayX', 'overlayY',
           'overlayColor', 'overlaySize', 'overlaySticker', 'overlayTypeface',
           'overlayBackground', 'overlayAlignment', 'overlayRotation', 'overlayBold',
-          'overlayItalic', 'storyFilter', 'visibility', 'expiresAt', 'updatedAt',
+          'overlayItalic', 'storyFilter', 'musicVolume', 'visibility', 'expiresAt', 'updatedAt',
           'musicUrl', 'musicStartMs', 'musicDurationMs'
         ])
         && request.resource.data.mediaUrl is string
