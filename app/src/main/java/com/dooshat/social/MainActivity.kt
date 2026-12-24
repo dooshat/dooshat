@@ -5288,15 +5288,15 @@ class MainActivity : Activity() {
                     document.head.appendChild(tag);
                     function onYouTubeIframeAPIReady(){
                       player=new YT.Player("player",{
-                        width:"100%",height:"100%",videoId:"\${story.id}",
-                        playerVars:{autoplay:\${auto},playsinline:1,controls:1,rel:0,modestbranding:1,iv_load_policy:3},
+                        width:"100%",height:"100%",videoId:"${story.id}",
+                        playerVars:{autoplay:${auto},playsinline:1,controls:1,rel:0,modestbranding:1,iv_load_policy:3},
                         events:{
                           onReady:function(e){
                             try{
-                              if(\${playImmediately}){e.target.playVideo();}
+                              if(${playImmediately}){e.target.playVideo();}
                               else{
                                 e.target.mute();
-                                e.target.loadVideoById("\${story.id}");
+                                e.target.loadVideoById("${story.id}");
                                 setTimeout(function(){try{e.target.pauseVideo();}catch(x){}},350);
                               }
                             }catch(x){}
