@@ -42,6 +42,8 @@ class StoryActivity : Activity() {
     private var editingId: String? = null
     private var mediaUrl: String? = null
     private var musicUrl: String? = null
+    private var musicName: String = ""
+    private var musicBadge: TextView? = null
     private var mediaType = "image"
     private var caption: EditText? = null
     private var overlay: EditText? = null
@@ -337,12 +339,12 @@ class StoryActivity : Activity() {
     }
 
     private fun editor(id: String?) {
-        editingId = id; mediaUri = null; musicUri = null; mediaUrl = null; musicUrl = null; mediaType = "image"
+        editingId = id; mediaUri = null; musicUri = null; mediaUrl = null; musicUrl = null; musicName = ""; mediaType = "image"
         if (id == null) drawEditor(emptyMap())
         else db.collection("stories").document(id).get().addOnSuccessListener { doc ->
             if (doc.getString("ownerUid") != auth.currentUser?.uid) { toast("مش مسموح بالتعديل"); return@addOnSuccessListener }
             mediaUrl = doc.getString("mediaUrl"); mediaType = doc.getString("mediaType") ?: "image"
-            musicUrl = doc.getString("musicUrl"); drawEditor(doc.data ?: emptyMap())
+            musicUrl = doc.getString("musicUrl"); musicName = doc.getString("musicName").orEmpty(); drawEditor(doc.data ?: emptyMap())
         }.addOnFailureListener { toast("تعذر فتح الستوري") }
     }
 
@@ -476,6 +478,17 @@ class StoryActivity : Activity() {
             topMargin = dp(6)
             bottomMargin = dp(6)
         })
+        musicBadge = TextView(this).apply {
+            text = "♫"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xDD2386CF.toInt()); setStroke(dp(2), Color.WHITE) }
+            elevation = dp(8).toFloat()
+            visibility = if (musicUri != null || !musicUrl.isNullOrBlank()) View.VISIBLE else View.GONE
+            contentDescription = "إعدادات موسيقى الستوري"
+            setOnClickListener { showMusicOptions() }
+        }
+        previewFrame.addView(musicBadge, FrameLayout.LayoutParams(dp(52), dp(52), Gravity.BOTTOM or Gravity.END).apply {
+            marginEnd = dp(14); bottomMargin = dp(14)
+        })
 
         mediaStatus = label("اختار صورة أو فيديو لبدء الستوري", 11f, 0xFF54718B.toInt())
         root.addView(mediaStatus, LinearLayout.LayoutParams(-1, dp(25)))
@@ -580,10 +593,6 @@ class StoryActivity : Activity() {
                 mediaPreview?.setColorFilter(storyColorFilter(selectedFilter))
             }.show()
         }
-        tool("موسيقى", "♫") {
-            startActivityForResult(Intent(this, DooshatMediaPickerActivity::class.java).putExtra("kind", "audio"), 7202)
-        }
-        tool("قص المقطع", "✂") { musicUri?.let { showMusicTrimDialog(it) } ?: toast("اختار أغنية الأول") }
         tool("مايك", "🎙") { if (storyRecorder == null) startStoryVoiceRecording() else stopStoryVoiceRecording() }
         tool("الصوت", "🔊") {
             val seek = SeekBar(this).apply { max = 100; progress = musicVolume }
@@ -606,7 +615,7 @@ class StoryActivity : Activity() {
         tool("نشر", "✓") { save() }
         toolbarScroll.addView(toolbar)
         root.addView(toolbarScroll, LinearLayout.LayoutParams(-1, dp(70)))
-        musicInfo?.let { root.addView(it, LinearLayout.LayoutParams(-1, dp(26))) }
+        musicInfo?.let { it.visibility = View.GONE }
         val audioBanner = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(6), dp(12), dp(6))
@@ -637,7 +646,7 @@ class StoryActivity : Activity() {
         }
         audioBanner.addView(musicSeekBar, LinearLayout.LayoutParams(-1, dp(26)))
         musicBanner = audioBanner
-        root.addView(audioBanner, LinearLayout.LayoutParams(-1, dp(68)).apply { topMargin = dp(2); bottomMargin = dp(2) })
+        audioBanner.visibility = View.GONE
         root.addView(btn("رجوع إلى القصص") { dashboard() }, LinearLayout.LayoutParams(-1, dp(40)))
     }
 
@@ -837,10 +846,12 @@ class StoryActivity : Activity() {
             val mime = contentResolver.getType(uri).orEmpty()
             if (!mime.startsWith("audio/")) { toast("اختار ملف صوتي"); return }
             musicUri = uri; musicUrl = null
+            musicName = queryDisplayName(uri).ifBlank { "أغنية من الجهاز" }
             musicStartMs = 0
             musicSeekBar?.progress = 0
-            musicBanner?.visibility = View.VISIBLE
-            musicInfo?.text = "تم اختيار الأغنية — حدد الجزء المطلوب (15 ثانية)"
+            musicBanner?.visibility = View.GONE
+            musicBadge?.visibility = View.VISIBLE
+            musicInfo?.text = "♫ " + musicName + " — اختار جزء 15 ثانية"
             showMusicTrimDialog(uri)
         }
     }
@@ -1199,7 +1210,7 @@ class StoryActivity : Activity() {
                         "expiresAt" to Timestamp(Date(now.toDate().time + 12L * 60L * 60L * 1000L)),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
-                    if (finalMusic != null) payload["musicUrl"] = finalMusic
+                    if (finalMusic != null) { payload["musicUrl"] = finalMusic; payload["musicName"] = musicName }
                     if (editingId == null) {
                         payload["likesCount"] = 0L; payload["viewsCount"] = 0L
                         db.collection("stories").add(payload).addOnSuccessListener { toast("تم حفظ الستوري"); dashboard() }
@@ -1214,7 +1225,7 @@ class StoryActivity : Activity() {
                             "expiresAt" to Timestamp(Date(now.toDate().time + 12L * 60L * 60L * 1000L)),
                             "updatedAt" to FieldValue.serverTimestamp()
                         )
-                        if (finalMusic != null) changes["musicUrl"] = finalMusic
+                        if (finalMusic != null) { changes["musicUrl"] = finalMusic; changes["musicName"] = musicName }
                         db.collection("stories").document(editingId!!).update(changes)
                             .addOnSuccessListener { toast("تم حفظ تعديلات الستوري"); dashboard() }
                             .addOnFailureListener { toast("تعذر حفظ التعديلات") }
