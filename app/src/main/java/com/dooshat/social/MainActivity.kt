@@ -2161,7 +2161,7 @@ class MainActivity : Activity() {
         }
         mainRow.addView(avatar, LinearLayout.LayoutParams(dp(54), dp(54)).apply { marginEnd = dp(10) })
         val input = EditText(this).apply {
-            hint = "What's on your mind?"
+            hint = "اكتب منشورًا..."
             textSize = 15f
             setTextColor(C.white)
             setHintTextColor(C.muted)
@@ -2171,47 +2171,28 @@ class MainActivity : Activity() {
                 setStroke(dp(1), if (C.darkMode) 0xFF40564C.toInt() else 0xFFD6E3DB.toInt())
             }
             setPadding(dp(18), dp(8), dp(18), dp(8))
-            minLines = 1
-            maxLines = 3
+            isSingleLine = true
+            maxLines = 1
             gravity = Gravity.CENTER_VERTICAL
-            setOnClickListener { createPostScreen() }
-            isFocusable = false
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_GO
+            setOnEditorActionListener { view, actionId, event ->
+                val enterPressed = event?.keyCode == android.view.KeyEvent.KEYCODE_ENTER &&
+                    event.action == android.view.KeyEvent.ACTION_UP
+                if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_GO ||
+                    actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE || enterPressed) {
+                    pendingPostText = view.text.toString()
+                    createPostScreen()
+                    true
+                } else false
+            }
         }
         mainRow.addView(input, LinearLayout.LayoutParams(0, dp(54), 1f))
         card.addView(mainRow)
-        val currentUidForPost = auth.currentUser?.uid
-        val visibility = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("عام — الكل يقدر يشوفه", "الأصدقاء فقط", "خاص — أنا فقط"))
-            setSelection(when (getSharedPreferences("dooshat_settings", MODE_PRIVATE).getString("default_post_visibility", "public")) {
-                "friends" -> 1
-                "private" -> 2
-                else -> 0
-            })
-        }
-        currentUidForPost?.let { uid ->
+        auth.currentUser?.uid?.let { uid ->
             db.collection("users").document(uid).get().addOnSuccessListener { profile ->
                 decodeProfileImage(profile.getString("photoData"))?.let { avatar.setImageBitmap(it) }
-                if (profile.getBoolean("privateAccount") == true) {
-                    visibility.setSelection(if (profile.getString("defaultPostVisibility") == "private") 2 else 1)
-                }
             }
         }
-        val controls = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_LTR
-            setPadding(0, dp(9), 0, 0)
-        }
-        controls.addView(action("▧ صورة / فيديو") { choosePostImage() },
-            LinearLayout.LayoutParams(0, dp(42), 1f))
-        controls.addView(action("نشر") {
-            createPostScreen()
-        }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(8) })
-        card.addView(controls)
-        card.addView(txt("خصوصية المنشور", 11f, C.muted).apply { setPadding(dp(2), dp(7), 0, 0) })
-        card.addView(visibility, LinearLayout.LayoutParams(-1, dp(38)))
-        if (pendingPostImageData != null) card.addView(txt("✓ صورة مرفقة وجاهزة للنشر", 12f, C.blue).apply { setPadding(0, dp(6), 0, 0) })
         return card
     }
 
@@ -2529,24 +2510,10 @@ class MainActivity : Activity() {
             setBackgroundColor(C.bg)
         }
         root.addView(homeShortcut())
-        root.addView(txt("الأصدقاء", 24f, C.white, true))
+        root.addView(txt("إضافة صديق", 24f, C.white, true))
         val friendCount = txt("عدد أصدقائك: ...", 13f, C.silver)
         root.addView(friendCount.apply { setPadding(0, dp(5), 0, dp(8)) })
         loadFriendUids(user.uid) { ids -> friendCount.text = "عدد أصدقائك: ${ids.size}" }
-        root.addView(action("＋ إنشاء مجموعة") { createGroupScreen(user.uid) },
-            LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(4) })
-        root.addView(txt("مجموعاتي", 16f, C.white, true).apply { setPadding(0, dp(12), 0, dp(6)) })
-        val groupsList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(groupsList)
-        db.collection("groups").whereArrayContains("memberUids", user.uid).limit(30).get()
-            .addOnSuccessListener { groups ->
-                if (groups.isEmpty) groupsList.addView(txt("لم تنضم لأي مجموعة بعد.", 12f, C.muted))
-                groups.documents.forEach { group ->
-                    groupsList.addView(action("👥  ${group.getString("name") ?: "مجموعة"}") {
-                        openGroupChat(group.id, group.getString("name") ?: "مجموعة")
-                    }, LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(6) })
-                }
-            }.addOnFailureListener { groupsList.addView(txt("تعذر تحميل المجموعات؛ راجع قواعد Firestore.", 12f, C.muted)) }
         val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val searchRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val search = EditText(this).apply {
@@ -2574,16 +2541,6 @@ class MainActivity : Activity() {
         tab("أصدقائي") { loadFriendRequests(user.uid, results, "friends") }
         root.addView(tabs)
         root.addView(pullToRefresh(scroll) {
-            groupsList.removeAllViews()
-            db.collection("groups").whereArrayContains("memberUids", user.uid).limit(30).get()
-                .addOnSuccessListener { groups ->
-                    if (groups.isEmpty) groupsList.addView(txt("لم تنضم لأي مجموعة بعد.", 12f, C.muted))
-                    groups.documents.forEach { group ->
-                        groupsList.addView(action("👥  ${group.getString("name") ?: "مجموعة"}") {
-                            openGroupChat(group.id, group.getString("name") ?: "مجموعة")
-                        }, LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(6) })
-                    }
-                }
             loadFriendRequests(user.uid, results, "friends")
             loadFriendUids(user.uid) { ids -> friendCount.text = "عدد أصدقائك: ${ids.size}" }
         }, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -2631,7 +2588,7 @@ class MainActivity : Activity() {
         row.addView(groupMicButton, LinearLayout.LayoutParams(dp(46), dp(48)).apply { marginStart = dp(4) })
         root.addView(createVoiceRecordingBar(), LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
         root.addView(row, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(4) })
-        root.addView(action("العودة للأصدقاء") { friendsScreen() }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+        root.addView(action("العودة إلى الدردشة") { privateMessagesScreen() }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
         showScreen(root)
         db.collection("groups").document(groupId).collection("messages")
             .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.ASCENDING).limit(200)
@@ -2683,13 +2640,13 @@ class MainActivity : Activity() {
     }
 
     private fun chatWallpaperUrl(index: Int): String? = when (index) {
-        1 -> "https://raw.githubusercontent.com/dooshat/dooshat/main/1798046406939.jpg"
-        2 -> "https://raw.githubusercontent.com/dooshat/dooshat/main/1798046420835.jpg"
-        3 -> "https://raw.githubusercontent.com/dooshat/dooshat/main/1798046425000.jpg"
-        4 -> "https://raw.githubusercontent.com/dooshat/dooshat/main/1798046478167.jpg"
-        5 -> "https://raw.githubusercontent.com/dooshat/dooshat/main/1798046481112.jpg"
-        6 -> "https://raw.githubusercontent.com/dooshat/dooshat/main/1798046483535.jpg"
-        7 -> "https://raw.githubusercontent.com/dooshat/dooshat/main/1798046486520.jpg"
+        1 -> "https://raw.githubusercontent.com/dooshat/dooshat/main/assets/uploads/1798046406939.jpg"
+        2 -> "https://raw.githubusercontent.com/dooshat/dooshat/main/assets/uploads/1798046420835.jpg"
+        3 -> "https://raw.githubusercontent.com/dooshat/dooshat/main/assets/uploads/1798046425000.jpg"
+        4 -> "https://raw.githubusercontent.com/dooshat/dooshat/main/assets/uploads/1798046478167.jpg"
+        5 -> "https://raw.githubusercontent.com/dooshat/dooshat/main/assets/uploads/1798046481112.jpg"
+        6 -> "https://raw.githubusercontent.com/dooshat/dooshat/main/assets/uploads/1798046483535.jpg"
+        7 -> "https://raw.githubusercontent.com/dooshat/dooshat/main/assets/uploads/1798046486520.jpg"
         else -> null
     }
 
@@ -2975,7 +2932,7 @@ class MainActivity : Activity() {
             else db.collection("groups").add(hashMapOf(
                 "name" to title, "memberUids" to (selected + currentUid).toList(),
                 "createdBy" to currentUid, "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
-            )).addOnSuccessListener { toast("تم إنشاء المجموعة"); friendsScreen() }
+            )).addOnSuccessListener { toast("تم إنشاء المجموعة"); privateMessagesScreen() }
                 .addOnFailureListener { e -> toast("تعذر إنشاء المجموعة: ${e.localizedMessage ?: "راجع قواعد Firestore"}") }
         }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
         loadFriendUids(currentUid) { ids ->
@@ -3316,6 +3273,46 @@ class MainActivity : Activity() {
             addView(txt("المحادثات", 14f, C.white, true), LinearLayout.LayoutParams(0, dp(30), 1f))
         }
         root.addView(chatsHeading)
+        val groupHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+        }
+        groupHeader.addView(txt("المجموعات", 14f, C.white, true), LinearLayout.LayoutParams(0, dp(38), 1f))
+        groupHeader.addView(action("＋ إنشاء مجموعة") { createGroupScreen(current.uid) },
+            LinearLayout.LayoutParams(dp(132), dp(38)))
+        root.addView(groupHeader, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(3) })
+        val groupStrip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val groupStripScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            addView(groupStrip)
+        }
+        root.addView(groupStripScroll, LinearLayout.LayoutParams(-1, dp(64)).apply { bottomMargin = dp(4) })
+        fun loadGroupsIntoStrip() {
+            groupStrip.removeAllViews()
+            db.collection("groups").whereArrayContains("memberUids", current.uid).limit(30).get()
+                .addOnSuccessListener { groups ->
+                    if (groups.isEmpty) {
+                        groupStrip.addView(txt("مفيش مجموعات لسه — أنشئ مجموعة جديدة", 12f, C.muted).apply {
+                            gravity = Gravity.CENTER_VERTICAL
+                        })
+                    } else groups.documents.forEach { group ->
+                        val name = group.getString("name") ?: "مجموعة"
+                        groupStrip.addView(action("👥  $name") {
+                            openGroupChat(group.id, name)
+                        }, LinearLayout.LayoutParams(-2, dp(48)).apply {
+                            marginEnd = dp(8)
+                        })
+                    }
+                }.addOnFailureListener {
+                    groupStrip.addView(txt("تعذر تحميل المجموعات", 12f, C.muted))
+                }
+        }
+        loadGroupsIntoStrip()
         loadFriendUids(current.uid) { friendUids ->
             friendsStrip.removeAllViews()
             if (friendUids.isEmpty()) {
@@ -3465,6 +3462,7 @@ class MainActivity : Activity() {
 
         root.addView(pullToRefresh(scroll) {
             loadPrivateChats()
+            loadGroupsIntoStrip()
             toast("جاري تحديث المحادثات")
         }, LinearLayout.LayoutParams(-1, 0, 1f))
         showScreen(root)
@@ -4316,7 +4314,7 @@ class MainActivity : Activity() {
         }
         val wallpaper = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
-            alpha = 0.34f
+            alpha = 0.88f
             setBackgroundColor(chatTheme(chatId).background)
             contentDescription = "خلفية المحادثة"
         }
@@ -5838,7 +5836,7 @@ class MainActivity : Activity() {
             Triple("ic_home", "الرئيسية", 0),
             Triple("ic_notifications", "الإشعارات", 1),
             Triple("ic_watch", "Watch", 2),
-            Triple("ic_friends", "الأصدقاء", 3),
+            Triple("ic_messenger", "الدردشة", 3),
             Triple("ic_profile", "الملف الشخصي", 4)
         )
         items.forEach { (iconName, label, index) ->
@@ -5852,7 +5850,7 @@ class MainActivity : Activity() {
                         0 -> { screenStack.clear(); home() }
                         1 -> notificationsScreen()
                         2 -> youtubeStoriesScreen()
-                        3 -> friendsScreen()
+                        3 -> privateMessagesScreen()
                         4 -> auth.currentUser?.uid?.let { profileScreen(it) } ?: loginScreen()
                     }
                 }
