@@ -1403,15 +1403,8 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(4), 0, dp(20))
         }
-        val intro = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(2), dp(12), dp(2), dp(16))
-        }
-        intro.addView(txt("أهلاً بيك في DOOSHAT", 21f, C.white, true))
-        intro.addView(txt("مساحتك للتواصل والمشاركة", 13f, C.muted).apply { setPadding(0, dp(5), 0, 0) })
-        body.addView(intro)
-        body.addView(stories())
         body.addView(composer())
+        body.addView(stories())
         val feed = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.addView(feed, LinearLayout.LayoutParams(-1, -2))
         loadFeed(feed)
@@ -1523,10 +1516,7 @@ class MainActivity : Activity() {
         val card = panel()
         card.orientation = LinearLayout.VERTICAL
         card.setPadding(dp(14), dp(12), dp(14), dp(12))
-        card.addView(txt("القصص", 16f, C.white, true))
-        card.addView(txt("شارك لحظاتك وشاهد قصص الأصدقاء.", 12f, C.silver).apply {
-            setPadding(0, dp(4), 0, dp(8))
-        })
+        card.addView(txt("القصص", 16f, C.white, true).apply { setPadding(0, 0, 0, dp(8)) })
         val strip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val horizontal = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(strip) }
         fun storyBubble(title: String, storyId: String?, own: Boolean) {
@@ -1548,7 +1538,7 @@ class MainActivity : Activity() {
                     else startActivity(Intent(this@MainActivity, StoryActivity::class.java).putExtra("openStoryId", storyId))
                 }
             }
-            strip.addView(tile, LinearLayout.LayoutParams(dp(92), dp(112)).apply {
+            strip.addView(tile, LinearLayout.LayoutParams(dp(112), dp(154)).apply {
                 marginStart = dp(5); marginEnd = dp(5)
             })
         }
@@ -1593,10 +1583,48 @@ class MainActivity : Activity() {
     private fun composer(): View {
         val card = panel()
         card.orientation = LinearLayout.VERTICAL
-        card.setPadding(dp(14), dp(14), dp(14), dp(14))
-        card.addView(txt("شارك حاجة جديدة", 16f, C.white, true))
-        val input = EditText(this).apply { hint = "بتفكر في إيه؟"; textSize = 14f; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.bg, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), dp(8), dp(12), dp(8)); minLines = 2; gravity = Gravity.TOP }
-        card.addView(input, LinearLayout.LayoutParams(-1, dp(76)).apply { topMargin = dp(10) })
+        card.setPadding(dp(12), dp(12), dp(12), dp(10))
+        val mainRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+        }
+        val avatar = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(C.panel)
+                setStroke(dp(2), C.blue)
+            }
+            clipToOutline = true
+            setImageResource(brandLogoResource())
+            setOnClickListener { auth.currentUser?.uid?.let { profileScreen(it) } }
+        }
+        mainRow.addView(avatar, LinearLayout.LayoutParams(dp(54), dp(54)).apply { marginEnd = dp(10) })
+        val input = EditText(this).apply {
+            hint = "What's on your mind?"
+            textSize = 15f
+            setTextColor(C.white)
+            setHintTextColor(C.muted)
+            background = GradientDrawable().apply {
+                setColor(C.bg)
+                cornerRadius = dp(28).toFloat()
+                setStroke(dp(1), if (C.darkMode) 0xFF40564C.toInt() else 0xFFD6E3DB.toInt())
+            }
+            setPadding(dp(18), dp(8), dp(18), dp(8))
+            minLines = 1
+            maxLines = 3
+            gravity = Gravity.CENTER_VERTICAL
+            setOnClickListener { createPostScreen() }
+            isFocusable = false
+        }
+        mainRow.addView(input, LinearLayout.LayoutParams(0, dp(54), 1f))
+        card.addView(mainRow)
+        auth.currentUser?.uid?.let { uid ->
+            db.collection("users").document(uid).get().addOnSuccessListener { profile ->
+                decodeProfileImage(profile.getString("photoData"))?.let { avatar.setImageBitmap(it) }
+            }
+        }
         val visibility = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
                 listOf("عام — الكل يقدر يشوفه", "الأصدقاء فقط", "خاص — أنا فقط"))
@@ -1606,23 +1634,23 @@ class MainActivity : Activity() {
                 else -> 0
             })
         }
-        card.addView(txt("مين يقدر يشوف المنشور؟", 12f, C.silver).apply { setPadding(0, dp(10), 0, dp(4)) })
-        card.addView(visibility, LinearLayout.LayoutParams(-1, dp(44)))
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(8), 0, 0) }
-        row.addView(action("إضافة صورة") { choosePostImage() }, LinearLayout.LayoutParams(0, dp(44), 1f))
-        row.addView(action("نشر") {
-            val message = input.text.toString().trim()
-            val image = pendingPostImageData
-            val selectedVisibility = when (visibility.selectedItemPosition) { 1 -> "friends"; 2 -> "private"; else -> "public" }
-            if (message.isBlank() && image.isNullOrBlank()) toast("اكتب حاجة أو أرفق صورة")
-            else publishPost(message, image, selectedVisibility) { pendingPostImageData = null; input.setText(""); home() }
-        }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(8) })
-        card.addView(row)
-        if (pendingPostImageData != null) card.addView(txt("✓ صورة مرفقة وجاهزة للنشر", 12f, C.blue).apply { setPadding(0, dp(7), 0, 0) })
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            setPadding(0, dp(9), 0, 0)
+        }
+        controls.addView(action("▧ صورة / فيديو") { choosePostImage() },
+            LinearLayout.LayoutParams(0, dp(42), 1f))
+        controls.addView(action("نشر") {
+            createPostScreen()
+        }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(8) })
+        card.addView(controls)
+        card.addView(txt("خصوصية المنشور", 11f, C.muted).apply { setPadding(dp(2), dp(7), 0, 0) })
+        card.addView(visibility, LinearLayout.LayoutParams(-1, dp(38)))
+        if (pendingPostImageData != null) card.addView(txt("✓ صورة مرفقة وجاهزة للنشر", 12f, C.blue).apply { setPadding(0, dp(6), 0, 0) })
         return card
     }
-
-
 
     private fun publishPost(message: String, imageData: String? = null, visibility: String = "public", onPublished: () -> Unit) {
         val user = auth.currentUser ?: run { loginScreen(); return }
