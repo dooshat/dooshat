@@ -765,20 +765,150 @@ class StoryActivity : Activity() {
     }
 
 
-    private fun previewSelectedMusic(uri: Uri) {
-        try {
-            val player = MediaPlayer()
-            player.setDataSource(this, uri)
-            player.setOnPreparedListener { mp ->
-                val duration = mp.duration / 1000
-                musicInfo?.text = "♫ " + (duration / 60) + ":" + (duration % 60).toString().padStart(2, '0') + " — تشغيل المعاينة"
-                musicInfo?.setOnClickListener { try { if (mp.isPlaying) mp.pause() else mp.start() } catch (_: Exception) {} }
-                mp.setOnCompletionListener { try { it.seekTo(0) } catch (_: Exception) {} }
+    private fun showMusicTrimDialog(uri: Uri) {
+        val duration = try {
+            MediaMetadataRetriever().let { retriever ->
+                try { retriever.setDataSource(this, uri); retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toIntOrNull() ?: 0 }
+                finally { try { retriever.release() } catch (_: Exception) {} }
             }
-            player.setOnErrorListener { _, _, _ -> musicInfo?.text = "تعذر تشغيل معاينة الأغنية"; true }
-            player.prepareAsync()
-        } catch (_: Exception) { musicInfo?.text = "تعذر فتح ملف الصوت للمعاينة" }
+        } catch (_: Exception) { 0 }
+        if (duration <= 0) { toast("تعذر قراءة مدة الأغنية"); return }
+        musicDurationMs = minOf(15000, duration).coerceAtLeast(1000)
+        val maxStartSeconds = ((duration - musicDurationMs).coerceAtLeast(0)) / 1000
+        val info = TextView(this).apply {
+            textSize = 14f; setTextColor(0xFF343B35.toInt()); gravity = Gravity.CENTER
+        }
+        val seek = SeekBar(this).apply {
+            max = maxStartSeconds
+            progress = (musicStartMs / 1000).coerceIn(0, maxStartSeconds)
+        }
+        fun updateLabel() {
+            musicStartMs = seek.progress * 1000
+            val end = minOf(duration, musicStartMs + musicDurationMs)
+            info.text = "من " + (musicStartMs / 1000) + " ثانية إلى " + (end / 1000) +
+                " ثانية  •  المدة " + (musicDurationMs / 1000) + " ثانية"
+        }
+        seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) { updateLabel() }
+            override fun onStartTrackingTouch(bar: SeekBar?) {}
+            override fun onStopTrackingTouch(bar: SeekBar?) {}
+        })
+        updateLabel()
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(4))
+            addView(info, LinearLayout.LayoutParams(-1, dp(42)))
+            addView(seek, LinearLayout.LayoutParams(-1, dp(52)))
+            addView(TextView(this@StoryActivity).apply {
+                text = "حرّك المؤشر لاختيار بداية الجزء الذي تريد استخدامه في الستوري."
+                textSize = 12f; setTextColor(0xFF777B72.toInt())
+            })
+        }
+        val dialog = AlertDialog.Builder(this).setTitle("قص الأغنية — اختر 15 ثانية")
+            .setView(content)
+            .setNeutralButton("معاينة الجزء", null)
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("استخدام المقطع", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                previewMusicSegment(uri, musicStartMs, musicDurationMs)
+            }
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                updateLabel()
+                musicInfo?.text = "♫ تم تحديد المقطع: " + (musicStartMs / 1000) + "–" +
+                    ((musicStartMs + musicDurationMs) / 1000) + " ثانية"
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
     }
+
+    private fun previewMusicSegment(uri: Uri, startMs: Int, lengthMs: Int) {
+        try {
+            previewMusicPlayer?.release()
+            previewMusicPlayer = MediaPlayer().apply {
+                setDataSource(this@StoryActivity, uri)
+                setOnPreparedListener { player ->
+                    player.seekTo(startMs.coerceAtMost((player.duration - 500).coerceAtLeast(0)))
+                    player.setVolume(0.8f, 0.8f)
+                    player.start()
+                    audioHandler.postDelayed({
+                        try { if (player.isPlaying) player.pause(); player.seekTo(startMs) } catch (_: Exception) {}
+                    }, lengthMs.toLong())
+                }
+                setOnErrorListener { _, _, _ -> toast("تعذر تشغيل معاينة المقطع"); true }
+                prepareAsync()
+            }
+        } catch (_: Exception) { toast("تعذر تشغيل معاينة المقطع") }
+    }
+
+    private fun startStoryVoiceRecording() {
+        if (android.os.Build.VERSION.SDK_INT >= 23 &&
+            checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 7303)
+            return
+        }
+        try {
+            val file = File(cacheDir, "dooshat_story_voice_" + System.currentTimeMillis() + ".m4a")
+            val recorder = if (android.os.Build.VERSION.SDK_INT >= 31) MediaRecorder(this) else MediaRecorder()
+            recorder.setAudioSource(MediaRecorder.AudioSource.MIC)
+            recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            recorder.setAudioEncodingBitRate(96000)
+            recorder.setAudioSamplingRate(44100)
+            recorder.setOutputFile(file.absolutePath)
+            recorder.prepare()
+            recorder.start()
+            storyRecorder = recorder
+            storyVoiceFile = file
+            musicInfo?.text = "🎙 جاري تسجيل صوتك — الحد الأقصى 15 ثانية"
+            toast("بدأ تسجيل الصوت")
+            recordLimit = Runnable { stopStoryVoiceRecording() }
+            audioHandler.postDelayed(recordLimit!!, 15000)
+        } catch (e: Exception) {
+            try { storyRecorder?.release() } catch (_: Exception) {}
+            storyRecorder = null
+            toast("تعذر تشغيل المايك: " + (e.message ?: ""))
+        }
+    }
+
+    private fun stopStoryVoiceRecording() {
+        val recorder = storyRecorder ?: return
+        audioHandler.removeCallbacks(recordLimit ?: return)
+        recordLimit = null
+        try {
+            recorder.stop()
+            recorder.release()
+            storyRecorder = null
+            val file = storyVoiceFile
+            storyVoiceFile = null
+            if (file != null && file.exists() && file.length() > 1000L) {
+                musicUri = Uri.fromFile(file)
+                musicUrl = null
+                musicStartMs = 0
+                musicDurationMs = minOf(15000, file.length().coerceAtMost(15000L).toInt())
+                musicInfo?.text = "🎙 تم تسجيل صوتك — هيضاف للستوري"
+                toast("تم تسجيل الصوت")
+            } else {
+                file?.delete()
+                toast("التسجيل قصير جدًا؛ جرّب مرة تانية")
+            }
+        } catch (_: Exception) {
+            try { recorder.reset(); recorder.release() } catch (_: Exception) {}
+            storyRecorder = null
+            toast("تعذر حفظ التسجيل")
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 7303) {
+            if (grantResults.isNotEmpty() && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED)
+                startStoryVoiceRecording()
+            else toast("لازم تسمح باستخدام المايك لتسجيل صوتك")
+        }
+    }
+
 
     private fun showPreview(uri: Uri, isVideo: Boolean) {
         mediaStatus?.text = "جاري تجهيز المعاينة…"
