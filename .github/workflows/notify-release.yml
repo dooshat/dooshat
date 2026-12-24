@@ -25,7 +25,7 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
           RELEASE_URL: ${{ github.event.release.html_url }}
         run: |
-          ACCESS_TOKEN="$(gcloud auth print-access-token)"
+          export ACCESS_TOKEN="$(gcloud auth print-access-token)"
           python3 - <<'PY'
           import json, os, urllib.request
           project = os.environ["PROJECT_ID"]
@@ -55,5 +55,3 @@ jobs:
           with urllib.request.urlopen(req) as response:
               print(response.read().decode())
           PY
-        env:
-          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
