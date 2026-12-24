@@ -619,39 +619,51 @@ class MainActivity : Activity() {
                 shape = GradientDrawable.OVAL
                 setColor(0x33203355)
             }
-            alpha = 0.45f
+            alpha = 0.42f
         }
-        root.addView(shadow, FrameLayout.LayoutParams(dp(42), dp(9), Gravity.CENTER).apply {
-            topMargin = (screenH * 0.17f).toInt()
+        root.addView(shadow, FrameLayout.LayoutParams(dp(42), dp(8), Gravity.CENTER).apply {
+            topMargin = (screenH * 0.18f).toInt()
         })
 
+        // The mark stays small throughout the journey, matching the original note-style motion.
         val logo = ImageView(this).apply {
             setImageResource(brandLogoResource())
             scaleType = ImageView.ScaleType.FIT_CENTER
+            cameraDistance = 9000f * resources.displayMetrics.density
             elevation = dp(8).toFloat()
         }
-        root.addView(logo, FrameLayout.LayoutParams(dp(72), dp(72), Gravity.CENTER))
-        logo.translationX = -screenW / 2f - dp(90)
-        logo.translationY = screenH * 0.08f
-        logo.scaleX = 0.72f
-        logo.scaleY = 0.72f
+        root.addView(logo, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER))
+        logo.translationX = -screenW * 0.52f
+        logo.translationY = screenH * 0.10f
+        logo.scaleX = 0.78f
+        logo.scaleY = 0.78f
 
         val brand = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             alpha = 0f
         }
-        brand.addView(txt("DOOSHAT", 42f, 0xFF101820.toInt(), true).apply {
+        brand.addView(txt("DOOSHAT", 38f, 0xFF101820.toInt(), true).apply {
             gravity = Gravity.CENTER
             letterSpacing = 0.08f
         })
         brand.addView(txt("CONNECT  ·  SHARE  ·  LIVE", 11f, 0xAA101820.toInt(), true).apply {
             gravity = Gravity.CENTER
             letterSpacing = 0.18f
-            setPadding(0, dp(8), 0, 0)
+            setPadding(0, dp(7), 0, 0)
         })
-        root.addView(brand, FrameLayout.LayoutParams(-1, dp(100), Gravity.TOP).apply {
-            topMargin = (screenH * 0.245f).toInt()
+        root.addView(brand, FrameLayout.LayoutParams(-1, dp(92), Gravity.TOP).apply {
+            topMargin = (screenH * 0.255f).toInt()
+        })
+
+        val pen = ImageView(this).apply {
+            setImageResource(R.drawable.ic_edit)
+            setColorFilter(0xFF101820.toInt())
+            alpha = 0f
+            rotation = -35f
+        }
+        root.addView(pen, FrameLayout.LayoutParams(dp(25), dp(25), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+            topMargin = (screenH * 0.255f).toInt() + dp(94)
         })
 
         val loading = LinearLayout(this).apply {
@@ -676,12 +688,12 @@ class MainActivity : Activity() {
                 cornerRadius = dp(20).toFloat()
             }
             scaleX = 0f
-            pivotX = 0f
+            pivotX = dp(230).toFloat()
         }
         track.addView(fill, FrameLayout.LayoutParams(-1, -1, Gravity.RIGHT))
         loading.addView(track, LinearLayout.LayoutParams(dp(230), dp(5)))
         root.addView(loading, FrameLayout.LayoutParams(-1, dp(54), Gravity.TOP).apply {
-            topMargin = (screenH * 0.245f).toInt() + dp(112)
+            topMargin = (screenH * 0.255f).toInt() + dp(126)
         })
 
         val done = txt("اكتمل التحميل", 12f, 0xAA101820.toInt(), true).apply {
@@ -689,34 +701,57 @@ class MainActivity : Activity() {
             alpha = 0f
         }
         root.addView(done, FrameLayout.LayoutParams(-1, dp(28), Gravity.TOP).apply {
-            topMargin = (screenH * 0.245f).toInt() + dp(168)
+            topMargin = (screenH * 0.255f).toInt() + dp(180)
         })
         showScreen(root, false)
 
+        // Five elastic hops to the middle, followed by two quick acrobatic flips and a soft landing.
         val journey = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 5350
+            duration = 4300L
             interpolator = LinearInterpolator()
             addUpdateListener { animator ->
                 val p = animator.animatedValue as Float
-                logo.translationX = (-screenW / 2f - dp(90)) * (1f - p)
-                logo.translationY = screenH * (0.08f - 0.42f * ((p - 0.68f).coerceAtLeast(0f) / 0.32f))
-                val scale = if (p < 0.7f) 0.72f + p * 0.38f else 0.986f + ((p - 0.7f) / 0.3f) * 1.16f
-                logo.scaleX = scale
-                logo.scaleY = scale
-                logo.rotation = if (p < 0.7f) p * 8f else 8f + ((p - 0.7f) / 0.3f) * 352f
-                shadow.alpha = (0.42f * (1f - p)).coerceAtLeast(0f)
-                shadow.scaleX = 1f - p * 0.65f
+                val travel = (p / 0.72f).coerceIn(0f, 1f)
+                val hopPhase = (p / 0.72f * 5f) % 1f
+                val hopHeight = kotlin.math.sin(hopPhase * Math.PI).toFloat()
+                val hopProgress = (p / 0.72f).coerceIn(0f, 1f)
+                val centerX = (-screenW * 0.52f) * (1f - travel)
+                val bounceY = -hopHeight * dp(34).toFloat()
+                val squash = kotlin.math.sin(hopPhase * Math.PI).toFloat()
+                logo.translationX = centerX
+                logo.translationY = screenH * 0.10f + bounceY
+                logo.scaleX = 0.78f + squash * 0.24f
+                logo.scaleY = 0.78f - squash * 0.20f
+                logo.rotation = if (p < 0.72f) (hopProgress * 5f * 7f) else 0f
+                logo.rotationX = if (p < 0.72f) 0f else {
+                    val flip = ((p - 0.72f) / 0.20f).coerceIn(0f, 1f)
+                    flip * 720f
+                }
+                if (p >= 0.92f) {
+                    val settle = ((p - 0.92f) / 0.08f).coerceIn(0f, 1f)
+                    logo.translationY = screenH * 0.10f + dp(5).toFloat() * (1f - settle)
+                    logo.scaleX = 0.78f + 0.08f * (1f - settle)
+                    logo.scaleY = 0.78f - 0.06f * (1f - settle)
+                    logo.rotation = 0f
+                    logo.rotationX = 0f
+                }
+                shadow.alpha = 0.42f - hopHeight * 0.20f
+                shadow.scaleX = 0.82f + hopHeight * 0.32f
             }
         }
         journey.start()
-        handler.postDelayed({ brand.animate().alpha(1f).setDuration(650).start() }, 5250)
         handler.postDelayed({
-            loading.animate().alpha(1f).setDuration(450).start()
+            brand.animate().alpha(1f).setDuration(550).start()
+            pen.animate().alpha(1f).rotation(0f).setDuration(420).start()
+        }, 4350)
+        handler.postDelayed({
+            loading.animate().alpha(1f).setDuration(400).start()
             fill.pivotX = track.width.toFloat()
-            fill.animate().scaleX(1f).setDuration(2100).setInterpolator(android.view.animation.AccelerateDecelerateInterpolator()).start()
-        }, 5750)
-        handler.postDelayed({ done.animate().alpha(1f).setDuration(350).start() }, 8000)
-        handler.postDelayed({ routeAfterSplash() }, 8450)
+            fill.animate().scaleX(1f).setDuration(2100)
+                .setInterpolator(android.view.animation.AccelerateDecelerateInterpolator()).start()
+        }, 4900)
+        handler.postDelayed({ done.animate().alpha(1f).setDuration(350).start() }, 7200)
+        handler.postDelayed({ routeAfterSplash() }, 7650)
     }
 
     private fun showWelcomeScreen() {
