@@ -1001,6 +1001,7 @@ class MainActivity : Activity() {
             if (id.isBlank() || pass.isBlank()) toast("اكتب اسم المستخدم أو البريد وكلمة المرور")
             else signInWithIdentity(id, pass, rememberMe.isChecked)
         }, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(8) })
+        root.addView(googleButton { beginGoogleSignIn() }, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(10) })
         root.addView(txt("إنشاء حساب جديد", 14f, C.blue, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(20), 0, dp(12)); setOnClickListener { createAccountChoiceScreen() } })
         root.addView(action("الدخول بالحساب القديم عن طريق الهاتف") { phoneLoginScreen() }, LinearLayout.LayoutParams(-1, dp(46)))
         showScreen(root, false)
