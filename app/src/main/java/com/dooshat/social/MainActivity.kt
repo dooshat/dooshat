@@ -1485,7 +1485,7 @@ class MainActivity : Activity() {
             val drawable = getDrawable(brandLogoResource())
             val size = (minOf(output.width, output.height) * 0.19f).coerceAtLeast(36f).toInt()
             drawable?.setBounds((output.width - size - padding).toInt(), (output.height - size - padding).toInt(), (output.width - padding).toInt(), (output.height - padding).toInt())
-            drawable?.alpha = 235
+            drawable?.setAlpha(235)
             drawable?.draw(canvas)
         }
         if (sticker.isNotBlank()) {
