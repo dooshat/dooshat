@@ -2928,7 +2928,7 @@ class MainActivity : Activity() {
             completed++
             if (completed == 2) render()
         }
-        db.collection("users").orderBy("username").startAt(usernameTerm).endAt(usernameTerm + "\\uf8ff").limit(30).get()
+        db.collection("users").orderBy("username").startAt(usernameTerm).endAt(usernameTerm + "\uf8ff").limit(30).get()
             .addOnSuccessListener { finished(it) }
             .addOnFailureListener { completed++; if (completed == 2) render() }
         db.collection("users").whereEqualTo("displayName", exactName).limit(20).get()
