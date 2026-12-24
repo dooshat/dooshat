@@ -1788,6 +1788,35 @@ class MainActivity : Activity() {
         startPresence()
     }
 
+    private fun shareDooshatApp() {
+        try {
+            val logo = BitmapFactory.decodeResource(resources, R.mipmap.ic_launcher)
+                ?: throw IllegalStateException("تعذر تحميل لوجو التطبيق")
+            val shareDir = File(getExternalFilesDir(null), "shared")
+            if (!shareDir.exists()) shareDir.mkdirs()
+            val logoFile = File(shareDir, "dooshat-logo.png")
+            FileOutputStream(logoFile).use { output ->
+                logo.compress(Bitmap.CompressFormat.PNG, 100, output)
+                output.flush()
+            }
+            val logoUri = FileProvider.getUriForFile(this, "$packageName.fileprovider", logoFile)
+            val downloadUrl = "https://github.com/dooshat/dooshat/releases/latest"
+            val websiteUrl = "https://dooshat.github.io/dooshat/"
+            val message = "✨ جرّب DOOSHAT!\n\nتطبيق يجمعك بأصحابك ويخلّي التواصل والمحادثات ومشاركة اللحظات أسهل وأمتع ❤️\nحمّل التطبيق وخلّينا نتواصل سوا!\n\n📲 تحميل أحدث إصدار:\n$downloadUrl\n\n🌐 موقع DOOSHAT:\n$websiteUrl"
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "image/png"
+                putExtra(Intent.EXTRA_SUBJECT, "حمّل تطبيق DOOSHAT وتواصل مع أصحابك")
+                putExtra(Intent.EXTRA_TEXT, message)
+                putExtra(Intent.EXTRA_STREAM, logoUri)
+                clipData = android.content.ClipData.newUri(contentResolver, "DOOSHAT", logoUri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(intent, "شارك DOOSHAT مع أصحابك"))
+        } catch (e: Exception) {
+            toast("تعذرت مشاركة التطبيق: ${e.localizedMessage ?: "حاول مرة أخرى"}")
+        }
+    }
+
     private fun settingsDrawer(): View {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1800,15 +1829,17 @@ class MainActivity : Activity() {
         })
         val scroll = ScrollView(this)
         val items = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val labels = listOf("حسابي", "تعديل الملف الشخصي", "الخصوصية", "الأمان وتسجيل الدخول", "الإشعارات", "حظر المستخدمين", "المساعدة والإبلاغ", "حول DOOSHAT")
+        val labels = listOf("حسابي", "تعديل الملف الشخصي", "الخصوصية", "الأمان وتسجيل الدخول", "الإشعارات", "حظر المستخدمين", "مشاركة التطبيق", "المساعدة والإبلاغ", "حول DOOSHAT")
         labels.forEach { label ->
-            val item = TextView(this).apply {
-                text = label
-                textSize = 15f
-                setTextColor(C.white)
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(14), 0, dp(14), 0)
                 background = shape(C.panel, 0xFFDDEFE4.toInt(), 1)
+                if (label == "مشاركة التطبيق") {
+                    addView(iconImage("ic_share", 23, C.blue), LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginEnd = dp(12) })
+                }
+                addView(txt(label, 15f, C.white, label == "مشاركة التطبيق"), LinearLayout.LayoutParams(0, -1, 1f))
                 setOnClickListener {
                     when (label) {
                         "حسابي" -> accountScreen()
@@ -1817,6 +1848,7 @@ class MainActivity : Activity() {
                         "الأمان وتسجيل الدخول" -> securitySettingsScreen()
                         "الإشعارات" -> notificationsScreen()
                         "حظر المستخدمين" -> blockedUsersScreen()
+                        "مشاركة التطبيق" -> shareDooshatApp()
                         "المساعدة والإبلاغ" -> helpSettingsScreen()
                         "حول DOOSHAT" -> aboutSettingsScreen()
                     }
