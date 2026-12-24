@@ -2520,7 +2520,7 @@ class MainActivity : Activity() {
         }
         activeChatMicButton = groupMicButton as TextView
         row.addView(groupMicButton, LinearLayout.LayoutParams(dp(46), dp(48)).apply { marginStart = dp(4) })
-        content.addView(createVoiceRecordingBar(), LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+        root.addView(createVoiceRecordingBar(), LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
         root.addView(row, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(4) })
         root.addView(action("العودة للأصدقاء") { friendsScreen() }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
         showScreen(root)
