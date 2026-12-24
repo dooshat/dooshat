@@ -1533,26 +1533,53 @@ class MainActivity : Activity() {
         card.addView(txt("القصص", 16f, C.white, true).apply { setPadding(0, 0, 0, dp(8)) })
         val strip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val horizontal = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(strip) }
-        fun storyBubble(title: String, storyId: String?, own: Boolean) {
-            val tile = TextView(this).apply {
-                text = if (own) "＋\\nإنشاء ستوري" else "STORY\\n$title"
-                textSize = if (own) 13f else 11f
-                gravity = Gravity.CENTER
-                setTextColor(Color.WHITE)
-                maxLines = 2
+        fun storyBubble(title: String, storyId: String?, own: Boolean, mediaUrl: String? = null) {
+            val tile = FrameLayout(this).apply {
                 background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    setColor(Color.BLACK)
-                    cornerRadius = dp(12).toFloat()
-                    setStroke(dp(1), 0xFF343434.toInt())
+                    setColor(if (own) 0xFFDCE8DD.toInt() else C.panel)
+                    cornerRadius = dp(16).toFloat()
+                    setStroke(dp(1), if (C.darkMode) 0xFF52695D.toInt() else 0xFFD0DCCF.toInt())
                 }
-                setPadding(dp(6), dp(8), dp(6), dp(8))
+                clipToOutline = true
                 setOnClickListener {
                     if (storyId == null) startActivity(Intent(this@MainActivity, StoryActivity::class.java))
                     else startActivity(Intent(this@MainActivity, StoryActivity::class.java).putExtra("openStoryId", storyId))
                 }
             }
-            strip.addView(tile, LinearLayout.LayoutParams(dp(112), dp(154)).apply {
+            if (!own && !mediaUrl.isNullOrBlank()) {
+                val photo = ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    setBackgroundColor(if (C.darkMode) 0xFF26352F.toInt() else 0xFFE4E0D6.toInt())
+                }
+                tile.addView(photo, FrameLayout.LayoutParams(-1, -1))
+                Thread {
+                    try {
+                        val bitmap = URL(mediaUrl).openStream().use { BitmapFactory.decodeStream(it) }
+                        if (bitmap != null) runOnUiThread { if (!isFinishing && photo.parent != null) photo.setImageBitmap(bitmap) }
+                    } catch (_: Exception) {}
+                }.start()
+                tile.addView(View(this).apply { setBackgroundColor(0x66000000) },
+                    FrameLayout.LayoutParams(-1, dp(48), Gravity.BOTTOM))
+                tile.addView(TextView(this).apply {
+                    text = title
+                    textSize = 12f
+                    gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                    setTextColor(Color.WHITE)
+                    maxLines = 2
+                    setPadding(dp(5), dp(5), dp(5), dp(9))
+                    typeface = Typeface.DEFAULT_BOLD
+                }, FrameLayout.LayoutParams(-1, dp(48), Gravity.BOTTOM))
+            } else {
+                tile.addView(TextView(this).apply {
+                    text = if (own) "＋\nإنشاء ستوري" else title
+                    textSize = if (own) 15f else 13f
+                    gravity = Gravity.CENTER
+                    setTextColor(if (own) 0xFF3D5948.toInt() else C.white)
+                    maxLines = 2
+                    typeface = Typeface.DEFAULT_BOLD
+                }, FrameLayout.LayoutParams(-1, -1))
+            }
+            strip.addView(tile, LinearLayout.LayoutParams(dp(136), dp(184)).apply {
                 marginStart = dp(5); marginEnd = dp(5)
             })
         }
@@ -1569,7 +1596,7 @@ class MainActivity : Activity() {
                     val expiry = doc.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
                     val owner = doc.getString("ownerUid") ?: return@forEach
                     if (expiry > System.currentTimeMillis() && owner != uid && seenOwners.add(owner)) {
-                        storyBubble(doc.getString("authorName") ?: "صديق", doc.id, false)
+                        storyBubble(doc.getString("authorName") ?: "صديق", doc.id, false, doc.getString("mediaUrl"))
                     }
                 }
             }
