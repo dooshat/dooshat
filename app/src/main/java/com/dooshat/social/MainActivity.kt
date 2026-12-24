@@ -2475,7 +2475,7 @@ class MainActivity : Activity() {
                     val bubble = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
                         setPadding(dp(12), dp(9), dp(12), dp(9))
-                        background = shape(bubbleColor, bubbleColor, 0)
+                        background = GradientDrawable().apply { setColor(bubbleColor); cornerRadius = dp(22).toFloat() }
                         when (item.getString("mediaType")) {
                             "image" -> decodeProfileImage(item.getString("imageData"))?.let { bitmap ->
                                 addView(ImageView(this@MainActivity).apply { setImageBitmap(bitmap); adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER },
@@ -2490,7 +2490,7 @@ class MainActivity : Activity() {
                                 val lat = item.getDouble("latitude"); val lon = item.getDouble("longitude")
                                 if (lat != null && lon != null) try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lon?q=$lat,$lon"))) } catch (_: Exception) { toast("لا يوجد تطبيق خرائط") }
                             })
-                            else -> addView(txt(item.getString("text") ?: "", 14f, theme.text).apply { maxWidth = dp(250) })
+                            else -> addView(txt(item.getString("text") ?: "", 17f, theme.text).apply { maxWidth = (resources.displayMetrics.widthPixels * 0.76f).toInt() })
                         }
                     }
                     val messageRow = LinearLayout(this).apply {
@@ -4088,32 +4088,81 @@ class MainActivity : Activity() {
         activeChatId = chatId
         activeChatRecipient = otherUid
         activeChatIsGroup = false
-        val composer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val attachButton = action("+") { showChatAttachmentMenu(chatId, otherUid) }
-        composer.addView(attachButton, LinearLayout.LayoutParams(dp(42), dp(48)).apply { marginEnd = dp(5) })
-        val input = EditText(this).apply {
-            hint = "اكتب رسالتك..."
-            setTextColor(C.white); setHintTextColor(C.muted); textSize = 14f
-            background = shape(C.panel, 0xFFD6EEE0.toInt(), 1)
-            setPadding(dp(10), 0, dp(10), 0)
-        }
-        composer.addView(input, LinearLayout.LayoutParams(0, dp(48), 1f))
-        composer.addView(action("إرسال") {
-            val message = input.text.toString().trim()
-            if (message.isNotEmpty()) {
-                sendChatPayload(chatId, otherUid, message, emptyMap()) { input.setText("") }
+        val composer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(7), dp(5), dp(7), dp(5))
+            background = GradientDrawable().apply {
+                setColor(0xFFF1F4FA.toInt())
+                cornerRadius = dp(34).toFloat()
+                setStroke(dp(1), 0xFFDCE5F2.toInt())
             }
-        }, LinearLayout.LayoutParams(dp(66), dp(48)).apply { marginStart = dp(5) })
+            elevation = dp(3).toFloat()
+        }
+        val emojiButton = TextView(this).apply {
+            text = "☺"; textSize = 27f; gravity = Gravity.CENTER
+            setTextColor(0xFF173B69.toInt())
+            setOnClickListener {
+                val choices = arrayOf("😀","😂","🥰","😍","😘","😊","😭","😎","👍","❤️","🔥","🙏","🎉","😅","🤔","👏")
+                android.app.AlertDialog.Builder(this@MainActivity)
+                    .setTitle("اختار إيموجي")
+                    .setItems(choices) { _, which ->
+                        val pos = input.selectionStart.coerceAtLeast(0)
+                        input.text.insert(pos, choices[which])
+                    }.show()
+            }
+        }
+        composer.addView(emojiButton, LinearLayout.LayoutParams(dp(42), dp(46)))
+        val input = EditText(this).apply {
+            hint = "اكتب رسالة..."
+            setTextColor(0xFF18365F.toInt()); setHintTextColor(0xFF8998B1.toInt()); textSize = 16f
+            background = null
+            isSingleLine = true
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
+            setPadding(dp(8), 0, dp(5), 0)
+            setOnEditorActionListener { _, actionId, _ ->
+                if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) {
+                    val message = text.toString().trim()
+                    if (message.isNotEmpty()) sendChatPayload(chatId, otherUid, message, emptyMap()) { setText("") }
+                    true
+                } else false
+            }
+        }
+        composer.addView(input, LinearLayout.LayoutParams(0, dp(46), 1f))
+        val attachButton = iconImage("ic_share", 25, 0xFF173B69.toInt()).apply {
+            setPadding(dp(7), dp(7), dp(7), dp(7))
+            setOnClickListener { showChatAttachmentMenu(chatId, otherUid) }
+        }
+        composer.addView(attachButton, LinearLayout.LayoutParams(dp(42), dp(46)))
+        val cameraButton = iconImage("ic_camera", 25, 0xFF173B69.toInt()).apply {
+            setPadding(dp(7), dp(7), dp(7), dp(7))
+            setOnClickListener { showChatAttachmentMenu(chatId, otherUid) }
+        }
+        composer.addView(cameraButton, LinearLayout.LayoutParams(dp(42), dp(46)))
+        val composerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        composerRow.addView(composer, LinearLayout.LayoutParams(0, dp(58), 1f))
         lateinit var micButton: View
-        micButton = action("🎙") {
-            val label = micButton as TextView
-            if (voiceRecorder == null) startChatVoiceRecording(chatId, otherUid, label)
-            else stopChatVoiceRecording(chatId, otherUid, label)
+        micButton = TextView(this).apply {
+            text = "🎙"; textSize = 25f; gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply {
+                setColor(0xFF238CF0.toInt())
+                shape = GradientDrawable.OVAL
+            }
+            elevation = dp(4).toFloat()
+            setOnClickListener {
+                val label = micButton as TextView
+                if (voiceRecorder == null) startChatVoiceRecording(chatId, otherUid, label)
+                else stopChatVoiceRecording(chatId, otherUid, label)
+            }
         }
         activeChatMicButton = micButton as TextView
-        composer.addView(micButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(5) })
+        composerRow.addView(micButton, LinearLayout.LayoutParams(dp(58), dp(58)).apply { marginStart = dp(8) })
         root.addView(createVoiceRecordingBar(), LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
-        root.addView(composer, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(4) })
+        root.addView(composerRow, LinearLayout.LayoutParams(-1, dp(64)).apply { topMargin = dp(4) })
         showScreen(root)
         val chatRef = db.collection("chats").document(chatId)
         // جهّز مستند المحادثة أولاً، ثم ابدأ الاستماع للرسائل بعد نجاح الكتابة.
@@ -4154,7 +4203,7 @@ class MainActivity : Activity() {
                         val mine = item.getString("senderUid") == current.uid
                         val bubble = LinearLayout(this).apply {
                             orientation = LinearLayout.VERTICAL
-                            setPadding(dp(12), dp(9), dp(12), dp(7))
+                            setPadding(dp(15), dp(11), dp(15), dp(9))
                             val theme = chatTheme(chatId)
                             val bubbleColor = if (mine) theme.mine else if (!C.darkMode && getSharedPreferences("dooshat_chat_themes", MODE_PRIVATE).getInt(chatId, 0) == 0) 0xFFE1E4E8.toInt() else theme.theirs
                             background = shape(bubbleColor, bubbleColor, 0)
