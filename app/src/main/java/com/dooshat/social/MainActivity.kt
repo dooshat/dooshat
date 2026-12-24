@@ -1338,7 +1338,7 @@ class MainActivity : Activity() {
         val wrapper = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(12), dp(16), dp(8))
-            setBackgroundColor(C.bg)
+            background = GradientDrawable().apply { setColor(C.panel); cornerRadius = dp(26).toFloat() }
             addView(txt(if (circular) "ظبط الصورة الشخصية" else "ظبط صورة الغلاف", 19f, C.white, true))
             addView(txt("اسحب الصورة للتعديل واستخدم إصبعين للتكبير والتصغير", 12f, C.silver).apply { setPadding(0, dp(6), 0, dp(12)) })
             addView(cropView, LinearLayout.LayoutParams(-1, dp(260)))
@@ -1387,6 +1387,8 @@ class MainActivity : Activity() {
             .setNegativeButton("إلغاء") { _, _ -> original.recycle() }
             .create()
         dialog.show()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.setLayout((resources.displayMetrics.widthPixels - dp(28)), -2)
     }
 
     private fun choosePostImage() {
@@ -1401,7 +1403,7 @@ class MainActivity : Activity() {
         val wrapper = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(12), dp(14), dp(8))
-            setBackgroundColor(C.bg)
+            background = GradientDrawable().apply { setColor(C.panel); cornerRadius = dp(26).toFloat() }
             addView(txt("تعديل صورة المنشور", 19f, C.white, true))
             addView(txt("حرّك الصورة وكبّرها أو صغّرها بإصبعين، وبعدها اضغط اعتماد الصورة.", 12f, C.silver).apply { setPadding(0, dp(6), 0, dp(10)) })
             addView(cropView, LinearLayout.LayoutParams(-1, dp(250)))
@@ -1471,6 +1473,8 @@ class MainActivity : Activity() {
             .setNegativeButton("إلغاء") { _, _ -> original.recycle() }
             .create()
         dialog.show()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.setLayout((resources.displayMetrics.widthPixels - dp(28)), -2)
     }
 
     private fun addBrandLogo(source: Bitmap, sticker: String = "", includeLogo: Boolean = true): Bitmap {
@@ -5895,7 +5899,7 @@ private class ProfileCropView(
         paint.strokeWidth = dp(2).toFloat()
         paint.color = 0xFF72D3A0.toInt()
         if (circular) canvas.drawCircle(cropRect.centerX(), cropRect.centerY(), cropRect.width() / 2f, paint)
-        else canvas.drawRect(cropRect, paint)
+        else canvas.drawRoundRect(cropRect, dp(16).toFloat(), dp(16).toFloat(), paint)
         paint.style = Paint.Style.FILL
     }
 
