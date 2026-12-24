@@ -628,7 +628,7 @@ class StoryActivity : Activity() {
             setOnClickListener { toggleMusicPreview() }
         }
         audioHeader.addView(musicPreviewButton, LinearLayout.LayoutParams(dp(36), dp(30)))
-        audioHeader.addView(label("المقطع الصوتي", 12f, 0xFF17466D.toInt(), true), LinearLayout.LayoutParams(0, dp(30), 1f))
+        audioHeader.addView(label(if (musicUri != null || !musicUrl.isNullOrBlank()) "معاينة الستوري — 15 ثانية" else "معاينة الستوري — 15 ثانية", 12f, 0xFF17466D.toInt(), true), LinearLayout.LayoutParams(0, dp(30), 1f))
         musicTimeLabel = label("00:00 / " + formatDuration(musicDurationMs), 11f, 0xFF42617C.toInt())
         audioHeader.addView(musicTimeLabel)
         audioBanner.addView(audioHeader)
@@ -646,7 +646,7 @@ class StoryActivity : Activity() {
         }
         audioBanner.addView(musicSeekBar, LinearLayout.LayoutParams(-1, dp(26)))
         musicBanner = audioBanner
-        audioBanner.visibility = View.GONE
+        audioBanner.visibility = View.VISIBLE
         root.addView(btn("رجوع إلى القصص") { dashboard() }, LinearLayout.LayoutParams(-1, dp(40)))
     }
 
@@ -1260,7 +1260,13 @@ class StoryActivity : Activity() {
                             "expiresAt" to Timestamp(Date(now.toDate().time + 12L * 60L * 60L * 1000L)),
                             "updatedAt" to FieldValue.serverTimestamp()
                         )
-                        if (finalMusic != null) { changes["musicUrl"] = finalMusic; changes["musicName"] = musicName }
+                        if (finalMusic != null) {
+                            changes["musicUrl"] = finalMusic
+                            changes["musicName"] = musicName
+                        } else {
+                            changes["musicUrl"] = FieldValue.delete()
+                            changes["musicName"] = FieldValue.delete()
+                        }
                         db.collection("stories").document(editingId!!).update(changes)
                             .addOnSuccessListener { toast("تم حفظ تعديلات الستوري"); dashboard() }
                             .addOnFailureListener { toast("تعذر حفظ التعديلات") }
