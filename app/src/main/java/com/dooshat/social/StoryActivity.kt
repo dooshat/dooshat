@@ -97,7 +97,7 @@ class StoryActivity : Activity() {
                 } else {
                     val bitmap = Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888)
                     val canvas = Canvas(bitmap)
-                    canvas.drawColor(0xFF173B2C.toInt())
+                    canvas.drawColor(0xFF123C62.toInt())
                     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                         color = Color.WHITE; textSize = 58f; textAlign = Paint.Align.CENTER
                         typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
@@ -137,7 +137,7 @@ class StoryActivity : Activity() {
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(16, 14, 16, 20); setBackgroundColor(bg)
         }
-        root.addView(label(title, 22f, 0xFF343B35.toInt(), true), LinearLayout.LayoutParams(-1, 52))
+        root.addView(label(title, 22f, 0xFF163B5A.toInt(), true), LinearLayout.LayoutParams(-1, 52))
         setContentView(ScrollView(this).apply { addView(root) })
     }
 
@@ -145,9 +145,9 @@ class StoryActivity : Activity() {
         page("قصص DOOSHAT")
         val density = resources.displayMetrics.density
         fun dp(v: Int) = (v * density).toInt()
-        val muted = 0xFF777B72.toInt()
-        val border = 0xFFD0C8B9.toInt()
-        val accent = 0xFF648A73.toInt()
+        val muted = 0xFF6B8499.toInt()
+        val border = 0xFFC9DFF5.toInt()
+        val accent = 0xFF2386CF.toInt()
 
         fun framed(color: Int = panel, radius: Int = 20): GradientDrawable =
             GradientDrawable().apply {
@@ -157,7 +157,7 @@ class StoryActivity : Activity() {
             }
 
         fun sectionTitle(text: String): TextView =
-            label(text, 16f, 0xFF343B35.toInt(), true).apply {
+            label(text, 16f, 0xFF163B5A.toInt(), true).apply {
                 setPadding(dp(2), dp(8), dp(2), dp(8))
             }
 
@@ -171,9 +171,9 @@ class StoryActivity : Activity() {
                 isFocusable = true
                 setOnClickListener { action() }
             }
-            val symbol = label(icon, 25f, if (primary) accent else 0xFF465149.toInt(), true).apply { gravity = Gravity.CENTER }
+            val symbol = label(icon, 25f, if (primary) accent else 0xFF42617C.toInt(), true).apply { gravity = Gravity.CENTER }
             card.addView(symbol, LinearLayout.LayoutParams(-1, dp(34)))
-            card.addView(label(title, 14f, 0xFF343B35.toInt(), true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, dp(28)))
+            card.addView(label(title, 14f, 0xFF163B5A.toInt(), true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, dp(28)))
             card.addView(label(subtitle, 10f, muted).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, dp(22)))
             return card
         }
@@ -183,7 +183,7 @@ class StoryActivity : Activity() {
             setPadding(dp(16), dp(16), dp(16), dp(16))
             background = framed(0xFFE8E4D9.toInt(), 22)
         }
-        intro.addView(label("مساحتك للحظات اليومية", 19f, 0xFF343B35.toInt(), true))
+        intro.addView(label("مساحتك للحظات اليومية", 19f, 0xFF163B5A.toInt(), true))
         intro.addView(label("أنشئ ستوري جديدة أو تابع قصصك وقصص الأصدقاء من مكان واحد.", 12f, muted).apply {
             setPadding(0, dp(6), 0, dp(2))
         })
@@ -238,7 +238,7 @@ class StoryActivity : Activity() {
                     setPadding(dp(12), dp(24), dp(12), dp(24))
                 }
                 empty.addView(label("◌", 30f, accent).apply { gravity = Gravity.CENTER })
-                empty.addView(label("لا توجد قصص نشطة حاليًا", 14f, 0xFF343B35.toInt(), true).apply { gravity = Gravity.CENTER })
+                empty.addView(label("لا توجد قصص نشطة حاليًا", 14f, 0xFF163B5A.toInt(), true).apply { gravity = Gravity.CENTER })
                 empty.addView(label("ابدأ بمشاركة أول لحظة مع أصحابك.", 11f, muted).apply { gravity = Gravity.CENTER })
                 listFrame.addView(empty)
             }
@@ -260,7 +260,7 @@ class StoryActivity : Activity() {
                     orientation = LinearLayout.VERTICAL
                     setPadding(dp(9), 0, 0, 0)
                 }
-                nameColumn.addView(label(doc.getString("authorName") ?: "مستخدم DOOSHAT", 14f, 0xFF343B35.toInt(), true))
+                nameColumn.addView(label(doc.getString("authorName") ?: "مستخدم DOOSHAT", 14f, 0xFF163B5A.toInt(), true))
                 nameColumn.addView(label(if (own) "قصتك" else "من مجتمع DOOSHAT", 10f, accent))
                 nameRow.addView(nameColumn, LinearLayout.LayoutParams(0, -2, 1f))
                 nameRow.addView(label(if (doc.getString("mediaType") == "video") "▶ فيديو" else "▧ صورة", 10f, muted))
@@ -275,7 +275,7 @@ class StoryActivity : Activity() {
                     gravity = Gravity.CENTER
                 }
                 fun smallAction(text: String, action: () -> Unit): TextView =
-                    label(text, 11f, 0xFF343B35.toInt(), true).apply {
+                    label(text, 11f, 0xFF163B5A.toInt(), true).apply {
                         gravity = Gravity.CENTER
                         setPadding(dp(8), dp(10), dp(8), dp(10))
                         background = framed(0xFFF0EBE1.toInt(), 12)
@@ -366,26 +366,26 @@ class StoryActivity : Activity() {
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), dp(8), dp(10), dp(6))
-            setBackgroundColor(0xFFF1EDE3.toInt())
+            setBackgroundColor(0xFFF3F8FF.toInt())
         }
         setContentView(root)
-        window.statusBarColor = 0xFFE8E2D6.toInt()
-        window.navigationBarColor = 0xFFE8E2D6.toInt()
+        window.statusBarColor = 0xFFEAF3FF.toInt()
+        window.navigationBarColor = 0xFFEAF3FF.toInt()
 
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        header.addView(label(if (editingId == null) "إنشاء ستوري" else "تعديل الستوري", 19f, 0xFF343B35.toInt(), true),
+        header.addView(label(if (editingId == null) "إنشاء ستوري" else "تعديل الستوري", 19f, 0xFF163B5A.toInt(), true),
             LinearLayout.LayoutParams(0, dp(46), 1f))
         header.addView(btn("إغلاق") { dashboard() }, LinearLayout.LayoutParams(dp(82), dp(42)))
         root.addView(header)
 
         val previewFrame = FrameLayout(this).apply {
-            setBackgroundColor(0xFF454A45.toInt())
+            setBackgroundColor(0xFF142B40.toInt())
         }
         mediaPreview = ImageView(this).apply {
-            setBackgroundColor(0xFF454A45.toInt())
+            setBackgroundColor(0xFF142B40.toInt())
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "معاينة الستوري"
             setColorFilter(storyColorFilter(selectedFilter))
@@ -475,7 +475,7 @@ class StoryActivity : Activity() {
             bottomMargin = dp(6)
         })
 
-        mediaStatus = label("اختار صورة أو فيديو لبدء الستوري", 11f, 0xFFB8C8C0.toInt())
+        mediaStatus = label("اختار صورة أو فيديو لبدء الستوري", 11f, 0xFF54718B.toInt())
         root.addView(mediaStatus, LinearLayout.LayoutParams(-1, dp(25)))
         if (mediaUri != null) showPreview(mediaUri!!, mediaType == "video")
         else if (!mediaUrl.isNullOrBlank()) loadRemotePreview(mediaUrl!!, mediaType == "video")
@@ -483,10 +483,10 @@ class StoryActivity : Activity() {
         caption = EditText(this).apply {
             hint = "اكتب وصف الستوري (اختياري)"
             setText(data["caption"] as? String ?: "")
-            setTextColor(0xFF343B35.toInt())
-            setHintTextColor(0xFF85877F.toInt())
+            setTextColor(0xFF163B5A.toInt())
+            setHintTextColor(0xFF71879A.toInt())
             setBackground(GradientDrawable().apply {
-                setColor(0xFFE7E1D5.toInt()); setStroke(dp(1), 0xFFD0C8B9.toInt()); cornerRadius = dp(12).toFloat()
+                setColor(0xFFEAF3FF.toInt()); cornerRadius = dp(16).toFloat()
             })
             setPadding(dp(12), 0, dp(12), 0)
             setSingleLine(true)
@@ -518,7 +518,7 @@ class StoryActivity : Activity() {
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             setBackground(GradientDrawable().apply {
-                setColor(0xFFE5DFD3.toInt())
+                setColor(0xFFE4F1FC.toInt())
                 cornerRadius = dp(18).toFloat()
             })
         }
@@ -531,15 +531,15 @@ class StoryActivity : Activity() {
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(7), dp(5), dp(12), dp(5))
-                background = GradientDrawable().apply { setColor(0xFFD8E2D8.toInt()); setStroke(dp(1), 0xFFC8D2C8.toInt()); cornerRadius = dp(28).toFloat() }
+                background = GradientDrawable().apply { setColor(0xFFD6EAFE.toInt()); cornerRadius = dp(28).toFloat() }
                 isClickable = true; isFocusable = true; setOnClickListener { action() }
             }
             val badge = TextView(this).apply {
                 text = icon; textSize = 18f; gravity = Gravity.CENTER; setTextColor(0xFFF7F3E9.toInt())
-                background = GradientDrawable().apply { setColor(0xFF648A73.toInt()); shape = GradientDrawable.OVAL }
+                background = GradientDrawable().apply { setColor(0xFF2386CF.toInt()); shape = GradientDrawable.OVAL }
             }
             item.addView(badge, LinearLayout.LayoutParams(dp(38), dp(38)))
-            item.addView(label(title, 12f, 0xFF3D473F.toInt(), true).apply { setPadding(dp(8), 0, 0, 0) })
+            item.addView(label(title, 12f, 0xFF173B5B.toInt(), true).apply { setPadding(dp(8), 0, 0, 0) })
             toolbar.addView(item, LinearLayout.LayoutParams(-2, dp(48)).apply { leftMargin = dp(4); rightMargin = dp(4) })
         }
 
@@ -849,7 +849,7 @@ class StoryActivity : Activity() {
         musicDurationMs = minOf(15000, duration).coerceAtLeast(1000)
         val maxStartSeconds = ((duration - musicDurationMs).coerceAtLeast(0)) / 1000
         val info = TextView(this).apply {
-            textSize = 14f; setTextColor(0xFF343B35.toInt()); gravity = Gravity.CENTER
+            textSize = 14f; setTextColor(0xFF163B5A.toInt()); gravity = Gravity.CENTER
         }
         val seek = SeekBar(this).apply {
             max = maxStartSeconds
@@ -874,7 +874,7 @@ class StoryActivity : Activity() {
             addView(seek, LinearLayout.LayoutParams(-1, dp(52)))
             addView(TextView(this@StoryActivity).apply {
                 text = "حرّك المؤشر لاختيار بداية الجزء الذي تريد استخدامه في الستوري."
-                textSize = 12f; setTextColor(0xFF777B72.toInt())
+                textSize = 12f; setTextColor(0xFF6B8499.toInt())
             })
         }
         val dialog = AlertDialog.Builder(this).setTitle("قص الأغنية — اختر 15 ثانية")
@@ -1199,7 +1199,7 @@ class StoryActivity : Activity() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(12, 20, 12, 14); setBackgroundColor(Color.BLACK) }
         box.addView(label(data["caption"] as? String ?: "", 15f, Color.WHITE, true))
         box.addView(label(data["overlayText"] as? String ?: "", 20f, Color.WHITE, true).apply { gravity = Gravity.CENTER })
-        val stats = label("جاري تحميل الإعجابات والمشاهدات…", 12f, 0xFFB8C8C0.toInt())
+        val stats = label("جاري تحميل الإعجابات والمشاهدات…", 12f, 0xFF54718B.toInt())
         box.addView(stats)
         fun refreshStats() {
             val ref = db.collection("stories").document(id)
