@@ -61,6 +61,8 @@ class StoryActivity : Activity() {
     private var musicTimeLabel: TextView? = null
     private var musicPreviewButton: TextView? = null
     private var musicProgressRunnable: Runnable? = null
+    private var storyPreviewElapsedMs = 0
+    private var storyPreviewTimer: Runnable? = null
     private var musicBanner: View? = null
     private var previewOverlay: TextView? = null
     private var overlayX = 0.5f
@@ -625,7 +627,7 @@ class StoryActivity : Activity() {
         val audioHeader = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         musicPreviewButton = TextView(this).apply {
             text = "▶"; textSize = 18f; gravity = Gravity.CENTER; setTextColor(0xFF17466D.toInt())
-            setOnClickListener { toggleMusicPreview() }
+            setOnClickListener { toggleStoryPreview() }
         }
         audioHeader.addView(musicPreviewButton, LinearLayout.LayoutParams(dp(36), dp(30)))
         audioHeader.addView(label(if (musicUri != null || !musicUrl.isNullOrBlank()) "معاينة الستوري — 15 ثانية" else "معاينة الستوري — 15 ثانية", 12f, 0xFF17466D.toInt(), true), LinearLayout.LayoutParams(0, dp(30), 1f))
@@ -641,7 +643,11 @@ class StoryActivity : Activity() {
                     if (fromUser) musicTimeLabel?.text = formatDuration(value) + " / " + formatDuration(musicDurationMs)
                 }
                 override fun onStartTrackingTouch(bar: SeekBar?) {}
-                override fun onStopTrackingTouch(bar: SeekBar?) { if (bar != null) seekMusicPreview(bar.progress) }
+                override fun onStopTrackingTouch(bar: SeekBar?) {
+                    if (bar == null) return
+                    if (musicUri != null || !musicUrl.isNullOrBlank()) seekMusicPreview(bar.progress)
+                    else storyPreviewElapsedMs = bar.progress.coerceIn(0, musicDurationMs)
+                }
             })
         }
         audioBanner.addView(musicSeekBar, LinearLayout.LayoutParams(-1, dp(26)))
@@ -948,6 +954,39 @@ class StoryActivity : Activity() {
 
     private fun chooseStoryMusic() {
         startActivityForResult(Intent(this,DooshatMediaPickerActivity::class.java).putExtra("kind","audio"),7202)
+    }
+
+    private fun toggleStoryPreview() {
+        if (musicUri != null || !musicUrl.isNullOrBlank()) {
+            toggleMusicPreview()
+            return
+        }
+        if (storyPreviewTimer != null) {
+            audioHandler.removeCallbacks(storyPreviewTimer!!)
+            storyPreviewTimer = null
+            musicPreviewButton?.text = "▶"
+            return
+        }
+        if (storyPreviewElapsedMs >= 15000) storyPreviewElapsedMs = 0
+        musicPreviewButton?.text = "Ⅱ"
+        val startedAt = System.currentTimeMillis() - storyPreviewElapsedMs
+        storyPreviewTimer = object : Runnable {
+            override fun run() {
+                storyPreviewElapsedMs = (System.currentTimeMillis() - startedAt).toInt().coerceAtMost(15000)
+                musicSeekBar?.progress = storyPreviewElapsedMs
+                musicTimeLabel?.text = formatDuration(storyPreviewElapsedMs) + " / 00:15"
+                if (storyPreviewElapsedMs >= 15000) {
+                    storyPreviewTimer = null
+                    musicPreviewButton?.text = "▶"
+                    storyPreviewElapsedMs = 0
+                    musicSeekBar?.progress = 0
+                    musicTimeLabel?.text = "00:00 / 00:15"
+                } else {
+                    audioHandler.postDelayed(this, 100)
+                }
+            }
+        }
+        audioHandler.post(storyPreviewTimer!!)
     }
 
     private fun toggleMusicPreview() {
