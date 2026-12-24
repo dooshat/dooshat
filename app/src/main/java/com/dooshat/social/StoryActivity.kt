@@ -53,6 +53,8 @@ class StoryActivity : Activity() {
     private var videoSeekBar: SeekBar? = null
     private var videoTimeLabel: TextView? = null
     private var videoProgressRunnable: Runnable? = null
+    private var videoStartMs: Int = 0
+    private var videoDurationMs: Int = 15000
     private var musicSeekBar: SeekBar? = null
     private var musicTimeLabel: TextView? = null
     private var musicPreviewButton: TextView? = null
