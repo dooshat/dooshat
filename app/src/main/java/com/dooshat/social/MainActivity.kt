@@ -1638,17 +1638,25 @@ class MainActivity : Activity() {
         val birthday = field("تاريخ الميلاد اختياري YYYY-MM-DD")
         val bio = field("نبذة عنك اختيارية")
         listOf(name, handle, birthday, bio).forEach { root.addView(it, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(9) }) }
+        val privateAccount = CheckBox(this).apply {
+            text = "إنشاء حساب خاص 🔒"
+            setTextColor(C.white)
+            textSize = 14f
+            buttonTintList = android.content.res.ColorStateList.valueOf(C.blue)
+        }
+        root.addView(privateAccount, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(8) })
+        root.addView(txt("في الحساب الخاص، لن يظهر ملفك في البحث إلا عند كتابة اسمك الكامل بالضبط، ولن يرى منشوراتك وصورك إلا أصدقاؤك.", 12f, C.muted), LinearLayout.LayoutParams(-1, -2))
         root.addView(action("إنشاء حسابي والدخول إلى DOOSHAT") {
             val n = name.text.toString().trim()
             val h = handle.text.toString().trim().removePrefix("@").lowercase()
             if (n.length < 2) toast("اكتب اسمك الظاهر")
             else if (!h.matches(Regex("^[a-z0-9_]{3,20}$"))) toast("اسم المستخدم من 3 إلى 20 حرفًا أو رقمًا أو _")
-            else saveProfile(n, h, birthday.text.toString().trim(), bio.text.toString().trim())
+            else saveProfile(n, h, birthday.text.toString().trim(), bio.text.toString().trim(), privateAccount.isChecked)
         }, LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(16) })
         showScreen(root)
     }
 
-    private fun saveProfile(name: String, handle: String, birthday: String, about: String) {
+    private fun saveProfile(name: String, handle: String, birthday: String, about: String, privateAccount: Boolean = false) {
         val user = auth.currentUser ?: run { loginScreen(); return }
         val userRef = db.collection("users").document(user.uid)
         val handleRef = db.collection("usernames").document(handle)
@@ -1660,7 +1668,7 @@ class MainActivity : Activity() {
                 "email" to (user.email ?: ""), "displayName" to name, "username" to handle,
                 "birthDate" to birthday, "bio" to about, "photoUrl" to "",
                 "photoData" to (pendingSignupPhotoData ?: ""),
-                "profileComplete" to true,
+                "profileComplete" to true,\n                "privateAccount" to privateAccount,\n                "defaultPostVisibility" to if (privateAccount) "friends" else "public",
                 "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
                 "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
             )
@@ -2869,42 +2877,58 @@ class MainActivity : Activity() {
     }
 
     private fun searchFriends(raw: String, results: LinearLayout) {
-        val term = raw.trim().removePrefix("@").lowercase()
+        val exactName = raw.trim().replace(Regex("\\s+"), " ")
+        val usernameTerm = exactName.removePrefix("@").lowercase()
         results.removeAllViews()
-        if (term.length < 2) {
-            results.addView(txt("اكتب حرفين على الأقل للبحث عن مستخدم.", 13f, C.muted))
+        if (exactName.length < 2) {
+            results.addView(txt("اكتب الاسم الكامل للبحث عن الحسابات الخاصة، أو اسم المستخدم للحسابات العامة.", 13f, C.muted))
             return
         }
-        db.collection("users").orderBy("username").startAt(term).endAt(term + "\uf8ff").limit(20).get()
-            .addOnSuccessListener { snapshot ->
-                results.removeAllViews()
-                val currentUid = auth.currentUser?.uid
-                val people = snapshot.documents.filter { it.id != currentUid }
-                if (people.isEmpty()) results.addView(txt("مفيش مستخدمين بالاسم ده.", 13f, C.muted))
-                people.forEach { person ->
-                    val uid = person.id
-                    val requestId = "${currentUid}_${uid}"
-                    db.collection("friendRequests").document(requestId).get().addOnSuccessListener { request ->
-                        val status = request.getString("status")
-                        val label = when (status) {
-                            "pending" -> "تم إرسال الطلب"
-                            "accepted" -> "أصدقاء"
-                            "rejected" -> "الطلب مرفوض"
-                            else -> "إضافة صديق"
-                        }
-                        results.addView(friendUserRow(
-                            person.getString("displayName") ?: "مستخدم DOOSHAT",
-                            person.getString("username") ?: "",
-                            label,
-                            if (status == null) ({ sendFriendRequest(uid) {
-                                searchFriends(term, results)
-                            } }) else null,
-                            uid
-                        ))
+        val currentUid = auth.currentUser?.uid
+        val peopleById = linkedMapOf<String, com.google.firebase.firestore.DocumentSnapshot>()
+        var completed = 0
+        fun render() {
+            results.removeAllViews()
+            val people = peopleById.values.filter { person ->
+                person.id != currentUid && (person.getBoolean("privateAccount") != true ||
+                    (person.getString("displayName") ?: "").trim().equals(exactName, ignoreCase = true))
+            }
+            if (people.isEmpty()) {
+                results.addView(txt("مفيش حساب مطابق. الحسابات الخاصة تحتاج كتابة الاسم الكامل بالضبط.", 13f, C.muted))
+                return
+            }
+            people.forEach { person ->
+                val uid = person.id
+                val requestId = "${currentUid}_${uid}"
+                db.collection("friendRequests").document(requestId).get().addOnSuccessListener { request ->
+                    val status = request.getString("status")
+                    val label = when (status) {
+                        "pending" -> "تم إرسال الطلب"
+                        "accepted" -> "أصدقاء"
+                        "rejected" -> "الطلب مرفوض"
+                        else -> "إضافة صديق"
                     }
+                    results.addView(friendUserRow(
+                        person.getString("displayName") ?: "مستخدم DOOSHAT",
+                        person.getString("username") ?: "",
+                        label,
+                        if (status == null) ({ sendFriendRequest(uid) { searchFriends(raw, results) } }) else null,
+                        uid
+                    ))
                 }
             }
-            .addOnFailureListener { results.addView(txt("تعذر البحث. راجع اتصال الإنترنت وقواعد Firestore.", 13f, C.muted)) }
+        }
+        fun finished(snapshot: com.google.firebase.firestore.QuerySnapshot) {
+            snapshot.documents.forEach { peopleById[it.id] = it }
+            completed++
+            if (completed == 2) render()
+        }
+        db.collection("users").orderBy("username").startAt(usernameTerm).endAt(usernameTerm + "\\uf8ff").limit(30).get()
+            .addOnSuccessListener { finished(it) }
+            .addOnFailureListener { completed++; if (completed == 2) render() }
+        db.collection("users").whereEqualTo("displayName", exactName).limit(20).get()
+            .addOnSuccessListener { finished(it) }
+            .addOnFailureListener { completed++; if (completed == 2) render() }
     }
 
     private fun loadFriendUids(uid: String, onLoaded: (Set<String>) -> Unit) {
