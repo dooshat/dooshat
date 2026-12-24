@@ -16,6 +16,9 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.media.MediaPlayer
 import android.media.MediaMetadataRetriever
+import android.media.MediaRecorder
+import android.os.Handler
+import android.os.Looper
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -60,6 +63,14 @@ class StoryActivity : Activity() {
     private var overlayItalic = false
     private var selectedFilter = "normal"
     private var musicVolume = 100
+    private var musicStartMs = 0
+    private var musicDurationMs = 15000
+    private var previewMusicPlayer: MediaPlayer? = null
+    private var storyRecorder: MediaRecorder? = null
+    private var storyVoiceFile: File? = null
+    private val audioHandler = Handler(Looper.getMainLooper())
+    private var recordLimit: Runnable? = null
+    private var musicLoop: Runnable? = null
     private val bg = 0xFFF1EDE3.toInt()
     private val panel = 0xFFE7E1D5.toInt()
     private val green = 0xFF648A73.toInt()
@@ -338,6 +349,8 @@ class StoryActivity : Activity() {
         overlayItalic = data["overlayItalic"] as? Boolean ?: false
         selectedFilter = data["storyFilter"] as? String ?: "normal"
         musicVolume = (data["musicVolume"] as? Number)?.toInt()?.coerceIn(0, 100) ?: 100
+        musicStartMs = (data["musicStartMs"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 0
+        musicDurationMs = (data["musicDurationMs"] as? Number)?.toInt()?.coerceIn(1000, 15000) ?: 15000
 
         val density = resources.displayMetrics.density
         fun dp(value: Int) = (value * density).toInt()
@@ -458,8 +471,8 @@ class StoryActivity : Activity() {
             setSelection(when (data["visibility"] as? String) { "friends" -> 1; "private" -> 2; else -> 0 })
             visibility = View.GONE
         }
-        musicInfo = label(if (musicUri != null || musicUrl != null) "تمت إضافة موسيقى" else "بدون موسيقى", 11f, green)
-        musicInfo?.visibility = View.GONE
+        musicInfo = label(if (musicUri != null || musicUrl != null) "تمت إضافة صوت — المقطع 15 ثانية" else "بدون موسيقى", 11f, green)
+        musicInfo?.visibility = View.VISIBLE
 
         val toolbarScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
@@ -528,6 +541,8 @@ class StoryActivity : Activity() {
         tool("موسيقى", "♫") {
             startActivityForResult(Intent(this, DooshatMediaPickerActivity::class.java).putExtra("kind", "audio"), 7202)
         }
+        tool("قص المقطع", "✂") { musicUri?.let { showMusicTrimDialog(it) } ?: toast("اختار أغنية الأول") }
+        tool("مايك", "🎙") { if (storyRecorder == null) startStoryVoiceRecording() else stopStoryVoiceRecording() }
         tool("الصوت", "🔊") {
             val seek = SeekBar(this).apply { max = 100; progress = musicVolume }
             AlertDialog.Builder(this).setTitle("مستوى صوت الموسيقى")
@@ -549,6 +564,7 @@ class StoryActivity : Activity() {
         tool("نشر", "✓") { save() }
         toolbarScroll.addView(toolbar)
         root.addView(toolbarScroll, LinearLayout.LayoutParams(-1, dp(70)))
+        root.addView(musicInfo, LinearLayout.LayoutParams(-1, dp(30)))
         root.addView(btn("رجوع إلى القصص") { dashboard() }, LinearLayout.LayoutParams(-1, dp(40)))
     }
 
@@ -742,8 +758,9 @@ class StoryActivity : Activity() {
             val mime = contentResolver.getType(uri).orEmpty()
             if (!mime.startsWith("audio/")) { toast("اختار ملف صوتي"); return }
             musicUri = uri; musicUrl = null
-            musicInfo?.text = "تم اختيار الأغنية — اضغط هنا لمعاينتها"
-            previewSelectedMusic(uri)
+            musicStartMs = 0
+            musicInfo?.text = "تم اختيار الأغنية — حدد الجزء المطلوب (15 ثانية)"
+            showMusicTrimDialog(uri)
         }
     }
 
@@ -829,9 +846,10 @@ class StoryActivity : Activity() {
                         "overlayAlignment" to overlayAlignment, "overlayRotation" to overlayRotation,
                         "overlayBold" to overlayBold, "overlayItalic" to overlayItalic,
                         "storyFilter" to selectedFilter, "musicVolume" to musicVolume,
+                        "musicStartMs" to musicStartMs, "musicDurationMs" to musicDurationMs,
                         "visibility" to visibility, "createdAt" to FieldValue.serverTimestamp(),
                         "expiresAt" to Timestamp(Date(now.toDate().time + 12L * 60L * 60L * 1000L)),
-                        "updatedAt" to now
+                        "updatedAt" to FieldValue.serverTimestamp()
                     )
                     if (finalMusic != null) payload["musicUrl"] = finalMusic
                     if (editingId == null) {
@@ -843,7 +861,8 @@ class StoryActivity : Activity() {
                             "mediaUrl" to finalMedia, "mediaType" to mediaType, "caption" to captionText,
                             "overlayText" to overlayText, "overlayX" to overlayX, "overlayY" to overlayY,
                             "overlayColor" to overlayColor, "overlaySize" to overlaySize, "overlaySticker" to overlaySticker,
-                            "storyFilter" to selectedFilter, "musicVolume" to musicVolume, "visibility" to visibility,
+                            "storyFilter" to selectedFilter, "musicVolume" to musicVolume,
+                            "musicStartMs" to musicStartMs, "musicDurationMs" to musicDurationMs, "visibility" to visibility,
                             "expiresAt" to Timestamp(Date(now.toDate().time + 12L * 60L * 60L * 1000L)),
                             "updatedAt" to FieldValue.serverTimestamp()
                         )
