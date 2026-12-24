@@ -3528,6 +3528,63 @@ class MainActivity : Activity() {
             }
     }
 
+    private fun sendAdminTestUpdateNotification() {
+        val user = auth.currentUser ?: run { loginScreen(); return }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("اختبار إشعارات DOOSHAT")
+            .setMessage("هيتبعت إشعار تجريبي لكل الأجهزة المشتركة في تنبيهات تحديثات التطبيق. هل تريد المتابعة؟")
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("إرسال") { _, _ ->
+                toast("جارٍ إرسال الإشعار التجريبي...")
+                user.getIdToken(false).addOnSuccessListener { tokenResult ->
+                    val idToken = tokenResult.token
+                    if (idToken.isNullOrBlank()) {
+                        toast("تعذر الحصول على رمز تسجيل الدخول")
+                        return@addOnSuccessListener
+                    }
+                    Thread {
+                        var connection: HttpURLConnection? = null
+                        try {
+                            val endpoint = "https://script.google.com/macros/s/AKfycby_Y7OsvHr0f1Vv7EPE6LNQn8dcCL6uc2rUS7zk2fApVY197QluFVAflGF315bMTmNAfw/exec"
+                            connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                                requestMethod = "POST"
+                                connectTimeout = 15000
+                                readTimeout = 25000
+                                doOutput = true
+                                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                            }
+                            val payload = JSONObject()
+                                .put("action", "admin_test_update")
+                                .put("idToken", idToken)
+                                .toString()
+                            connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                            val status = connection.responseCode
+                            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                            val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                            runOnUiThread {
+                                if (status in 200..299 && response.contains("\"sent\"\\s*:\\s*true".toRegex())) {
+                                    toast("تم إرسال الإشعار التجريبي")
+                                } else if (response.contains("admin_only")) {
+                                    toast("هذا الاختبار متاح للسوبر أدمن فقط")
+                                } else {
+                                    toast("فشل إرسال الإشعار (HTTP $status)")
+                                    android.util.Log.e("DOOSHAT_PUSH", "Admin test response: $response")
+                                }
+                            }
+                        } catch (e: Exception) {
+                            android.util.Log.e("DOOSHAT_PUSH", "Admin test request failed", e)
+                            runOnUiThread { toast("تعذر الاتصال بخدمة الإشعارات") }
+                        } finally {
+                            connection?.disconnect()
+                        }
+                    }.start()
+                }.addOnFailureListener {
+                    toast("تعذر التحقق من حساب الأدمن")
+                }
+            }
+            .show()
+    }
+
     private fun sendPushNotificationViaAppsScript(user: com.google.firebase.auth.FirebaseUser, chatId: String, messageId: String) {
         val endpoint = "https://script.google.com/macros/s/AKfycby_Y7OsvHr0f1Vv7EPE6LNQn8dcCL6uc2rUS7zk2fApVY197QluFVAflGF315bMTmNAfw/exec"
         user.getIdToken(false).addOnSuccessListener { tokenResult ->
@@ -5007,6 +5064,10 @@ class MainActivity : Activity() {
             if (doc.exists() && doc.getBoolean("active") == true) {
                 root.addView(action("مركز إدارة ودعم DOOSHAT") { adminScreen() },
                     LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(10) })
+                if (doc.getString("role") == "super_admin") {
+                    root.addView(action("إرسال إشعار تجريبي للأجهزة") { sendAdminTestUpdateNotification() },
+                        LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(10) })
+                }
             }
         }
         root.addView(action("تسجيل الخروج") {
