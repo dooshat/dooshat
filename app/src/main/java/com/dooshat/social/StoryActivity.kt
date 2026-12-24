@@ -117,7 +117,7 @@ class StoryActivity : Activity() {
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(16, 14, 16, 20); setBackgroundColor(bg)
         }
-        root.addView(label(title, 22f, Color.WHITE, true), LinearLayout.LayoutParams(-1, 52))
+        root.addView(label(title, 22f, 0xFF343B35.toInt(), true), LinearLayout.LayoutParams(-1, 52))
         setContentView(ScrollView(this).apply { addView(root) })
     }
 
