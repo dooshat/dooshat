@@ -4198,7 +4198,7 @@ class MainActivity : Activity() {
                 decodeProfileImage(doc.getString("coverData"))?.let { setImageBitmap(it) }
                 setOnClickListener { decodeProfileImage(doc.getString("coverData"))?.let { showImageViewer(it) } }
                 background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                    intArrayOf(0xFF667B70.toInt(), 0xFFB7A68B.toInt(), 0xFF3D5147.toInt()), 0f)
+                    intArrayOf(0xFF667B70.toInt(), 0xFFB7A68B.toInt(), 0xFF3D5147.toInt()))
             }
             hero.addView(cover, FrameLayout.LayoutParams(-1, dp(232), Gravity.TOP))
             val avatarFrame = FrameLayout(this).apply {
