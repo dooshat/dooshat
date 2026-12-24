@@ -186,7 +186,12 @@ class MainActivity : Activity() {
             startPresence()
             startIncomingCallListener()
         }
-        if (!clearUpdatePanelIfInstalled()) {
+        val updatePrefs = getSharedPreferences("dooshat_update", MODE_PRIVATE)
+        val pendingVersion = updatePrefs.getString("pending_update_version", null)
+        val installedVersion = packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0.0"
+        if (pendingVersion.isNullOrBlank() || compareVersions(installedVersion, pendingVersion) >= 0) {
+            clearUpdateProgressPanel()
+        } else {
             val savedUpdate = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "dooshat-update.apk")
             if ((pendingUpdateFile == null || pendingUpdateFile?.exists() != true) && savedUpdate.exists() && savedUpdate.length() > 100000) {
                 pendingUpdateFile = savedUpdate
@@ -199,12 +204,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun clearUpdatePanelIfInstalled(): Boolean {
-        val prefs = getSharedPreferences("dooshat_update", MODE_PRIVATE)
-        val targetVersion = prefs.getString("pending_update_version", null) ?: return false
-        val installedVersion = packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0.0"
-        if (compareVersions(installedVersion, targetVersion) < 0) return false
-
+    private fun clearUpdateProgressPanel() {
         File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "dooshat-update.apk").delete()
         pendingUpdateFile = null
         updateProgressPanel?.let { panel -> (panel.parent as? ViewGroup)?.removeView(panel) }
@@ -212,8 +212,17 @@ class MainActivity : Activity() {
         updateProgressBar = null
         updateProgressLabel = null
         updateInstallButton = null
+        updateProgressHost?.removeAllViews()
         updateProgressHost?.visibility = View.GONE
-        prefs.edit().remove("pending_update_version").apply()
+        getSharedPreferences("dooshat_update", MODE_PRIVATE).edit().remove("pending_update_version").apply()
+    }
+
+    private fun clearUpdatePanelIfInstalled(): Boolean {
+        val prefs = getSharedPreferences("dooshat_update", MODE_PRIVATE)
+        val targetVersion = prefs.getString("pending_update_version", null) ?: return false
+        val installedVersion = packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0.0"
+        if (compareVersions(installedVersion, targetVersion) < 0) return false
+        clearUpdateProgressPanel()
         return true
     }
 
@@ -328,7 +337,12 @@ class MainActivity : Activity() {
                 }
                 val current = packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0.0"
                 if (apkUrl.isNullOrBlank() || compareVersions(tag, current) <= 0) {
-                    if (manualCheck) runOnUiThread { if (!isFinishing && !isDestroyed) toast("أنت تستخدم أحدث إصدار حاليًا") }
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            clearUpdateProgressPanel()
+                            if (manualCheck) toast("أنت تستخدم أحدث إصدار حاليًا")
+                        }
+                    }
                     return@execute
                 }
                 runOnUiThread {
