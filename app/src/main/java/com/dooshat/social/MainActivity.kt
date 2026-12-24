@@ -140,15 +140,57 @@ class MainActivity : Activity() {
     private fun showScreen(screen: View, rememberCurrent: Boolean = true) {
         val content = findViewById<FrameLayout>(android.R.id.content)
         val current = content?.getChildAt(0)
-        if (rememberCurrent && current != null && current !== screen) screenStack.addLast(current)
-        setContentView(screen)
+        if (current == null || current === screen) {
+            setContentView(screen)
+            return
+        }
+        if (rememberCurrent) screenStack.addLast(current)
+        animateScreenTransition(current, screen)
+    }
+
+    private fun animateScreenTransition(current: View, next: View) {
+        val content = findViewById<FrameLayout>(android.R.id.content)
+        if (content == null || current === next) {
+            setContentView(next)
+            return
+        }
+        // الشاشتان تظلان متلاصقتين أثناء الانتقال: الحالية إلى اليسار والجديدة تدخل من اليمين.
+        (current.parent as? ViewGroup)?.removeView(current)
+        (next.parent as? ViewGroup)?.removeView(next)
+        val strip = FrameLayout(this).apply {
+            clipChildren = true
+            clipToPadding = true
+            setBackgroundColor(C.bg)
+            addView(current, FrameLayout.LayoutParams(-1, -1))
+            addView(next, FrameLayout.LayoutParams(-1, -1))
+        }
+        next.translationX = 0f
+        current.translationX = 0f
+        setContentView(strip)
+        strip.post {
+            val width = strip.width.toFloat().coerceAtLeast(1f)
+            next.translationX = width
+            next.animate().translationX(0f).setDuration(380L)
+                .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).start()
+            current.animate().translationX(-width).setDuration(380L)
+                .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f))
+                .withEndAction {
+                    strip.removeView(current)
+                    strip.removeView(next)
+                    next.translationX = 0f
+                    setContentView(next)
+                }.start()
+        }
     }
 
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
         if (screenStack.isNotEmpty()) {
             val previous = screenStack.removeLast()
-            setContentView(previous)
+            val content = findViewById<FrameLayout>(android.R.id.content)
+            val current = content?.getChildAt(0)
+            if (current != null && current !== previous) animateScreenTransition(current, previous)
+            else setContentView(previous)
             return
         }
         if (authOrNull() != null) {
