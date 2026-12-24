@@ -13,7 +13,7 @@ https://dooshat.github.io/dooshat/admin/
 4. In Firestore, create document `admins/{UID}` with fields:
    - `role`: `super_admin`
    - `active`: `true`
-5. Publish the repository's `firestore.rules` in Firebase Console.
+5. Publish the repository's `firestore.rules` in Firebase Console only after the app's privacy-rule migration has been tested; do not replace the live rules blindly.
 
 Only a UID with an existing `admins/{UID}` document can enter this portal. Admin documents cannot be created or changed from the app or portal.
 
@@ -28,4 +28,4 @@ Only a UID with an existing `admins/{UID}` document can enter this portal. Admin
 
 ## Notes
 - Account suspension is stored in `users/{UID}.accountStatus`; the Android app checks this status when returning to the foreground. Full Auth disabling requires a trusted server/Admin SDK.
-- Push notifications require a trusted server/Cloud Functions or another secure server-side sender. This browser-only portal deliberately does not expose FCM server credentials.
+- Release push notifications are sent by `.github/workflows/notify-release.yml` to the `dooshat_updates` topic. One-time setup: enable the Firebase Cloud Messaging API in Google Cloud, create a service account with the `Firebase Cloud Messaging API Admin` role, create a JSON key, then save the complete JSON as the GitHub Actions repository secret `DOOSHAT_FIREBASE_SERVICE_ACCOUNT`. Never commit that JSON key or paste it into the app. The Android app subscribes signed-in devices to `dooshat_updates`.
