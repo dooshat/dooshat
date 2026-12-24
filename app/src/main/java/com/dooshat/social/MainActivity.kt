@@ -3523,31 +3523,19 @@ class MainActivity : Activity() {
             list.addView(txt("جاري تحميل المحادثات...", 13f, C.muted).apply {
                 setPadding(dp(8), dp(18), dp(8), dp(18))
             })
-            loadFriendUids(current.uid) { friendUids ->
-                list.removeAllViews()
-                if (friendUids.isEmpty()) {
-                    list.addView(txt("مفيش أصدقاء حاليًا لعرض محادثاتهم.", 14f, C.muted).apply {
-                        setPadding(dp(8), dp(24), dp(8), dp(24))
-                    })
-                    return@loadFriendUids
+            // اعرض كل محادثة يكون المستخدم طرفًا فيها، وليس الأصدقاء فقط.
+            // الاستماع المباشر يضيف المحادثة فور إرسال أول رسالة ويحدّث آخر رسالة تلقائيًا.
+            db.collection("chats")
+                .whereArrayContains("participantUids", current.uid)
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null) {
+                        android.util.Log.e("DOOSHAT_CHAT_LIST", "Private chat list listener failed", error)
+                        showChatLoadError("تعذر تحميل المحادثات: ${error.localizedMessage ?: "راجع اتصالك وصلاحيات الحساب"}")
+                        return@addSnapshotListener
+                    }
+                    if (snapshot == null) return@addSnapshotListener
+                    renderChatRows(snapshot.documents)
                 }
-                val chatDocs = mutableListOf<com.google.firebase.firestore.DocumentSnapshot>()
-                var completed = 0
-                friendUids.forEach { friendUid ->
-                    val chatId = listOf(current.uid, friendUid).sorted().joinToString("_")
-                    db.collection("chats").document(chatId).get()
-                        .addOnSuccessListener { chat ->
-                            if (chat.exists()) chatDocs.add(chat)
-                            completed++
-                            if (completed == friendUids.size) renderChatRows(chatDocs)
-                        }
-                        .addOnFailureListener { error ->
-                            android.util.Log.e("DOOSHAT_CHAT_LIST", "Direct chat read failed. projectId=${FirebaseApp.getInstance().options.projectId}, uid=${current.uid}, friendUid=$friendUid", error)
-                            completed++
-                            if (completed == friendUids.size) renderChatRows(chatDocs)
-                        }
-                }
-            }
         }
 
         fun showChatLoadError(message: String) {
