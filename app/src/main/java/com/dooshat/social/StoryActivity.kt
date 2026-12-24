@@ -49,6 +49,14 @@ class StoryActivity : Activity() {
     private var musicInfo: TextView? = null
     private var mediaStatus: TextView? = null
     private var mediaPreview: ImageView? = null
+    private var videoPreview: VideoView? = null
+    private var videoSeekBar: SeekBar? = null
+    private var videoTimeLabel: TextView? = null
+    private var videoProgressRunnable: Runnable? = null
+    private var musicSeekBar: SeekBar? = null
+    private var musicTimeLabel: TextView? = null
+    private var musicPreviewButton: TextView? = null
+    private var musicProgressRunnable: Runnable? = null
     private var previewOverlay: TextView? = null
     private var overlayX = 0.5f
     private var overlayY = 0.5f
@@ -382,6 +390,37 @@ class StoryActivity : Activity() {
             setColorFilter(storyColorFilter(selectedFilter))
         }
         previewFrame.addView(mediaPreview, FrameLayout.LayoutParams(-1, -1))
+        videoPreview = VideoView(this).apply { visibility = View.GONE; setBackgroundColor(Color.BLACK) }
+        previewFrame.addView(videoPreview, FrameLayout.LayoutParams(-1, -1))
+        val videoControls = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = GradientDrawable().apply { setColor(0x99000000.toInt()); cornerRadius = dp(18).toFloat() }
+            visibility = View.GONE
+        }
+        val videoRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val videoPlay = TextView(this).apply {
+            text = "▶"; textSize = 18f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+            setOnClickListener { val player = videoPreview ?: return@setOnClickListener; if (player.isPlaying) { player.pause(); text = "▶" } else { player.start(); text = "Ⅱ" } }
+        }
+        videoRow.addView(videoPlay, LinearLayout.LayoutParams(dp(34), dp(30)))
+        videoTimeLabel = TextView(this).apply { text = "00:00 / 00:00"; textSize = 11f; setTextColor(Color.WHITE); gravity = Gravity.CENTER_VERTICAL }
+        videoRow.addView(videoTimeLabel, LinearLayout.LayoutParams(-1, dp(30)))
+        videoControls.addView(videoRow)
+        videoSeekBar = SeekBar(this).apply {
+            max = 1000
+            progressTintList = android.content.res.ColorStateList.valueOf(0xFF72BDFF.toInt())
+            thumbTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {
+                    if (fromUser) videoPreview?.let { player -> if (player.duration > 0) player.seekTo((player.duration * value) / 1000) }
+                }
+                override fun onStartTrackingTouch(bar: SeekBar?) {}
+                override fun onStopTrackingTouch(bar: SeekBar?) {}
+            })
+        }
+        videoControls.addView(videoSeekBar, LinearLayout.LayoutParams(-1, dp(28)))
+        previewFrame.addView(videoControls, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         previewOverlay = TextView(this).apply {
             text = (overlaySticker + " " + (data["overlayText"] as? String).orEmpty()).trim()
             setTextColor(overlayColor)
