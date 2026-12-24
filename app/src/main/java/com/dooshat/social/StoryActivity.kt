@@ -985,7 +985,7 @@ class StoryActivity : Activity() {
                     if (editingId == null) {
                         payload["likesCount"] = 0L; payload["viewsCount"] = 0L
                         db.collection("stories").add(payload).addOnSuccessListener { toast("تم حفظ الستوري"); dashboard() }
-                            .addOnFailureListener { toast("تعذر حفظ بيانات الستوري في Firestore") }
+                            .addOnFailureListener { e -> toast("فشل نشر الستوري: " + (e.message ?: "راجع صلاحيات Firestore")) }
                     } else {
                         val changes = hashMapOf<String, Any>(
                             "mediaUrl" to finalMedia, "mediaType" to mediaType, "caption" to captionText,
@@ -1157,4 +1157,14 @@ class StoryActivity : Activity() {
     }
 
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    override fun onDestroy() {
+        try { previewMusicPlayer?.release() } catch (_: Exception) {}
+        previewMusicPlayer = null
+        try { storyRecorder?.stop(); storyRecorder?.release() } catch (_: Exception) {}
+        storyRecorder = null
+        audioHandler.removeCallbacksAndMessages(null)
+        io.shutdownNow()
+        super.onDestroy()
+    }
+
 }
