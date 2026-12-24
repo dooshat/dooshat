@@ -714,7 +714,10 @@ service cloud.firestore {
       allow update: if isAdmin()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'handledBy', 'adminReply', 'repliedAt', 'repliedBy'])
         && request.resource.data.status in ['new', 'in_progress', 'resolved']
-        && request.resource.data.handledBy == request.auth.uid;
+        && request.resource.data.handledBy == request.auth.uid
+        && (!('adminReply' in request.resource.data)
+          || (request.resource.data.adminReply is string
+            && request.resource.data.adminReply.size() <= 4000));
       allow delete: if false;
     }
 
