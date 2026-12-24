@@ -4102,15 +4102,6 @@ class MainActivity : Activity() {
         val emojiButton = TextView(this).apply {
             text = "☺"; textSize = 27f; gravity = Gravity.CENTER
             setTextColor(0xFF173B69.toInt())
-            setOnClickListener {
-                val choices = arrayOf("😀","😂","🥰","😍","😘","😊","😭","😎","👍","❤️","🔥","🙏","🎉","😅","🤔","👏")
-                android.app.AlertDialog.Builder(this@MainActivity)
-                    .setTitle("اختار إيموجي")
-                    .setItems(choices) { _, which ->
-                        val pos = input.selectionStart.coerceAtLeast(0)
-                        input.text.insert(pos, choices[which])
-                    }.show()
-            }
         }
         composer.addView(emojiButton, LinearLayout.LayoutParams(dp(42), dp(46)))
         val input = EditText(this).apply {
@@ -4127,6 +4118,15 @@ class MainActivity : Activity() {
                     true
                 } else false
             }
+        }
+        emojiButton.setOnClickListener {
+            val choices = arrayOf("😀","😂","🥰","😍","😘","😊","😭","😎","👍","❤️","🔥","🙏","🎉","😅","🤔","👏")
+            android.app.AlertDialog.Builder(this@MainActivity)
+                .setTitle("اختار إيموجي")
+                .setItems(choices) { _, which ->
+                    val pos = input.selectionStart.coerceAtLeast(0)
+                    input.text.insert(pos, choices[which])
+                }.show()
         }
         composer.addView(input, LinearLayout.LayoutParams(0, dp(46), 1f))
         val attachButton = iconImage("ic_share", 25, 0xFF173B69.toInt()).apply {
