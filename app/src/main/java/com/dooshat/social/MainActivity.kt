@@ -2520,7 +2520,7 @@ class MainActivity : Activity() {
         }
         activeChatMicButton = groupMicButton as TextView
         row.addView(groupMicButton, LinearLayout.LayoutParams(dp(46), dp(48)).apply { marginStart = dp(4) })
-        root.addView(createVoiceRecordingBar(), LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+        content.addView(createVoiceRecordingBar(), LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
         root.addView(row, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(4) })
         root.addView(action("العودة للأصدقاء") { friendsScreen() }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
         showScreen(root)
@@ -4124,10 +4124,23 @@ class MainActivity : Activity() {
         val current = auth.currentUser ?: run { loginScreen(); return }
         if (current.uid == otherUid) { toast("لا يمكنك مراسلة نفسك"); return }
         val chatId = listOf(current.uid, otherUid).sorted().joinToString("_")
-        val root = LinearLayout(this).apply {
+        val root = FrameLayout(this).apply {
+            setBackgroundColor(chatTheme(chatId).background)
+        }
+        val wallpaper = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            alpha = 0.34f
+            setBackgroundColor(chatTheme(chatId).background)
+            contentDescription = "خلفية المحادثة"
+        }
+        root.addView(wallpaper, FrameLayout.LayoutParams(-1, -1))
+        chatWallpaperUrl(getSharedPreferences("dooshat_chat_themes", MODE_PRIVATE).getInt(chatId, 0))?.let {
+            loadChatWallpaper(wallpaper, it)
+        }
+        val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(16), dp(14), dp(12))
-            setBackgroundColor(chatTheme(chatId).background)
+            setBackgroundColor(Color.TRANSPARENT)
         }
         val otherName = txt("مستخدم DOOSHAT", 16f, C.white, true)
         val header = LinearLayout(this).apply {
@@ -4150,7 +4163,7 @@ class MainActivity : Activity() {
         headerInfo.addView(otherName)
         headerInfo.addView(otherStatus)
         header.addView(headerInfo, LinearLayout.LayoutParams(0, -2, 1f))
-        root.addView(header)
+        content.addView(header)
         db.collection("users").document(otherUid).addSnapshotListener { profile, _ ->
             if (profile != null && profile.exists()) {
                 otherName.text = profile.getString("displayName") ?: "مستخدم DOOSHAT"
@@ -4160,12 +4173,9 @@ class MainActivity : Activity() {
         }
         val messages = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this).apply { setBackgroundColor(Color.TRANSPARENT); addView(messages) }
-        val chatArea = FrameLayout(this)
-        val wallpaper = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0.34f; setBackgroundColor(chatTheme(chatId).background) }
-        chatArea.addView(wallpaper, FrameLayout.LayoutParams(-1, -1))
-        chatWallpaperUrl(getSharedPreferences("dooshat_chat_themes", MODE_PRIVATE).getInt(chatId, 0))?.let { loadChatWallpaper(wallpaper, it) }
+        val chatArea = FrameLayout(this).apply { setBackgroundColor(Color.TRANSPARENT) }
         chatArea.addView(scroll, FrameLayout.LayoutParams(-1, -1))
-        root.addView(chatArea, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(12) })
+        content.addView(chatArea, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(12) })
         activeChatId = chatId
         activeChatRecipient = otherUid
         activeChatIsGroup = false
@@ -4243,7 +4253,8 @@ class MainActivity : Activity() {
         activeChatMicButton = micButton as TextView
         composerRow.addView(micButton, LinearLayout.LayoutParams(dp(58), dp(58)).apply { marginStart = dp(8) })
         root.addView(createVoiceRecordingBar(), LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
-        root.addView(composerRow, LinearLayout.LayoutParams(-1, dp(64)).apply { topMargin = dp(4) })
+        content.addView(composerRow, LinearLayout.LayoutParams(-1, dp(64)).apply { topMargin = dp(4) })
+        root.addView(content, FrameLayout.LayoutParams(-1, -1))
         showScreen(root)
         val chatRef = db.collection("chats").document(chatId)
         // جهّز مستند المحادثة أولاً، ثم ابدأ الاستماع للرسائل بعد نجاح الكتابة.
