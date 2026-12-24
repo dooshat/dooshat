@@ -341,17 +341,19 @@ class MainActivity : Activity() {
 
     private fun registerFcmDevice() {
         val user = auth.currentUser ?: return
-        com.google.firebase.messaging.FirebaseMessaging.getInstance().token
-            .addOnSuccessListener { token ->
-                if (token.isNullOrBlank() || auth.currentUser?.uid != user.uid) return@addOnSuccessListener
-                db.collection("userDevices").document(user.uid).collection("tokens").document(token)
-                    .set(mapOf(
-                        "uid" to user.uid,
-                        "token" to token,
-                        "platform" to "android",
-                        "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
-                    ), com.google.firebase.firestore.SetOptions.merge())
-            }
+        val messaging = com.google.firebase.messaging.FirebaseMessaging.getInstance()
+        // كل جهاز مسجل دخول يشترك في موضوع تحديثات التطبيق لاستقبال إشعار الإصدار الجديد.
+        messaging.subscribeToTopic("dooshat_updates")
+        messaging.token.addOnSuccessListener { token ->
+            if (token.isNullOrBlank() || auth.currentUser?.uid != user.uid) return@addOnSuccessListener
+            db.collection("userDevices").document(user.uid).collection("tokens").document(token)
+                .set(mapOf(
+                    "uid" to user.uid,
+                    "token" to token,
+                    "platform" to "android",
+                    "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                ), com.google.firebase.firestore.SetOptions.merge())
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
