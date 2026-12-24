@@ -5036,29 +5036,22 @@ class MainActivity : Activity() {
 
     private fun youtubeStoriesScreen() {
         val dialog = android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
-        val playlist = mutableListOf<YouTubeStory>()
+        val playlist = mutableListOf<YouTubeStory>().apply { addAll(youtubeStoryPool.shuffled()) }
         var currentIndex = 0
         var currentWeb: android.webkit.WebView? = null
-        var storyGeneration = 0
+        var nextWeb: android.webkit.WebView? = null
+        var transitionRunning = false
         var endHandled = false
-        lateinit var renderStory: (Int) -> Unit
         lateinit var moveStory: (Int) -> Unit
         val root = StorySwipeFrameLayout(this) { direction -> moveStory(direction) }
         root.setBackgroundColor(0xFF000000.toInt())
+        val pageHeight = { root.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels }
 
-        fun refillPlaylist() {
-            val previousId = playlist.getOrNull(playlist.lastIndex)?.id
-            playlist.clear()
-            playlist.addAll(youtubeStoryPool.shuffled())
-            if (playlist.size > 1 && playlist.first().id == previousId) {
-                val swapIndex = playlist.indexOfFirst { it.id != previousId }
-                if (swapIndex > 0) {
-                    val first = playlist[0]
-                    playlist[0] = playlist[swapIndex]
-                    playlist[swapIndex] = first
-                }
+        fun ensureFollowingItem() {
+            if (currentIndex >= playlist.lastIndex) {
+                val lastId = playlist.lastOrNull()?.id
+                playlist.addAll(youtubeStoryPool.filter { it.id != lastId }.shuffled())
             }
-            currentIndex = 0
         }
 
         val close = TextView(this).apply {
@@ -5073,18 +5066,11 @@ class MainActivity : Activity() {
             setPadding(dp(18), dp(8), dp(18), dp(22))
         }
 
-        renderStory = { index ->
-            currentWeb?.let { old ->
-                root.removeView(old)
-                old.stopLoading()
-                old.destroy()
-            }
-            val story = playlist[index]
-            val generation = ++storyGeneration
-            endHandled = false
-            title.text = story.title
-            val web = android.webkit.WebView(this).apply {
+        fun makeStoryWeb(story: YouTubeStory, index: Int, playImmediately: Boolean): android.webkit.WebView {
+            lateinit var web: android.webkit.WebView
+            web = android.webkit.WebView(this).apply {
                 setBackgroundColor(0xFF000000.toInt())
+                setLayerType(View.LAYER_TYPE_HARDWARE, null)
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 settings.mediaPlaybackRequiresUserGesture = false
@@ -5097,15 +5083,16 @@ class MainActivity : Activity() {
                     @android.webkit.JavascriptInterface
                     fun onEnded() {
                         runOnUiThread {
-                            if (generation == storyGeneration && !endHandled && dialog.isShowing) {
+                            if (dialog.isShowing && currentWeb === web && currentIndex == index && !endHandled) {
                                 endHandled = true
                                 handler.postDelayed({
-                                    if (generation == storyGeneration && dialog.isShowing) moveStory(1)
-                                }, 350)
+                                    if (dialog.isShowing && currentWeb === web && currentIndex == index) moveStory(1)
+                                }, 220)
                             }
                         }
                     }
                 }, "AndroidStory")
+                val auto = if (playImmediately) 1 else 0
                 val html = """
                     <!doctype html><html><head>
                     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
@@ -5124,47 +5111,128 @@ class MainActivity : Activity() {
                     document.head.appendChild(tag);
                     function onYouTubeIframeAPIReady(){
                       player=new YT.Player("player",{
-                        width:"100%",height:"100%",videoId:"${story.id}",
-                        playerVars:{autoplay:1,playsinline:1,controls:1,rel:0,modestbranding:1},
+                        width:"100%",height:"100%",videoId:"\${story.id}",
+                        playerVars:{autoplay:\${auto},playsinline:1,controls:1,rel:0,modestbranding:1,iv_load_policy:3},
                         events:{
-                          onReady:function(e){try{e.target.playVideo();}catch(x){}},
+                          onReady:function(e){
+                            try{
+                              if(\${playImmediately}){e.target.playVideo();}
+                              else{
+                                e.target.mute();
+                                e.target.loadVideoById("\${story.id}");
+                                setTimeout(function(){try{e.target.pauseVideo();}catch(x){}},350);
+                              }
+                            }catch(x){}
+                          },
                           onStateChange:function(e){if(e.data===0) notifyEnded();},
                           onError:function(){notifyEnded();}
                         }
                       });
-                      setInterval(function(){
-                        try{if(player && player.getPlayerState && player.getPlayerState()===0) notifyEnded();}catch(e){}
-                      },500);
                     }
                     </script></body></html>
                 """.trimIndent()
                 loadDataWithBaseURL("https://dooshat.github.io/dooshat/", html, "text/html", "UTF-8", null)
             }
-            currentWeb = web
+            return web
+        }
+
+        fun destroyStoryWeb(web: android.webkit.WebView?) {
+            if (web == null) return
+            (web.parent as? android.view.ViewGroup)?.removeView(web)
+            try { web.stopLoading(); web.loadUrl("about:blank"); web.destroy() } catch (_: Exception) {}
+        }
+
+        fun prepareNext() {
+            ensureFollowingItem()
+            if (nextWeb != null || transitionRunning) return
+            val nextIndex = currentIndex + 1
+            val story = playlist.getOrNull(nextIndex) ?: return
+            val web = makeStoryWeb(story, nextIndex, false)
+            nextWeb = web
             root.addView(web, 0, FrameLayout.LayoutParams(-1, -1))
+            web.translationY = pageHeight().toFloat()
         }
 
-        moveStory = { direction ->
-            if (direction > 0) {
-                if (currentIndex < playlist.lastIndex) currentIndex++ else refillPlaylist()
-                renderStory(currentIndex)
-            } else if (currentIndex > 0) {
-                currentIndex--
-                renderStory(currentIndex)
+        fun keepControlsOnTop() {
+            root.bringChildToFront(title)
+            root.bringChildToFront(close)
+        }
+
+        moveStory = move@{ direction ->
+            if (transitionRunning || !dialog.isShowing) return@move
+            val old = currentWeb ?: return@move
+            val height = pageHeight().toFloat().coerceAtLeast(1f)
+            val forward = direction > 0
+            val targetIndex = if (forward) currentIndex + 1 else currentIndex - 1
+            if (targetIndex < 0) return@move
+            ensureFollowingItem()
+            val incoming = if (forward) {
+                nextWeb ?: run {
+                    val story = playlist.getOrNull(targetIndex) ?: return@move
+                    makeStoryWeb(story, targetIndex, false).also {
+                        root.addView(it, 0, FrameLayout.LayoutParams(-1, -1))
+                        it.translationY = height
+                    }
+                }
+            } else {
+                val story = playlist.getOrNull(targetIndex) ?: return@move
+                makeStoryWeb(story, targetIndex, false).also {
+                    root.addView(it, 0, FrameLayout.LayoutParams(-1, -1))
+                    it.translationY = -height
+                }
             }
+            if (forward) nextWeb = null
+            transitionRunning = true
+            endHandled = false
+            incoming.bringToFront()
+            keepControlsOnTop()
+            val incomingStart = if (forward) height else -height
+            incoming.translationY = incomingStart
+            val outgoingEnd = if (forward) -height else height
+            val animator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 360
+                interpolator = android.view.animation.DecelerateInterpolator(1.35f)
+                addUpdateListener { value ->
+                    val p = value.animatedValue as Float
+                    old.translationY = outgoingEnd * p
+                    incoming.translationY = incomingStart * (1f - p)
+                }
+                addListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: android.animation.Animator) {
+                        destroyStoryWeb(old)
+                        currentWeb = incoming
+                        currentIndex = targetIndex
+                        title.text = playlist[currentIndex].title
+                        incoming.translationY = 0f
+                        transitionRunning = false
+                        incoming.evaluateJavascript("try{player&&player.unMute();player&&player.playVideo();}catch(e){}", null)
+                        if (!forward) {
+                            destroyStoryWeb(nextWeb)
+                            nextWeb = null
+                        }
+                        prepareNext()
+                    }
+                    override fun onAnimationCancel(animation: android.animation.Animator) {
+                        transitionRunning = false
+                    }
+                })
+            }
+            animator.start()
         }
 
+        title.text = playlist[currentIndex].title
+        currentWeb = makeStoryWeb(playlist[currentIndex], currentIndex, true)
+        root.addView(currentWeb, 0, FrameLayout.LayoutParams(-1, -1))
         root.addView(close, FrameLayout.LayoutParams(dp(46), dp(46), Gravity.TOP or Gravity.END).apply {
             topMargin = dp(18); marginEnd = dp(14)
         })
         root.addView(title, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
-        refillPlaylist()
-        renderStory(0)
         dialog.setContentView(root)
         dialog.setOnDismissListener {
-            storyGeneration++
-            currentWeb?.let { it.stopLoading(); it.destroy() }
+            destroyStoryWeb(currentWeb)
+            destroyStoryWeb(nextWeb)
             currentWeb = null
+            nextWeb = null
         }
         dialog.show()
         dialog.window?.setLayout(-1, -1)
@@ -5172,6 +5240,7 @@ class MainActivity : Activity() {
             android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN,
             android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN
         )
+        root.post { prepareNext() }
     }
 
     private fun iconImage(name: String, size: Int = 24, tint: Int = if (C.darkMode) Color.WHITE else Color.BLACK): ImageView =
