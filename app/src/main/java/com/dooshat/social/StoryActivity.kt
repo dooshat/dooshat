@@ -482,7 +482,7 @@ class StoryActivity : Activity() {
             text = "♫"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xDD2386CF.toInt()); setStroke(dp(2), Color.WHITE) }
             elevation = dp(8).toFloat()
-            visibility = if (musicUri != null || !musicUrl.isNullOrBlank()) View.VISIBLE else View.GONE
+            visibility = View.VISIBLE
             contentDescription = "إعدادات موسيقى الستوري"
             setOnClickListener { showMusicOptions() }
         }
