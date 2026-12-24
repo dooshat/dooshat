@@ -1128,7 +1128,15 @@ class MainActivity : Activity() {
                 .requestIdToken(webClientId)
                 .requestEmail()
                 .build()
-            startActivityForResult(GoogleSignIn.getClient(this, options).signInIntent, googleSignInRequest)
+            val googleClient = GoogleSignIn.getClient(this, options)
+            // Clear the previously selected Google account so the account chooser is shown again.
+            googleClient.signOut().addOnCompleteListener(this) {
+                try {
+                    startActivityForResult(googleClient.signInIntent, googleSignInRequest)
+                } catch (_: Exception) {
+                    toast("تعذر فتح اختيار حساب Google")
+                }
+            }
         } catch (_: Exception) { toast("تعذر فتح تسجيل الدخول باستخدام Google") }
     }
 
