@@ -552,8 +552,11 @@ service cloud.firestore {
       allow create: if request.auth != null
         && request.resource.data.keys().hasOnly([
           'ownerUid', 'authorName', 'mediaUrl', 'mediaType', 'caption',
-          'overlayText', 'visibility', 'createdAt', 'expiresAt',
-          'updatedAt', 'likesCount', 'viewsCount', 'musicUrl'
+          'overlayText', 'overlayX', 'overlayY', 'overlayColor', 'overlaySize',
+          'overlaySticker', 'overlayTypeface', 'overlayBackground', 'overlayAlignment',
+          'overlayRotation', 'overlayBold', 'overlayItalic', 'storyFilter',
+          'visibility', 'createdAt', 'expiresAt', 'updatedAt',
+          'likesCount', 'viewsCount', 'musicUrl', 'musicStartMs', 'musicDurationMs'
         ])
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.authorName is string
@@ -580,8 +583,11 @@ service cloud.firestore {
         && request.resource.data.ownerUid == resource.data.ownerUid
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'mediaUrl', 'mediaType', 'caption', 'overlayText', 'visibility',
-          'expiresAt', 'updatedAt', 'musicUrl'
+          'mediaUrl', 'mediaType', 'caption', 'overlayText', 'overlayX', 'overlayY',
+          'overlayColor', 'overlaySize', 'overlaySticker', 'overlayTypeface',
+          'overlayBackground', 'overlayAlignment', 'overlayRotation', 'overlayBold',
+          'overlayItalic', 'storyFilter', 'visibility', 'expiresAt', 'updatedAt',
+          'musicUrl', 'musicStartMs', 'musicDurationMs'
         ])
         && request.resource.data.mediaUrl is string
         && request.resource.data.mediaUrl.matches('https://res\\.cloudinary\\.com/.*')
