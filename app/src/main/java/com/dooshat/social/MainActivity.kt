@@ -1423,6 +1423,28 @@ class MainActivity : Activity() {
         dialog.show()
     }
 
+    private fun addBrandLogo(source: Bitmap, sticker: String = "", includeLogo: Boolean = true): Bitmap {
+        val output = source.copy(Bitmap.Config.ARGB_8888, true)
+        val canvas = Canvas(output)
+        val padding = (minOf(output.width, output.height) * 0.035f).coerceAtLeast(8f)
+        if (includeLogo) {
+            val drawable = getDrawable(brandLogoResource())
+            val size = (minOf(output.width, output.height) * 0.19f).coerceAtLeast(36f).toInt()
+            drawable?.setBounds((output.width - size - padding).toInt(), (output.height - size - padding).toInt(), (output.width - padding).toInt(), (output.height - padding).toInt())
+            drawable?.alpha = 235
+            drawable?.draw(canvas)
+        }
+        if (sticker.isNotBlank()) {
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textSize = (minOf(output.width, output.height) * 0.12f).coerceAtLeast(32f)
+                setShadowLayer(5f, 1f, 2f, Color.BLACK)
+            }
+            canvas.drawText(sticker, padding, output.height - padding, paint)
+        }
+        return output
+    }
+
     private fun decodeProfileImage(value: String?): android.graphics.Bitmap? {
         return try {
             if (value.isNullOrBlank()) null
@@ -5756,7 +5778,7 @@ private class ProfileCropView(
     context: android.content.Context,
     private val source: Bitmap,
     private val circular: Boolean,
-    private val cropAspect: Float = 2.35f
+    private var cropAspect: Float = 2.35f
 ) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val matrix = android.graphics.Matrix()
@@ -5782,6 +5804,8 @@ private class ProfileCropView(
             return true
         }
     })
+
+    fun setCropAspectRatio(value: Float) { cropAspect = value.coerceIn(0.45f, 2.6f); initialized = false; invalidate() }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
