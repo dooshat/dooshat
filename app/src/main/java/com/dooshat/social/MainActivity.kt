@@ -1669,7 +1669,8 @@ class MainActivity : Activity() {
                 "birthDate" to birthday, "bio" to about, "photoUrl" to "",
                 "photoData" to (pendingSignupPhotoData ?: ""),
                 "profileComplete" to true,
-                "privateAccount" to privateAccount,\n                "defaultPostVisibility" to if (privateAccount) "friends" else "public",
+                "privateAccount" to privateAccount,
+                "defaultPostVisibility" to if (privateAccount) "friends" else "public",
                 "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
                 "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
             )
