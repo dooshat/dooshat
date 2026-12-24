@@ -2269,7 +2269,7 @@ class MainActivity : Activity() {
             setPadding(dp(10), 0, 0, 0)
             setOnClickListener { openProfile() }
         }
-        names.addView(txt(author, 14f, C.white, true).apply { gravity = Gravity.RIGHT })
+        names.addView(verifiedNameView(author, ownerUid, 14f, C.white).apply { gravity = Gravity.RIGHT })
         names.addView(txt(when (visibility) { "friends" -> "الأصدقاء فقط"; "private" -> "خاص"; else -> "عام" }, 11f, C.muted).apply { gravity = Gravity.RIGHT })
         head.addView(names, LinearLayout.LayoutParams(0, -2, 1f))
         val more = txt("⋮", 25f, C.muted, true).apply {
@@ -2515,7 +2515,7 @@ class MainActivity : Activity() {
             db.collection("posts").document(postId).collection("comments").orderBy("createdAt", com.google.firebase.firestore.Query.Direction.ASCENDING).limit(100).get()
                 .addOnSuccessListener { result ->
                     if (result.isEmpty) list.addView(txt("لسه مفيش تعليقات. كن أول واحد يعلّق.", 13f, C.muted))
-                    result.documents.forEach { item -> list.addView(txt(item.getString("authorName") ?: "مستخدم DOOSHAT", 13f, C.white, true)); list.addView(txt(item.getString("content") ?: "", 13f, C.silver).apply { setPadding(0, 0, 0, dp(10)) }) }
+                    result.documents.forEach { item -> list.addView(verifiedNameView(item.getString("authorName") ?: "مستخدم DOOSHAT", item.getString("uid"), 13f, C.white)); list.addView(txt(item.getString("content") ?: "", 13f, C.silver).apply { setPadding(0, 0, 0, dp(10)) }) }
                 }.addOnFailureListener { toast("تعذر تحميل التعليقات. راجع قواعد Firestore") }
         }
         dialog.setOnShowListener {
@@ -4981,6 +4981,37 @@ class MainActivity : Activity() {
         showScreen(root)
     }
 
+    // Adds a blue verification mark only for the active Super Admin account.
+    private fun verifiedNameView(name: String, uid: String?, size: Float = 14f, color: Int = C.white): View {
+        val line = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        line.addView(txt(name, size, color, true))
+        if (!uid.isNullOrBlank()) {
+            db.collection("admins").document(uid).get().addOnSuccessListener { admin ->
+                if (admin.exists() && admin.getBoolean("active") == true &&
+                    admin.getString("role") == "super_admin") {
+                    val mark = TextView(this).apply {
+                        text = "✓"
+                        textSize = (size * 0.78f).coerceAtLeast(10f)
+                        gravity = Gravity.CENTER
+                        setTextColor(0xFFFFFFFF.toInt())
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.OVAL
+                            setColor(0xFF2388F5.toInt())
+                        }
+                        contentDescription = "حساب موثّق"
+                    }
+                    line.addView(mark, LinearLayout.LayoutParams(dp(17), dp(17)).apply {
+                        leftMargin = dp(5)
+                    })
+                }
+            }
+        }
+        return line
+    }
+
     private fun profileScreen(uid: String, allowPrivateView: Boolean = false) {
         db.collection("users").document(uid).get().addOnSuccessListener { doc ->
             if (!doc.exists()) { toast("الملف الشخصي غير موجود"); return@addOnSuccessListener }
@@ -5070,7 +5101,7 @@ class MainActivity : Activity() {
             })
             body.addView(hero, LinearLayout.LayoutParams(-1, dp(300)))
 
-            body.addView(txt(name, 25f, C.white, true).apply {
+            body.addView(verifiedNameView(name, uid, 25f, C.white).apply {
                 gravity = Gravity.CENTER
                 setPadding(dp(12), dp(10), dp(12), dp(2))
             })
