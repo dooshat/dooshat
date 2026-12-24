@@ -1798,22 +1798,40 @@ class MainActivity : Activity() {
 
     private fun shareDooshatApp() {
         try {
-            val logo = BitmapFactory.decodeResource(resources, R.mipmap.ic_launcher)
-                ?: throw IllegalStateException("تعذر تحميل لوجو التطبيق")
+            // شعار المشاركة: ثلاث نقاط متصلة، بدون أي روابط تخص GitHub.
+            val logo = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(logo)
+            canvas.drawColor(Color.WHITE)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0xFF3186C8.toInt()
+                style = Paint.Style.STROKE
+                strokeWidth = 34f
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+            }
+            val leftX = 145f
+            val rightX = 365f
+            val middleY = 256f
+            canvas.drawLine(leftX, middleY, rightX, 135f, paint)
+            canvas.drawLine(leftX, middleY, rightX, 377f, paint)
+            paint.style = Paint.Style.FILL
+            canvas.drawCircle(leftX, middleY, 52f, paint)
+            canvas.drawCircle(rightX, 135f, 52f, paint)
+            canvas.drawCircle(rightX, 377f, 52f, paint)
+
             val shareDir = File(getExternalFilesDir(null), "shared")
             if (!shareDir.exists()) shareDir.mkdirs()
-            val logoFile = File(shareDir, "dooshat-logo.png")
+            val logoFile = File(shareDir, "dooshat-share-logo.png")
             FileOutputStream(logoFile).use { output ->
                 logo.compress(Bitmap.CompressFormat.PNG, 100, output)
                 output.flush()
             }
             val logoUri = FileProvider.getUriForFile(this, "$packageName.fileprovider", logoFile)
-            val downloadUrl = "https://github.com/dooshat/dooshat/releases/latest"
             val websiteUrl = "https://dooshat.github.io/dooshat/"
-            val message = "✨ جرّب DOOSHAT!\n\nتطبيق يجمعك بأصحابك ويخلّي التواصل والمحادثات ومشاركة اللحظات أسهل وأمتع ❤️\nحمّل التطبيق وخلّينا نتواصل سوا!\n\n📲 تحميل أحدث إصدار:\n$downloadUrl\n\n🌐 موقع DOOSHAT:\n$websiteUrl"
+            val message = "✨ جرّب DOOSHAT!\n\nتطبيق يجمعك بأصحابك ويخلّي التواصل والمحادثات ومشاركة اللحظات أسهل وأمتع ❤️\n\n🌐 ادخل على موقع DOOSHAT:\n$websiteUrl"
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "image/png"
-                putExtra(Intent.EXTRA_SUBJECT, "حمّل تطبيق DOOSHAT وتواصل مع أصحابك")
+                putExtra(Intent.EXTRA_SUBJECT, "جرّب تطبيق DOOSHAT")
                 putExtra(Intent.EXTRA_TEXT, message)
                 putExtra(Intent.EXTRA_STREAM, logoUri)
                 clipData = android.content.ClipData.newUri(contentResolver, "DOOSHAT", logoUri)
