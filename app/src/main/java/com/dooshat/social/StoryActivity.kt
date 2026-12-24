@@ -564,7 +564,7 @@ class StoryActivity : Activity() {
         tool("نشر", "✓") { save() }
         toolbarScroll.addView(toolbar)
         root.addView(toolbarScroll, LinearLayout.LayoutParams(-1, dp(70)))
-        root.addView(musicInfo, LinearLayout.LayoutParams(-1, dp(30)))
+        musicInfo?.let { root.addView(it, LinearLayout.LayoutParams(-1, dp(30))) }
         root.addView(btn("رجوع إلى القصص") { dashboard() }, LinearLayout.LayoutParams(-1, dp(40)))
     }
 
@@ -1009,7 +1009,7 @@ class StoryActivity : Activity() {
     private fun upload(uri: Uri, kind: String): String {
         val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw Exception("تعذر قراءة الملف")
         if (bytes.isEmpty() || bytes.size > 80 * 1024 * 1024) throw Exception("الملف أكبر من 80 ميجابايت")
-        val mime = contentResolver.getType(uri) ?: if (kind == "image") "image/jpeg" else "audio/mpeg"
+        val mime = contentResolver.getType(uri) ?: if (kind == "image") "image/jpeg" else if (uri.toString().endsWith(".m4a")) "audio/mp4" else "audio/mpeg"
         val resource = when (kind) { "image" -> "image"; "audio" -> "raw"; else -> "video" }
         val boundary = "----DOOSHAT" + System.currentTimeMillis()
         val conn = URL("https://api.cloudinary.com/v1_1/udivymfz/" + resource + "/upload").openConnection() as HttpURLConnection
