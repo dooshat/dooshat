@@ -4982,7 +4982,7 @@ class MainActivity : Activity() {
     }
 
     // Adds a blue verification mark only for the active Super Admin account.
-    private fun verifiedNameView(name: String, uid: String?, size: Float = 14f, color: Int = C.white): View {
+    private fun verifiedNameView(name: String, uid: String?, size: Float = 14f, color: Int = C.white): LinearLayout {
         val line = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
