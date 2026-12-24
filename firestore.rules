@@ -79,7 +79,7 @@ service cloud.firestore {
         && request.resource.data.authorName is string
         && request.resource.data.content is string
         && request.resource.data.content.size() <= 5000
-        && request.resource.data.visibility == "public"
+        && request.resource.data.visibility in ["public", "friends", "private"]
         && request.resource.data.createdAt == request.time
         && (
           !('imageData' in request.resource.data)
