@@ -4143,56 +4143,190 @@ class MainActivity : Activity() {
         db.collection("users").document(uid).get().addOnSuccessListener { doc ->
             if (!doc.exists()) { toast("الملف الشخصي غير موجود"); return@addOnSuccessListener }
             val own = auth.currentUser?.uid == uid
-            val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(C.bg); setPadding(dp(14), dp(6), dp(14), 0) }
-            root.addView(homeShortcut())
-            val scroll = ScrollView(this)
-            val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(20)) }
+            val name = doc.getString("displayName") ?: "مستخدم DOOSHAT"
+            val username = doc.getString("username").orEmpty()
+            val bio = doc.getString("bio").orEmpty()
+            val root = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundColor(if (C.darkMode) 0xFF101820.toInt() else 0xFFF5F0E7.toInt())
+            }
+            val top = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(4), dp(12), dp(4))
+                setBackgroundColor(if (C.darkMode) 0xFF101820.toInt() else 0xFFF5F0E7.toInt())
+            }
+            val back = TextView(this).apply {
+                text = "←"; textSize = 31f; gravity = Gravity.CENTER
+                setTextColor(C.white); setOnClickListener {
+                    if (screenStack.isNotEmpty()) onBackPressed() else home()
+                }
+            }
+            top.addView(back, LinearLayout.LayoutParams(dp(48), dp(48)))
+            top.addView(txt("DOOSHAT", 21f, C.white, true).apply {
+                gravity = Gravity.CENTER
+                letterSpacing = 0.06f
+            }, LinearLayout.LayoutParams(0, dp(48), 1f))
+            val more = TextView(this).apply {
+                text = "⋮"; textSize = 27f; gravity = Gravity.CENTER
+                setTextColor(C.white)
+                setOnClickListener {
+                    val options = if (own) arrayOf("تعديل الملف الشخصي", "الإعدادات والخصوصية") else arrayOf("حظر هذا المستخدم")
+                    android.app.AlertDialog.Builder(this@MainActivity).setItems(options) { _, which ->
+                        if (own && which == 0) editProfileScreen(uid)
+                        else if (own) settingsScreen()
+                        else confirmBlockUser(uid, name)
+                    }.show()
+                }
+            }
+            top.addView(more, LinearLayout.LayoutParams(dp(42), dp(48)))
+            root.addView(top)
+
+            val scroll = ScrollView(this).apply { clipToPadding = false }
+            val body = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, 0, 0, dp(18))
+                setBackgroundColor(if (C.darkMode) 0xFF101820.toInt() else 0xFFF5F0E7.toInt())
+            }
+            val hero = FrameLayout(this).apply {
+                setBackgroundColor(if (C.darkMode) 0xFF26352E.toInt() else 0xFFD9D0C0.toInt())
+                clipChildren = false
+                clipToPadding = false
+            }
             val cover = ImageView(this).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
-                setBackground(shape(C.panel, C.panel, 0))
                 decodeProfileImage(doc.getString("coverData"))?.let { setImageBitmap(it) }
                 setOnClickListener { decodeProfileImage(doc.getString("coverData"))?.let { showImageViewer(it) } }
+                background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(0xFF667B70.toInt(), 0xFFB7A68B.toInt(), 0xFF3D5147.toInt()), 0f)
             }
-            body.addView(cover, LinearLayout.LayoutParams(-1, dp(170)))
+            hero.addView(cover, FrameLayout.LayoutParams(-1, dp(232), Gravity.TOP))
+            val avatarFrame = FrameLayout(this).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(if (C.darkMode) 0xFF1B2936.toInt() else 0xFFF5F0E7.toInt())
+                    setStroke(dp(5), if (C.darkMode) 0xFF101820.toInt() else 0xFFF5F0E7.toInt())
+                }
+                clipToOutline = true
+            }
             val avatar = ImageView(this).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
-                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(C.panel) }
-                clipToOutline = true
                 decodeProfileImage(doc.getString("photoData"))?.let { setImageBitmap(it) }
                 setOnClickListener { decodeProfileImage(doc.getString("photoData"))?.let { showImageViewer(it) } }
             }
-            body.addView(avatar, LinearLayout.LayoutParams(dp(112), dp(112)).apply { topMargin = dp(-42); marginStart = dp(14) })
-            val name = doc.getString("displayName") ?: "مستخدم DOOSHAT"
-            val username = doc.getString("username") ?: ""
-            body.addView(txt(name, 22f, C.white, true).apply { setPadding(0, dp(8), 0, dp(2)) })
-            body.addView(txt("@$username", 13f, C.muted))
-            val bio = doc.getString("bio").orEmpty()
-            if (bio.isNotBlank()) body.addView(txt(bio, 14f, C.silver).apply { setPadding(0, dp(12), 0, dp(12)) })
-            if (own) {
-                body.addView(action("تعديل الملف الشخصي") { editProfileScreen(uid) }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(14) })
-            } else {
-                val profileActions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-                body.addView(profileActions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
-                refreshFriendButton(uid, profileActions)
-                body.addView(action("حظر هذا المستخدم") { confirmBlockUser(uid, name) }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+            avatarFrame.addView(avatar, FrameLayout.LayoutParams(-1, -1))
+            hero.addView(avatarFrame, FrameLayout.LayoutParams(dp(136), dp(136), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+                bottomMargin = dp(0)
+            })
+            body.addView(hero, LinearLayout.LayoutParams(-1, dp(300)))
+
+            body.addView(txt(name, 25f, C.white, true).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(12), dp(10), dp(12), dp(2))
+            })
+            if (username.isNotBlank()) body.addView(txt("@$username", 13f, C.muted).apply { gravity = Gravity.CENTER })
+            val stats = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                setPadding(0, dp(8), 0, dp(4))
             }
-            body.addView(txt("المنشورات", 17f, C.white, true).apply { setPadding(0, dp(20), 0, dp(10)) })
-            val posts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            body.addView(posts)
-            db.collection("posts").whereEqualTo("ownerUid", uid).limit(100).get()
-                .addOnSuccessListener { result ->
-                    val viewerUid = auth.currentUser?.uid ?: ""
-                    loadFriendUids(viewerUid) { friends ->
-                        val visible = result.documents.filter { canViewPost(it, viewerUid, friends) }
-                        if (visible.isEmpty()) posts.addView(txt("لا توجد منشورات متاحة للعرض.", 13f, C.muted))
-                        visible.forEach { item ->
-                            posts.addView(post(item.id, item.getString("authorName") ?: name, item.getString("content") ?: "", uid, item.getString("imageData"), item.getString("visibility") ?: "public"))
-                        }
+            val statsText = txt("الأصدقاء • المتابعون", 13f, C.muted)
+            stats.addView(statsText)
+            body.addView(stats)
+            db.collection("friendRequests").whereEqualTo("status", "accepted").get().addOnSuccessListener { result ->
+                val count = result.documents.count {
+                    it.getString("senderUid") == uid || it.getString("recipientUid") == uid
+                }
+                statsText.text = "$count صديق"
+            }
+            if (bio.isNotBlank()) body.addView(txt("💚  $bio", 15f, C.white).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(18), dp(8), dp(18), dp(12))
+            })
+
+            val actions = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(14), dp(8), dp(14), dp(10))
+            }
+            if (own) {
+                actions.addView(action("✎  تعديل الملف الشخصي") { editProfileScreen(uid) },
+                    LinearLayout.LayoutParams(0, dp(48), 1f))
+            } else {
+                val friendArea = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                actions.addView(friendArea, LinearLayout.LayoutParams(0, -2, 1f))
+                refreshFriendButton(uid, friendArea)
+                actions.addView(action("✉  مراسلة") { openChat(uid) },
+                    LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(8) })
+            }
+            body.addView(actions)
+
+            val tabs = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                setPadding(dp(10), dp(5), dp(10), dp(5))
+                background = GradientDrawable().apply {
+                    setColor(if (C.darkMode) 0xFF26343B.toInt() else 0xFFE8E0D4.toInt())
+                    cornerRadius = dp(28).toFloat()
+                }
+            }
+            val posts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(8)) }
+            val tabNames = listOf("المنشورات", "الصور", "القصص", "حول")
+            val tabViews = mutableListOf<TextView>()
+            fun showProfileTab(index: Int) {
+                tabViews.forEachIndexed { i, view ->
+                    view.setTextColor(if (i == index) 0xFF174B34.toInt() else C.white)
+                    view.background = if (i == index) GradientDrawable().apply {
+                        setColor(if (C.darkMode) 0xFF648A73.toInt() else 0xFFD5DDC7.toInt())
+                        cornerRadius = dp(24).toFloat()
+                    } else null
+                }
+                posts.removeAllViews()
+                when (index) {
+                    0, 1 -> {
+                        posts.addView(txt(if (index == 0) "المنشورات" else "الصور", 18f, C.white, true).apply {
+                            setPadding(dp(4), dp(8), dp(4), dp(8))
+                        })
+                        db.collection("posts").whereEqualTo("ownerUid", uid).limit(100).get()
+                            .addOnSuccessListener { result ->
+                                val viewerUid = auth.currentUser?.uid ?: ""
+                                loadFriendUids(viewerUid) { friends ->
+                                    val visible = result.documents.filter { canViewPost(it, viewerUid, friends) }
+                                        .filter { index == 0 || !it.getString("imageData").isNullOrBlank() }
+                                    if (visible.isEmpty()) posts.addView(txt(if (index == 0) "لا توجد منشورات متاحة للعرض." else "لا توجد صور منشورة.", 13f, C.muted))
+                                    visible.forEach { item ->
+                                        posts.addView(post(item.id, item.getString("authorName") ?: name,
+                                            item.getString("content") ?: "", uid, item.getString("imageData"),
+                                            item.getString("visibility") ?: "public"))
+                                    }
+                                }
+                            }.addOnFailureListener { posts.addView(txt("تعذر تحميل المحتوى.", 13f, C.muted)) }
                     }
-                }.addOnFailureListener { posts.addView(txt("تعذر تحميل المنشورات.", 13f, C.muted)) }
+                    2 -> posts.addView(txt("القصص", 18f, C.white, true).apply { setPadding(dp(4), dp(12), dp(4), dp(8)) })
+                    3 -> {
+                        posts.addView(txt("حول $name", 18f, C.white, true).apply { setPadding(dp(4), dp(12), dp(4), dp(8)) })
+                        posts.addView(txt(if (bio.isBlank()) "لا توجد نبذة مضافة حتى الآن." else bio, 14f, C.silver))
+                        if (username.isNotBlank()) posts.addView(txt("اسم المستخدم: @$username", 14f, C.silver).apply { setPadding(0, dp(8), 0, 0) })
+                    }
+                }
+            }
+            tabNames.forEachIndexed { index, label ->
+                val tab = TextView(this).apply {
+                    text = label; textSize = 12f; typeface = Typeface.DEFAULT_BOLD
+                    gravity = Gravity.CENTER; setPadding(dp(8), dp(12), dp(8), dp(12))
+                    setOnClickListener { showProfileTab(index) }
+                }
+                tabViews.add(tab)
+                tabs.addView(tab, LinearLayout.LayoutParams(0, dp(48), 1f))
+            }
+            body.addView(tabs, LinearLayout.LayoutParams(-1, -2).apply {
+                leftMargin = dp(12); rightMargin = dp(12); topMargin = dp(6); bottomMargin = dp(4)
+            })
+            body.addView(posts)
+            showProfileTab(0)
             scroll.addView(body)
             root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-            root.addView(action("⌂ الرئيسية") { screenStack.clear(); home() }, LinearLayout.LayoutParams(-1, dp(48)))
+            root.addView(bottomBar())
             showScreen(root)
         }.addOnFailureListener { toast("تعذر تحميل الملف الشخصي") }
     }
@@ -4676,21 +4810,49 @@ class MainActivity : Activity() {
     }
 
     private fun bottomBar(): View {
-        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(dp(4), dp(5), dp(4), dp(5)); setBackgroundColor(C.panel) }
-        val icons = listOf("⌂", "♧", "▶", "✉", "＋")
-        val descriptions = listOf("الرئيسية", "الأصدقاء", "ستوريات", "الرسائل", "إضافة منشور")
-        icons.forEachIndexed { index, symbol ->
-            bar.addView(TextView(this).apply {
-                text = symbol; contentDescription = descriptions[index]; gravity = Gravity.CENTER; textSize = if (index == 2) 25f else 27f
-                setTextColor(if (index == 0) C.blue else if (index == 2) 0xFFE53935.toInt() else C.muted)
-                setOnClickListener { when (index) {
-                    0 -> { screenStack.clear(); home() }
-                    1 -> friendsScreen()
-                    2 -> youtubeStoriesScreen()
-                    3 -> privateMessagesScreen()
-                    4 -> createPostScreen()
-                } }
-            }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            setBackgroundColor(if (C.darkMode) 0xFF1B2936.toInt() else 0xFFF5F0E7.toInt())
+            elevation = dp(8).toFloat()
+        }
+        val items = listOf(
+            Triple("⌂", "الرئيسية", 0),
+            Triple("♟", "الإشعارات", 1),
+            Triple("▶", "Watch", 2),
+            Triple("♟♟", "الأصدقاء", 3),
+            Triple("●", "الملف الشخصي", 4)
+        )
+        items.forEach { (symbol, label, index) ->
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    when (index) {
+                        0 -> { screenStack.clear(); home() }
+                        1 -> notificationsScreen()
+                        2 -> youtubeStoriesScreen()
+                        3 -> friendsScreen()
+                        4 -> auth.currentUser?.uid?.let { profileScreen(it) } ?: loginScreen()
+                    }
+                }
+            }
+            item.addView(TextView(this).apply {
+                text = symbol
+                gravity = Gravity.CENTER
+                textSize = if (index == 2) 23f else 22f
+                setTextColor(if (index == 4) 0xFF315F43.toInt() else C.muted)
+            }, LinearLayout.LayoutParams(-1, dp(27)))
+            item.addView(TextView(this).apply {
+                text = label; gravity = Gravity.CENTER
+                textSize = 9.5f; typeface = if (index == 4) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                setTextColor(if (index == 4) 0xFF315F43.toInt() else C.muted)
+                maxLines = 1
+            }, LinearLayout.LayoutParams(-1, dp(18)))
+            bar.addView(item, LinearLayout.LayoutParams(0, dp(48), 1f))
         }
         return bar
     }
