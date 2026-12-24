@@ -775,35 +775,49 @@ class MainActivity : Activity() {
         })
         showScreen(root, false)
 
-        // Five elastic hops to the middle, followed by two quick acrobatic flips and a soft landing.
+        // Five clear hops into the center, two full flips, then rise to the brand position.
         val journey = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 4300L
+            duration = 4800L
             interpolator = LinearInterpolator()
             addUpdateListener { animator ->
                 val p = animator.animatedValue as Float
-                val travel = (p / 0.72f).coerceIn(0f, 1f)
-                val hopPhase = (p / 0.72f * 5f) % 1f
+                val hopEnd = 0.58f
+                val flipEnd = 0.80f
+                val hopProgress = (p / hopEnd).coerceIn(0f, 1f)
+                val hopPhase = (hopProgress * 5f) % 1f
                 val hopHeight = kotlin.math.sin(hopPhase * Math.PI).toFloat()
-                val hopProgress = (p / 0.72f).coerceIn(0f, 1f)
-                val centerX = (-screenW * 0.52f) * (1f - travel)
-                val bounceY = -hopHeight * dp(34).toFloat()
-                val squash = kotlin.math.sin(hopPhase * Math.PI).toFloat()
-                logo.translationX = centerX
-                logo.translationY = screenH * 0.10f + bounceY
-                logo.scaleX = 0.78f + squash * 0.24f
-                logo.scaleY = 0.78f - squash * 0.20f
-                logo.rotation = if (p < 0.72f) (hopProgress * 5f * 7f) else 0f
-                logo.rotationX = if (p < 0.72f) 0f else {
-                    val flip = ((p - 0.72f) / 0.20f).coerceIn(0f, 1f)
-                    flip * 720f
-                }
-                if (p >= 0.92f) {
-                    val settle = ((p - 0.92f) / 0.08f).coerceIn(0f, 1f)
-                    logo.translationY = screenH * 0.10f + dp(5).toFloat() * (1f - settle)
-                    logo.scaleX = 0.78f + 0.08f * (1f - settle)
-                    logo.scaleY = 0.78f - 0.06f * (1f - settle)
-                    logo.rotation = 0f
-                    logo.rotationX = 0f
+                val startX = -screenW * 0.52f
+                val centerX = 0f
+                val topY = -screenH * 0.31f
+                when {
+                    p < hopEnd -> {
+                        logo.translationX = startX * (1f - hopProgress)
+                        logo.translationY = screenH * 0.10f - hopHeight * dp(42).toFloat()
+                        val stretch = hopHeight
+                        logo.scaleX = 0.78f - stretch * 0.10f
+                        logo.scaleY = 0.78f + stretch * 0.18f
+                        logo.rotation = hopProgress * 5f * 5f
+                        logo.rotationX = 0f
+                    }
+                    p < flipEnd -> {
+                        val flip = ((p - hopEnd) / (flipEnd - hopEnd)).coerceIn(0f, 1f)
+                        logo.translationX = centerX
+                        logo.translationY = screenH * 0.10f - dp(5).toFloat() * kotlin.math.sin(flip * Math.PI).toFloat()
+                        logo.scaleX = 0.78f
+                        logo.scaleY = 0.78f
+                        logo.rotation = 0f
+                        logo.rotationY = flip * 720f
+                    }
+                    else -> {
+                        val rise = ((p - flipEnd) / (1f - flipEnd)).coerceIn(0f, 1f)
+                        val eased = rise * rise * (3f - 2f * rise)
+                        logo.translationX = 0f
+                        logo.translationY = screenH * 0.10f + (topY - screenH * 0.10f) * eased
+                        logo.scaleX = 0.78f + 0.62f * eased
+                        logo.scaleY = 0.78f + 0.62f * eased
+                        logo.rotation = 0f
+                        logo.rotationY = 0f
+                    }
                 }
                 shadow.alpha = 0.42f - hopHeight * 0.20f
                 shadow.scaleX = 0.82f + hopHeight * 0.32f
@@ -811,17 +825,19 @@ class MainActivity : Activity() {
         }
         journey.start()
         handler.postDelayed({
-            brand.animate().alpha(1f).setDuration(550).start()
+            brand.translationY = -dp(24).toFloat()
+            brand.animate().alpha(1f).translationY(0f).setDuration(650)
+                .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
             pen.animate().alpha(1f).rotation(0f).setDuration(420).start()
-        }, 4350)
+        }, 4850)
         handler.postDelayed({
             loading.animate().alpha(1f).setDuration(400).start()
             fill.pivotX = track.width.toFloat()
             fill.animate().scaleX(1f).setDuration(2100)
                 .setInterpolator(android.view.animation.AccelerateDecelerateInterpolator()).start()
-        }, 4900)
-        handler.postDelayed({ done.animate().alpha(1f).setDuration(350).start() }, 7200)
-        handler.postDelayed({ routeAfterSplash() }, 7650)
+        }, 5400)
+        handler.postDelayed({ done.animate().alpha(1f).setDuration(350).start() }, 7700)
+        handler.postDelayed({ routeAfterSplash() }, 8150)
     }
 
     private fun showWelcomeScreen() {
