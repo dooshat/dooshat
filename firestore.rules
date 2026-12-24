@@ -13,7 +13,7 @@ service cloud.firestore {
     match /users/{userId} {
       allow read: if request.auth != null;
 
-      allow create, update: if request.auth != null
+      allow create: if request.auth != null
         && request.auth.uid == userId
         && request.resource.data.uid == userId
         && request.resource.data.username is string
@@ -23,6 +23,20 @@ service cloud.firestore {
         && getAfter(
           /databases/$(database)/documents/usernames/$(request.resource.data.username)
         ).data.uid == userId;
+
+      allow update: if request.auth != null
+        && request.auth.uid == userId
+        && request.resource.data.uid == userId
+        && request.resource.data.username is string
+        && existsAfter(
+          /databases/$(database)/documents/usernames/$(request.resource.data.username)
+        )
+        && getAfter(
+          /databases/$(database)/documents/usernames/$(request.resource.data.username)
+        ).data.uid == userId
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'accountStatus', 'accountStatusUpdatedAt', 'accountStatusUpdatedBy'
+        ]);
 
       allow update: if isAdmin()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
