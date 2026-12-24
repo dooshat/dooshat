@@ -1527,19 +1527,20 @@ class MainActivity : Activity() {
     }
 
     private fun stories(): View {
-        val card = panel()
-        card.orientation = LinearLayout.VERTICAL
-        card.setPadding(dp(14), dp(12), dp(14), dp(12))
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(4), 0, dp(10))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+        }
         card.addView(txt("القصص", 16f, C.white, true).apply { setPadding(0, 0, 0, dp(8)) })
         val strip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val horizontal = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(strip) }
         fun storyBubble(title: String, storyId: String?, own: Boolean, mediaUrl: String? = null) {
             val tile = FrameLayout(this).apply {
-                background = GradientDrawable().apply {
-                    setColor(if (own) 0xFFDCE8DD.toInt() else C.panel)
-                    cornerRadius = dp(16).toFloat()
-                    setStroke(dp(1), if (C.darkMode) 0xFF52695D.toInt() else 0xFFD0DCCF.toInt())
-                }
+                background = if (own) GradientDrawable().apply {
+                    setColor(if (C.darkMode) 0xFF26352F.toInt() else 0xFFE4EDE6.toInt())
+                    cornerRadius = dp(14).toFloat()
+                } else null
                 clipToOutline = true
                 setOnClickListener {
                     if (storyId == null) startActivity(Intent(this@MainActivity, StoryActivity::class.java))
@@ -1579,7 +1580,7 @@ class MainActivity : Activity() {
                     typeface = Typeface.DEFAULT_BOLD
                 }, FrameLayout.LayoutParams(-1, -1))
             }
-            strip.addView(tile, LinearLayout.LayoutParams(dp(136), dp(184)).apply {
+            strip.addView(tile, LinearLayout.LayoutParams(dp(148), dp(204)).apply {
                 marginStart = dp(5); marginEnd = dp(5)
             })
         }
@@ -4809,6 +4810,15 @@ class MainActivity : Activity() {
         )
     }
 
+    private fun iconImage(name: String, size: Int = 24, tint: Int = if (C.darkMode) Color.WHITE else Color.BLACK): ImageView =
+        ImageView(this).apply {
+            val resource = resources.getIdentifier(name, "drawable", packageName)
+            if (resource != 0) setImageResource(resource)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setColorFilter(tint, android.graphics.PorterDuff.Mode.SRC_IN)
+            layoutParams = LinearLayout.LayoutParams(dp(size), dp(size))
+        }
+
     private fun bottomBar(): View {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -4818,13 +4828,13 @@ class MainActivity : Activity() {
             elevation = dp(8).toFloat()
         }
         val items = listOf(
-            Triple("⌂", "الرئيسية", 0),
-            Triple("♟", "الإشعارات", 1),
-            Triple("▶", "Watch", 2),
-            Triple("♟♟", "الأصدقاء", 3),
-            Triple("●", "الملف الشخصي", 4)
+            Triple("ic_home", "الرئيسية", 0),
+            Triple("ic_notifications", "الإشعارات", 1),
+            Triple("ic_watch", "Watch", 2),
+            Triple("ic_friends", "الأصدقاء", 3),
+            Triple("ic_profile", "الملف الشخصي", 4)
         )
-        items.forEach { (symbol, label, index) ->
+        items.forEach { (iconName, label, index) ->
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
@@ -4840,12 +4850,8 @@ class MainActivity : Activity() {
                     }
                 }
             }
-            item.addView(TextView(this).apply {
-                text = symbol
-                gravity = Gravity.CENTER
-                textSize = if (index == 2) 23f else 22f
-                setTextColor(if (index == 4) 0xFF315F43.toInt() else C.muted)
-            }, LinearLayout.LayoutParams(-1, dp(27)))
+            item.addView(iconImage(iconName, 23, if (C.darkMode) Color.WHITE else Color.BLACK),
+                LinearLayout.LayoutParams(dp(26), dp(27)))
             item.addView(TextView(this).apply {
                 text = label; gravity = Gravity.CENTER
                 textSize = 9.5f; typeface = if (index == 4) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
@@ -4863,11 +4869,20 @@ class MainActivity : Activity() {
         row.addView(topIcon("⌂") { screenStack.clear(); home() })
         return row
     }
-    private fun topIcon(symbol: String, click: () -> Unit): View =
-        TextView(this).apply {
-            text = symbol; textSize = 25f; gravity = Gravity.CENTER
-            setTextColor(C.silver); setOnClickListener { click() }
-        }.also { it.layoutParams = LinearLayout.LayoutParams(dp(42), dp(48)) }
+    private fun topIcon(symbol: String, click: () -> Unit): View {
+        val iconName = when (symbol) {
+            "⌂" -> "ic_home"
+            "⚙" -> "ic_settings"
+            "✕" -> "ic_close"
+            "▶" -> "ic_watch"
+            else -> "ic_more"
+        }
+        return iconImage(iconName, 23, if (C.darkMode) Color.WHITE else Color.BLACK).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(42), dp(48))
+            isClickable = true
+            setOnClickListener { click() }
+        }
+    }
 
     private fun action(text: String, click: () -> Unit): View =
         TextView(this).apply {
