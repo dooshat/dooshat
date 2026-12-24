@@ -1385,6 +1385,8 @@ class MainActivity : Activity() {
 
     private fun openPostCropper(original: Bitmap) {
         val cropView = ProfileCropView(this, original, false, 1f)
+        var addLogo = false
+        var sticker = ""
         lateinit var dialog: android.app.AlertDialog
         val wrapper = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1392,12 +1394,49 @@ class MainActivity : Activity() {
             setBackgroundColor(C.bg)
             addView(txt("تعديل صورة المنشور", 19f, C.white, true))
             addView(txt("حرّك الصورة وكبّرها أو صغّرها بإصبعين، وبعدها اضغط اعتماد الصورة.", 12f, C.silver).apply { setPadding(0, dp(6), 0, dp(10)) })
-            addView(cropView, LinearLayout.LayoutParams(-1, dp(280)))
+            addView(cropView, LinearLayout.LayoutParams(-1, dp(250)))
+            val ratioRow = LinearLayout(this@MainActivity).apply { gravity = Gravity.CENTER }
+            fun addChip(title: String, action: () -> Unit) {
+                val chip = TextView(this@MainActivity).apply {
+                    text = title; textSize = 11f; gravity = Gravity.CENTER
+                    setTextColor(C.white); setPadding(dp(10), dp(9), dp(10), dp(9))
+                    background = GradientDrawable().apply { setColor(C.panel); cornerRadius = dp(20).toFloat() }
+                    setOnClickListener { action() }
+                }
+                ratioRow.addView(chip, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(3); marginEnd = dp(3) })
+            }
+            addChip("مربع") { cropView.setCropAspectRatio(1f) }
+            addChip("طولي") { cropView.setCropAspectRatio(0.8f) }
+            addChip("عريض") { cropView.setCropAspectRatio(1.78f) }
+            addChip("أصلي") { cropView.setCropAspectRatio(original.width.toFloat() / original.height.coerceAtLeast(1)) }
+            addView(ratioRow, LinearLayout.LayoutParams(-1, dp(46)))
+            val stickerRow = LinearLayout(this@MainActivity).apply { gravity = Gravity.CENTER }
+            val logo = TextView(this@MainActivity).apply {
+                text = "＋ شعار DOOSHAT"; textSize = 11f; gravity = Gravity.CENTER
+                setTextColor(C.white); setPadding(dp(12), dp(9), dp(12), dp(9))
+                background = GradientDrawable().apply { setColor(C.panel); cornerRadius = dp(20).toFloat() }
+                setOnClickListener { addLogo = !addLogo; text = if (addLogo) "✓ الشعار مضاف" else "＋ شعار DOOSHAT" }
+            }
+            val stickers = TextView(this@MainActivity).apply {
+                text = "ملصق ✨"; textSize = 11f; gravity = Gravity.CENTER
+                setTextColor(C.white); setPadding(dp(12), dp(9), dp(12), dp(9))
+                background = GradientDrawable().apply { setColor(C.panel); cornerRadius = dp(20).toFloat() }
+                setOnClickListener {
+                    val options = arrayOf("✨", "❤️", "🔥", "⭐", "💙", "🎉")
+                    android.app.AlertDialog.Builder(this@MainActivity).setTitle("اختار ملصق").setItems(options) { _, index ->
+                        sticker = options[index]; text = sticker + " ملصق"
+                    }.show()
+                }
+            }
+            stickerRow.addView(logo, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(4) })
+            stickerRow.addView(stickers, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4) })
+            addView(stickerRow, LinearLayout.LayoutParams(-1, dp(46)))
             addView(action("اعتماد الصورة") {
                 try {
                     val cropped = cropView.getCroppedBitmap()
-                    val scale = minOf(1f, 900f / maxOf(cropped.width, cropped.height))
-                    val resized = Bitmap.createScaledBitmap(cropped, (cropped.width * scale).toInt().coerceAtLeast(1), (cropped.height * scale).toInt().coerceAtLeast(1), true)
+                    val decorated = if (addLogo || sticker.isNotBlank()) addBrandLogo(cropped, sticker, addLogo) else cropped
+                    val scale = minOf(1f, 900f / maxOf(decorated.width, decorated.height))
+                    val resized = Bitmap.createScaledBitmap(decorated, (decorated.width * scale).toInt().coerceAtLeast(1), (decorated.height * scale).toInt().coerceAtLeast(1), true)
                     val output = ByteArrayOutputStream()
                     var quality = 82
                     do {
@@ -1407,7 +1446,8 @@ class MainActivity : Activity() {
                     } while (output.size() > 220_000 && quality >= 40)
                     if (output.size() > 240_000) throw IllegalStateException("الصورة كبيرة؛ اختار صورة أصغر")
                     pendingPostImageData = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
-                    if (resized !== cropped) resized.recycle()
+                    if (resized !== decorated) resized.recycle()
+                    if (decorated !== cropped) decorated.recycle()
                     cropped.recycle()
                     original.recycle()
                     dialog.dismiss()
