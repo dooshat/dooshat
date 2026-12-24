@@ -1333,6 +1333,7 @@ class MainActivity : Activity() {
     private fun openProfileCropper(original: Bitmap, field: String) {
         val circular = field == "photoData"
         val cropView = ProfileCropView(this, original, circular)
+        var addLogo = false
         lateinit var dialog: android.app.AlertDialog
         val wrapper = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1340,11 +1341,19 @@ class MainActivity : Activity() {
             setBackgroundColor(C.bg)
             addView(txt(if (circular) "ظبط الصورة الشخصية" else "ظبط صورة الغلاف", 19f, C.white, true))
             addView(txt("اسحب الصورة للتعديل واستخدم إصبعين للتكبير والتصغير", 12f, C.silver).apply { setPadding(0, dp(6), 0, dp(12)) })
-            addView(cropView, LinearLayout.LayoutParams(-1, dp(280)))
+            addView(cropView, LinearLayout.LayoutParams(-1, dp(260)))
+            val logoChip = TextView(this@MainActivity).apply {
+                text = "＋ إضافة شعار DOOSHAT"; textSize = 12f; gravity = Gravity.CENTER
+                setTextColor(C.white); setPadding(dp(14), dp(9), dp(14), dp(9))
+                background = GradientDrawable().apply { setColor(C.panel); cornerRadius = dp(22).toFloat() }
+                setOnClickListener { addLogo = !addLogo; text = if (addLogo) "✓ الشعار مضاف" else "＋ إضافة شعار DOOSHAT" }
+            }
+            addView(logoChip, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(4) })
             addView(action("حفظ الصورة") {
                 try {
                     val cropped = cropView.getCroppedBitmap()
-                    val scaled = Bitmap.createScaledBitmap(cropped, minOf(900, cropped.width), (cropped.height.toFloat() * minOf(900f / cropped.width, 900f / cropped.height)).toInt().coerceAtLeast(1), true)
+                    val decorated = if (addLogo) addBrandLogo(cropped) else cropped
+                    val scaled = Bitmap.createScaledBitmap(decorated, minOf(900, decorated.width), (decorated.height.toFloat() * minOf(900f / decorated.width, 900f / decorated.height)).toInt().coerceAtLeast(1), true)
                     val output = ByteArrayOutputStream()
                     var quality = 82
                     do {
@@ -1365,7 +1374,8 @@ class MainActivity : Activity() {
                             .addOnSuccessListener { toast("تم حفظ الصورة بعد تعديلها"); profileScreen(user.uid) }
                             .addOnFailureListener { toast("تعذر حفظ الصورة. راجع قواعد Firestore") }
                     }
-                    if (scaled !== cropped) scaled.recycle()
+                    if (scaled !== decorated) scaled.recycle()
+                    if (decorated !== cropped) decorated.recycle()
                     cropped.recycle()
                     original.recycle()
                     dialog.dismiss()
