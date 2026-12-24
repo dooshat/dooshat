@@ -33,6 +33,8 @@ class DooshatMediaPickerActivity : Activity() {
     private val panel = 0xFF1B2936.toInt()
     private val permissions: Array<String>
         get() = when {
+            Build.VERSION.SDK_INT >= 34 && currentKind == "audio" -> arrayOf(Manifest.permission.READ_MEDIA_AUDIO)
+            Build.VERSION.SDK_INT >= 33 && currentKind == "audio" -> arrayOf(Manifest.permission.READ_MEDIA_AUDIO)
             Build.VERSION.SDK_INT >= 34 -> arrayOf(
                 Manifest.permission.READ_MEDIA_IMAGES,
                 Manifest.permission.READ_MEDIA_VIDEO,
@@ -60,7 +62,8 @@ class DooshatMediaPickerActivity : Activity() {
         return if (required != null && Build.VERSION.SDK_INT >= 33) checkSelfPermission(required) == PackageManager.PERMISSION_GRANTED
         else if (Build.VERSION.SDK_INT >= 33 && currentKind == "all") {
             checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED ||
-            checkSelfPermission(Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED
+            checkSelfPermission(Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED ||
+            checkSelfPermission(Manifest.permission.READ_MEDIA_AUDIO) == PackageManager.PERMISSION_GRANTED
         } else checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
     }
 
