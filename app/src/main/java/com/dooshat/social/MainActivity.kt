@@ -1820,14 +1820,22 @@ class MainActivity : Activity() {
             true
         }
         actions.addView(likeButton, LinearLayout.LayoutParams(0, dp(42), 1f))
-        val commentLabel = TextView(this).apply {
-            text = "💬 تعليق"; textSize = 13f; gravity = Gravity.CENTER; setTextColor(C.muted)
+        val commentLabel = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            addView(iconImage("ic_comment", 16, C.muted))
+            addView(txt("تعليق", 13f, C.muted).apply { setPadding(dp(5), 0, 0, 0) })
         }
         actions.addView(commentLabel, LinearLayout.LayoutParams(0, dp(42), 1f))
-        actions.addView(TextView(this).apply {
-            text = "↗ مشاركة"; textSize = 12f; gravity = Gravity.CENTER; setTextColor(C.muted)
+        val shareLabel = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            isClickable = true
             setOnClickListener { sharePost(author, message, postId) }
-        }, LinearLayout.LayoutParams(0, dp(42), 1f))
+            addView(iconImage("ic_share", 16, C.muted))
+            addView(txt("مشاركة", 12f, C.muted).apply { setPadding(dp(5), 0, 0, 0) })
+        }
+        actions.addView(shareLabel, LinearLayout.LayoutParams(0, dp(42), 1f))
         card.addView(actions, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(3) })
 
         // التعليقات ظاهرة داخل المنشور مثل فيسبوك، وحقل الكتابة ثابت أسفلها.
@@ -2955,7 +2963,15 @@ class MainActivity : Activity() {
                 isClickable = true
                 setOnClickListener { popup.dismiss(); action() }
             }
-            row.addView(txt(icon, 22f, C.blue, true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(42), dp(42)))
+            val iconName = when (icon) {
+                "📷" -> "ic_camera"
+                "🖼️" -> "ic_photo"
+                "📎" -> "ic_share"
+                "👤" -> "ic_profile"
+                "📍" -> "ic_globe"
+                else -> "ic_more"
+            }
+            row.addView(iconImage(iconName, 22, C.blue), LinearLayout.LayoutParams(dp(42), dp(42)))
             row.addView(txt(title, 13f, C.white, true), LinearLayout.LayoutParams(0, dp(42), 1f))
             panel.addView(row, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(5) })
         }
@@ -4873,6 +4889,8 @@ class MainActivity : Activity() {
         val iconName = when (symbol) {
             "⌂" -> "ic_home"
             "⚙" -> "ic_settings"
+            "♧" -> "ic_notifications"
+            "⌕" -> "ic_search"
             "✕" -> "ic_close"
             "▶" -> "ic_watch"
             else -> "ic_more"
