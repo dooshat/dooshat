@@ -3530,7 +3530,11 @@ class MainActivity : Activity() {
                 .addSnapshotListener { snapshot, error ->
                     if (error != null) {
                         android.util.Log.e("DOOSHAT_CHAT_LIST", "Private chat list listener failed", error)
-                        showChatLoadError("تعذر تحميل المحادثات: ${error.localizedMessage ?: "راجع اتصالك وصلاحيات الحساب"}")
+                        list.removeAllViews()
+                        list.addView(txt("تعذر تحميل المحادثات: " + (error.localizedMessage ?: "راجع اتصالك وصلاحيات الحساب"), 13f, C.muted).apply {
+                            setTextIsSelectable(true)
+                            setPadding(dp(8), dp(12), dp(8), dp(12))
+                        })
                         return@addSnapshotListener
                     }
                     if (snapshot == null) return@addSnapshotListener
