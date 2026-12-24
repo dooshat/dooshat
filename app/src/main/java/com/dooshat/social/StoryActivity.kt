@@ -1137,7 +1137,7 @@ class StoryActivity : Activity() {
     }
 
     private fun applyVideoTrim(url: String): String {
-        if (mediaType != "video" || videoDurationMs <= 0) return url
+        if (mediaType != "video" || mediaUri == null || videoDurationMs <= 0) return url
         val start = String.format(java.util.Locale.US, "%.3f", videoStartMs / 1000f)
         val end = String.format(java.util.Locale.US, "%.3f", (videoStartMs + videoDurationMs) / 1000f)
         return url.replace("/video/upload/", "/video/upload/so_$start,eo_$end/")
@@ -1219,7 +1219,7 @@ class StoryActivity : Activity() {
     private fun upload(uri: Uri, kind: String): String {
         val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw Exception("تعذر قراءة الملف")
         if (bytes.isEmpty() || bytes.size > 80 * 1024 * 1024) throw Exception("الملف أكبر من 80 ميجابايت")
-        val mime = contentResolver.getType(uri) ?: if (kind == "image") "image/jpeg" else if (uri.toString().endsWith(".m4a")) "audio/mp4" else "audio/mpeg"
+        val mime = contentResolver.getType(uri) ?: when (kind) { "image" -> "image/jpeg"; "video" -> "video/mp4"; else -> if (uri.toString().endsWith(".m4a")) "audio/mp4" else "audio/mpeg" }
         val resource = when (kind) { "image" -> "image"; "audio" -> "raw"; else -> "video" }
         val boundary = "----DOOSHAT" + System.currentTimeMillis()
         val conn = URL("https://api.cloudinary.com/v1_1/udivymfz/" + resource + "/upload").openConnection() as HttpURLConnection
