@@ -1024,7 +1024,13 @@ class MainActivity : Activity() {
                     if (user != null) {
                         handler.postDelayed({ checkProfile() }, 500)
                     } else handler.postDelayed({ checkProfile() }, 500)
-                } else { loginScreen(); toast("تعذر تسجيل الدخول. راجع البيانات وتفعيل Email/Password في Firebase") }
+                } else {
+                    val error = task.exception
+                    val code = (error as? com.google.firebase.auth.FirebaseAuthException)?.errorCode
+                        ?: error?.javaClass?.simpleName ?: "UNKNOWN"
+                    loginScreen()
+                    toast("فشل تسجيل الدخول ($code): ${error?.localizedMessage ?: "راجع البريد وكلمة المرور وإعدادات Firebase"}")
+                }
             }
         }
         if (identity.contains("@")) attempt(identity)
@@ -1146,8 +1152,11 @@ class MainActivity : Activity() {
                                 .addOnFailureListener { toast("تم تسجيل الدخول لكن تعذر حفظ الملف الشخصي") }
                         }.addOnFailureListener { toast("تعذر تحميل بيانات حسابك") }
                     } else {
+                        val error = task.exception
+                        val code = (error as? com.google.firebase.auth.FirebaseAuthException)?.errorCode
+                            ?: error?.javaClass?.simpleName ?: "UNKNOWN"
                         loginScreen()
-                        toast("فشل تسجيل الدخول بجوجل. تأكد من تفعيل Google في Firebase")
+                        toast("فشل دخول Google ($code): ${error?.localizedMessage ?: "راجع إعدادات Firebase وSHA-1"}")
                     }
                 }
         } catch (_: ApiException) {
