@@ -5971,6 +5971,7 @@ class MainActivity : Activity() {
             "⌂" -> "ic_home"
             "⚙" -> "ic_settings"
             "♧" -> "ic_notifications"
+            "♟" -> "ic_friends"
             "⌕" -> "ic_search"
             "✕" -> "ic_close"
             "▶" -> "ic_watch"
