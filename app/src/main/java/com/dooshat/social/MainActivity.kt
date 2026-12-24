@@ -2050,11 +2050,7 @@ class MainActivity : Activity() {
         }
         mainRow.addView(input, LinearLayout.LayoutParams(0, dp(54), 1f))
         card.addView(mainRow)
-        auth.currentUser?.uid?.let { uid ->
-            db.collection("users").document(uid).get().addOnSuccessListener { profile ->
-                decodeProfileImage(profile.getString("photoData"))?.let { avatar.setImageBitmap(it) }
-            }
-        }
+        val currentUidForPost = auth.currentUser?.uid
         val visibility = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
                 listOf("عام — الكل يقدر يشوفه", "الأصدقاء فقط", "خاص — أنا فقط"))
@@ -2063,6 +2059,14 @@ class MainActivity : Activity() {
                 "private" -> 2
                 else -> 0
             })
+        }
+        currentUidForPost?.let { uid ->
+            db.collection("users").document(uid).get().addOnSuccessListener { profile ->
+                decodeProfileImage(profile.getString("photoData"))?.let { avatar.setImageBitmap(it) }
+                if (profile.getBoolean("privateAccount") == true) {
+                    visibility.setSelection(if (profile.getString("defaultPostVisibility") == "private") 2 else 1)
+                }
+            }
         }
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -2086,7 +2090,8 @@ class MainActivity : Activity() {
         val user = auth.currentUser ?: run { loginScreen(); return }
         db.collection("users").document(user.uid).get().addOnSuccessListener { profile ->
             val author = profile.getString("displayName") ?: "مستخدم DOOSHAT"
-            val data = hashMapOf<String, Any>("ownerUid" to user.uid, "authorName" to author, "content" to message, "visibility" to visibility, "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())
+            val safeVisibility = if (profile.getBoolean("privateAccount") == true && visibility == "public") "friends" else visibility
+            val data = hashMapOf<String, Any>("ownerUid" to user.uid, "authorName" to author, "content" to message, "visibility" to safeVisibility, "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())
             if (!imageData.isNullOrBlank()) data["imageData"] = imageData
             db.collection("posts").add(data).addOnSuccessListener { toast("تم نشر منشورك"); onPublished() }
                 .addOnFailureListener { toast("تعذر نشر المنشور. راجع قواعد Firestore وحجم الصورة") }
