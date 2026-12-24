@@ -865,54 +865,89 @@ class StoryActivity : Activity() {
             }
         } catch (_: Exception) { 0 }
         if (duration <= 0) { toast("تعذر قراءة مدة الأغنية"); return }
-        musicDurationMs = minOf(15000, duration).coerceAtLeast(1000)
-        val maxStartSeconds = ((duration - musicDurationMs).coerceAtLeast(0)) / 1000
-        val info = TextView(this).apply {
-            textSize = 14f; setTextColor(0xFF163B5A.toInt()); gravity = Gravity.CENTER
+        val clipLength = minOf(15000, duration).coerceAtLeast(1000)
+        val maxStart = (duration - clipLength).coerceAtLeast(0)
+        var proposedStart = musicStartMs.coerceIn(0, maxStart)
+        val info = TextView(this).apply { textSize = 14f; setTextColor(0xFF163B5A.toInt()); gravity = Gravity.CENTER }
+        val startSeek = SeekBar(this).apply { max = maxStart; progress = proposedStart }
+        val selectedWindow = TextView(this).apply {
+            text = "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            textSize = 17f; gravity = Gravity.CENTER; setTextColor(0xFF2386CF.toInt())
+            background = GradientDrawable().apply { setColor(0xFFDCEEFF.toInt()); cornerRadius = dp(14).toFloat(); setStroke(dp(1),0xFF8CBDE8.toInt()) }
+            setPadding(dp(8),dp(8),dp(8),dp(8))
         }
-        val seek = SeekBar(this).apply {
-            max = maxStartSeconds
-            progress = (musicStartMs / 1000).coerceIn(0, maxStartSeconds)
+        fun update() {
+            proposedStart = startSeek.progress
+            info.text = "من " + formatDuration(proposedStart) + " إلى " + formatDuration(proposedStart + clipLength) + "  •  مدة المقطع 15 ثانية"
         }
-        fun updateLabel() {
-            musicStartMs = seek.progress * 1000
-            val end = minOf(duration, musicStartMs + musicDurationMs)
-            info.text = "من " + (musicStartMs / 1000) + " ثانية إلى " + (end / 1000) +
-                " ثانية  •  المدة " + (musicDurationMs / 1000) + " ثانية"
-        }
-        seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) { updateLabel() }
+        startSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) { update() }
             override fun onStartTrackingTouch(bar: SeekBar?) {}
             override fun onStopTrackingTouch(bar: SeekBar?) {}
         })
-        updateLabel()
+        update()
         val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(12), dp(20), dp(4))
-            addView(info, LinearLayout.LayoutParams(-1, dp(42)))
-            addView(seek, LinearLayout.LayoutParams(-1, dp(52)))
-            addView(TextView(this@StoryActivity).apply {
-                text = "حرّك المؤشر لاختيار بداية الجزء الذي تريد استخدامه في الستوري."
-                textSize = 12f; setTextColor(0xFF6B8499.toInt())
-            })
+            orientation = LinearLayout.VERTICAL; setPadding(dp(18),dp(12),dp(18),dp(8))
+            addView(label("♫  " + musicName.ifBlank { "الأغنية المختارة" },14f,0xFF163B5A.toInt(),true))
+            addView(info,LinearLayout.LayoutParams(-1,dp(42)))
+            addView(selectedWindow,LinearLayout.LayoutParams(-1,dp(42)))
+            addView(startSeek,LinearLayout.LayoutParams(-1,dp(52)))
+            addView(label("اسحب الشريط لتحريك نافذة الـ15 ثانية من أول الأغنية لآخرها.",12f,0xFF6B8499.toInt()))
         }
-        val dialog = AlertDialog.Builder(this).setTitle("قص الأغنية — اختر 15 ثانية")
-            .setView(content)
-            .setNeutralButton("معاينة الجزء", null)
-            .setNegativeButton("إلغاء", null)
-            .setPositiveButton("استخدام المقطع", null).create()
+        val dialog=AlertDialog.Builder(this).setTitle("اختيار وقص الأغنية").setView(content)
+            .setNeutralButton("▶ اختبار الجزء",null).setNegativeButton("إلغاء",null).setPositiveButton("موافق",null).create()
         dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                previewMusicSegment(uri, musicStartMs, musicDurationMs)
-            }
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { previewMusicSegment(uri,proposedStart,clipLength) }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                updateLabel()
-                musicInfo?.text = "♫ تم تحديد المقطع: " + (musicStartMs / 1000) + "–" +
-                    ((musicStartMs + musicDurationMs) / 1000) + " ثانية"
+                musicStartMs=proposedStart;musicDurationMs=clipLength
+                try { previewMusicPlayer?.stop();previewMusicPlayer?.release() } catch (_:Exception) {};previewMusicPlayer=null
+                musicInfo?.text="♫ "+musicName+" — "+formatDuration(musicStartMs)+" إلى "+formatDuration(musicStartMs+musicDurationMs)
+                musicBadge?.visibility=View.VISIBLE
                 dialog.dismiss()
             }
         }
         dialog.show()
+    }
+
+    private fun queryDisplayName(uri: Uri): String {
+        return try {
+            contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use { c ->
+                if(c.moveToFirst()) c.getString(0).orEmpty() else ""
+            }.orEmpty()
+        } catch (_:Exception) { "" }
+    }
+
+    private fun showMusicOptions() {
+        val uri=musicUri
+        if(uri==null && musicUrl.isNullOrBlank()) { chooseStoryMusic(); return }
+        val choices=arrayOf("▶ اختبار الأغنية المختارة","تغيير الأغنية من الجهاز","قص أو تغيير الجزء المحدد (15 ثانية)","مستوى صوت الأغنية","إزالة الأغنية من الستوري")
+        AlertDialog.Builder(this).setTitle(musicName.ifBlank { "موسيقى الستوري" }).setItems(choices) { _,which ->
+            when(which) {
+                0 -> toggleMusicPreview()
+                1 -> chooseStoryMusic()
+                2 -> if(uri!=null) showMusicTrimDialog(uri) else toast("اختيار جزء جديد متاح بعد اختيار الأغنية من الجهاز")
+                3 -> {
+                    val bar=SeekBar(this).apply { max=100;progress=musicVolume }
+                    AlertDialog.Builder(this).setTitle("مستوى صوت الأغنية").setView(bar)
+                        .setPositiveButton("حفظ",null).show()
+                    bar.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+                        override fun onProgressChanged(s:SeekBar?,v:Int,fromUser:Boolean){musicVolume=v}
+                        override fun onStartTrackingTouch(s:SeekBar?){}
+                        override fun onStopTrackingTouch(s:SeekBar?){}
+                    })
+                }
+                4 -> {
+                    musicUri=null;musicUrl=null;musicName="";musicStartMs=0;musicDurationMs=15000
+                    musicBadge?.visibility=View.GONE
+                    try{previewMusicPlayer?.stop();previewMusicPlayer?.release()}catch(_:Exception){}
+                    previewMusicPlayer=null;musicInfo?.text="بدون موسيقى";toast("تمت إزالة الأغنية")
+                }
+            }
+        }.show()
+    }
+
+    private fun chooseStoryMusic() {
+        startActivityForResult(Intent(this,DooshatMediaPickerActivity::class.java).putExtra("kind","audio"),7202)
     }
 
     private fun toggleMusicPreview() {
