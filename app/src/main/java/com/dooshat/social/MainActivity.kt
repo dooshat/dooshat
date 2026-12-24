@@ -1783,6 +1783,40 @@ class MainActivity : Activity() {
             })
         }
 
+        if (signedInUser != null) {
+            db.collection("adminAnnouncements")
+                .whereEqualTo("active", true)
+                .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+                .limit(1).get()
+                .addOnSuccessListener { announcements ->
+                    if (auth.currentUser?.uid != signedInUser.uid) return@addOnSuccessListener
+                    val announcement = announcements.documents.firstOrNull() ?: return@addOnSuccessListener
+                    val banner = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(13), dp(10), dp(13), dp(10))
+                        background = GradientDrawable().apply {
+                            setColor(if (C.darkMode) 0xFF153B56.toInt() else 0xFFEAF6FF.toInt())
+                            cornerRadius = dp(13).toFloat()
+                            setStroke(dp(1), if (C.darkMode) 0xFF34799A.toInt() else 0xFFB8DDF6.toInt())
+                        }
+                    }
+                    val heading = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                    heading.addView(txt("إعلان من إدارة DOOSHAT", 11f, C.blue, true),
+                        LinearLayout.LayoutParams(0, -2, 1f))
+                    heading.addView(TextView(this).apply {
+                        text = "✕"; textSize = 16f; setTextColor(C.muted); setPadding(dp(8), 0, dp(4), 0)
+                        setOnClickListener { content.removeView(banner) }
+                    })
+                    banner.addView(heading)
+                    banner.addView(txt(announcement.getString("title") ?: "إعلان جديد", 15f, C.white, true)
+                        .apply { setPadding(0, dp(5), 0, dp(3)) })
+                    banner.addView(txt(announcement.getString("message") ?: "", 13f, C.silver))
+                    content.addView(banner, 1, LinearLayout.LayoutParams(-1, -2).apply {
+                        leftMargin = dp(10); rightMargin = dp(10); topMargin = dp(5); bottomMargin = dp(6)
+                    })
+                }
+        }
+
         val scroll = ScrollView(this)
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
