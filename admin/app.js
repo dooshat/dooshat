@@ -44,12 +44,13 @@ async function users(){
 }
 async function posts(){
  cache.posts=await readRecent("posts");
- pageContent.innerHTML='<div class="section-toolbar"><h2>أحدث المنشورات ('+cache.posts.length+')</h2></div><div class="list">'+(cache.posts.map(p=>'<article class="data-card">'+(safeImage(p.imageData)?'<img class="media-thumb" src="'+esc(safeImage(p.imageData))+'" alt="">':"")+'<div class="data-main"><b>'+esc(p.authorName||"منشور")+'</b><small>'+esc((p.content||"منشور بصورة").slice(0,180))+' · '+esc(p.id)+'</small></div><div class="actions"><button class="btn small" data-comments="'+esc(p.id)+'">التعليقات</button><button class="btn small danger" data-post="'+esc(p.id)+'">حذف المنشور</button></div></article>').join("")||'<div class="empty">لا توجد منشورات.</div>')+'</div>';
+ const profiles={};
+ await Promise.all(cache.posts.map(async p=>{if(p.ownerUid&&!profiles[p.ownerUid]){try{const s=await getDoc(doc(db,"users",p.ownerUid));profiles[p.ownerUid]=s.exists()?s.data():{};}catch(_){profiles[p.ownerUid]={};}}}));
+ pageContent.innerHTML='<div class="section-toolbar"><h2>أحدث المنشورات ('+cache.posts.length+')</h2></div><div class="list">'+(cache.posts.map(p=>{const photo=safeImage(profiles[p.ownerUid]?.photoData)||"../assets/dooshat-logo-white.png";return '<article class="data-card"><img class="user-thumb" src="'+esc(photo)+'" alt=""><div class="data-main"><b>'+esc(p.authorName||"منشور")+"</b><small>"+esc((p.content||"منشور بصورة").slice(0,180))+" · "+esc(p.id)+"</small></div>"+(safeImage(p.imageData)?'<img class="media-thumb" src="'+esc(safeImage(p.imageData))+'" alt="">' :"")+'<div class="actions"><button class="btn small" data-comments="'+esc(p.id)+'">التعليقات</button><button class="btn small danger" data-post="'+esc(p.id)+'">حذف المنشور</button></div></article>';}).join("")||'<div class="empty">لا توجد منشورات.</div>')+'</div>';
  pageContent.onclick=async e=>{
-  const cb=e.target.closest("button[data-comments]");
-  if(cb){await commentsForPost(cb.dataset.comments);return;}
-  const b=e.target.closest("button[data-post]");if(!b)return;
-  const id=b.dataset.post;if(!confirm("حذف المنشور نهائيًا؟"))return;
+  const cb=e.target.closest("button[data-comments]");if(cb){await commentsForPost(cb.dataset.comments);return;}
+  const btn=e.target.closest("button[data-post]");if(!btn)return;
+  const id=btn.dataset.post;if(!confirm("حذف المنشور نهائيًا؟"))return;
   await deleteDoc(doc(db,"posts",id));await audit("delete_post","post",id,"حذف من لوحة الإدارة");toast("تم حذف المنشور");await posts();
  };
 }
