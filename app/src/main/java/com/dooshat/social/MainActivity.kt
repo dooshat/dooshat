@@ -49,9 +49,9 @@ private object C {
     var darkMode = false
     val bg: Int get() = if (darkMode) 0xFF101820.toInt() else 0xFFFFFFFF.toInt()
     val panel: Int get() = if (darkMode) 0xFF1B2936.toInt() else 0xFFF1F5F9.toInt()
-    val blue: Int get() = 0xFF72D3A0.toInt()
-    val silver: Int get() = if (darkMode) 0xFFB7C9C0.toInt() else 0xFF527564.toInt()
-    val muted: Int get() = if (darkMode) 0xFF9BAEAA.toInt() else 0xFF71877A.toInt()
+    val blue: Int get() = 0xFF72BDFF.toInt()
+    val silver: Int get() = if (darkMode) 0xFFB8D9F5.toInt() else 0xFF52718C.toInt()
+    val muted: Int get() = if (darkMode) 0xFF9CBAD3.toInt() else 0xFF71879B.toInt()
     val white: Int get() = if (darkMode) 0xFFF3F7F5.toInt() else 0xFF172B42.toInt()
 }
 
