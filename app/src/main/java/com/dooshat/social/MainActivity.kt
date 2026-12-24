@@ -1787,12 +1787,13 @@ class MainActivity : Activity() {
 
         if (signedInUser != null) {
             db.collection("adminAnnouncements")
-                .whereEqualTo("active", true)
                 .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
-                .limit(1).get()
+                .limit(20).get()
                 .addOnSuccessListener { announcements ->
                     if (auth.currentUser?.uid != signedInUser.uid) return@addOnSuccessListener
-                    val announcement = announcements.documents.firstOrNull() ?: return@addOnSuccessListener
+                    val announcement = announcements.documents.firstOrNull {
+                        it.getBoolean("active") == true
+                    } ?: return@addOnSuccessListener
                     val banner = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
                         setPadding(dp(13), dp(10), dp(13), dp(10))
