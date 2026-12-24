@@ -1,8 +1,11 @@
 # DOOSHAT assets
 
-- `admin-icons/`: branded SVG icon set used by the administration portal.
+- `admin-icons/`: branded SVG icons used by the administration portal.
 - `ui-icons/`: general interface SVG icons grouped separately.
-- `dooshat-logo-black.png` and `dooshat-logo-white.png`: official site/app brand marks.
-- Android native drawable resources live under `app/src/main/res/drawable/` and `drawable-nodpi/`.
+- `uploads/`: original uploaded JPG/PNG media, preserved without changing file contents.
+- `archives/`: original ZIP design/icon archives.
+- `dooshat-logo-black.png` and `dooshat-logo-white.png`: official website/app brand marks.
 
-Keep new admin imagery in `admin-icons/` and general interface artwork in `ui-icons/`.
+Android-native drawable resources remain under `app/src/main/res/drawable/` and `drawable-nodpi/`.
+
+Keep new administration artwork in `admin-icons/`, general interface artwork in `ui-icons/`, and uploaded photos in `uploads/`.
