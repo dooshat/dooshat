@@ -57,6 +57,7 @@ class StoryActivity : Activity() {
     private var musicTimeLabel: TextView? = null
     private var musicPreviewButton: TextView? = null
     private var musicProgressRunnable: Runnable? = null
+    private var musicBanner: View? = null
     private var previewOverlay: TextView? = null
     private var overlayX = 0.5f
     private var overlayY = 0.5f
@@ -603,7 +604,38 @@ class StoryActivity : Activity() {
         tool("نشر", "✓") { save() }
         toolbarScroll.addView(toolbar)
         root.addView(toolbarScroll, LinearLayout.LayoutParams(-1, dp(70)))
-        musicInfo?.let { root.addView(it, LinearLayout.LayoutParams(-1, dp(30))) }
+        musicInfo?.let { root.addView(it, LinearLayout.LayoutParams(-1, dp(26))) }
+        val audioBanner = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            background = GradientDrawable().apply { setColor(0xFFE5F1FC.toInt()); cornerRadius = dp(18).toFloat() }
+            visibility = if (musicUri != null || !musicUrl.isNullOrBlank()) View.VISIBLE else View.GONE
+        }
+        val audioHeader = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        musicPreviewButton = TextView(this).apply {
+            text = "▶"; textSize = 18f; gravity = Gravity.CENTER; setTextColor(0xFF17466D.toInt())
+            setOnClickListener { toggleMusicPreview() }
+        }
+        audioHeader.addView(musicPreviewButton, LinearLayout.LayoutParams(dp(36), dp(30)))
+        audioHeader.addView(label("المقطع الصوتي", 12f, 0xFF17466D.toInt(), true), LinearLayout.LayoutParams(0, dp(30), 1f))
+        musicTimeLabel = label("00:00 / " + formatDuration(musicDurationMs), 11f, 0xFF42617C.toInt())
+        audioHeader.addView(musicTimeLabel)
+        audioBanner.addView(audioHeader)
+        musicSeekBar = SeekBar(this).apply {
+            max = 15000
+            progressTintList = android.content.res.ColorStateList.valueOf(0xFF287FC0.toInt())
+            thumbTintList = android.content.res.ColorStateList.valueOf(0xFF287FC0.toInt())
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {
+                    if (fromUser) musicTimeLabel?.text = formatDuration(value) + " / " + formatDuration(musicDurationMs)
+                }
+                override fun onStartTrackingTouch(bar: SeekBar?) {}
+                override fun onStopTrackingTouch(bar: SeekBar?) { if (bar != null) seekMusicPreview(bar.progress) }
+            })
+        }
+        audioBanner.addView(musicSeekBar, LinearLayout.LayoutParams(-1, dp(26)))
+        musicBanner = audioBanner
+        root.addView(audioBanner, LinearLayout.LayoutParams(-1, dp(68)).apply { topMargin = dp(2); bottomMargin = dp(2) })
         root.addView(btn("رجوع إلى القصص") { dashboard() }, LinearLayout.LayoutParams(-1, dp(40)))
     }
 
@@ -798,6 +830,8 @@ class StoryActivity : Activity() {
             if (!mime.startsWith("audio/")) { toast("اختار ملف صوتي"); return }
             musicUri = uri; musicUrl = null
             musicStartMs = 0
+            musicSeekBar?.progress = 0
+            musicBanner?.visibility = View.VISIBLE
             musicInfo?.text = "تم اختيار الأغنية — حدد الجزء المطلوب (15 ثانية)"
             showMusicTrimDialog(uri)
         }
@@ -860,6 +894,58 @@ class StoryActivity : Activity() {
             }
         }
         dialog.show()
+    }
+
+    private fun toggleMusicPreview() {
+        try {
+            val current = previewMusicPlayer
+            if (current != null && current.isPlaying) {
+                current.pause(); musicPreviewButton?.text = "▶"; return
+            }
+            if (current != null && current.currentPosition > 0) {
+                current.start(); musicPreviewButton?.text = "Ⅱ"; startMusicProgress(); return
+            }
+            val uri = musicUri
+            val remote = musicUrl
+            if (uri == null && remote.isNullOrBlank()) { toast("اختار أغنية الأول"); return }
+            val player = MediaPlayer()
+            previewMusicPlayer = player
+            if (uri != null) player.setDataSource(this, uri) else player.setDataSource(remote!!)
+            player.setOnPreparedListener { mp ->
+                val startAt = musicStartMs.coerceAtMost((mp.duration - 500).coerceAtLeast(0))
+                mp.seekTo(startAt); mp.setVolume(0.85f, 0.85f); mp.start()
+                musicPreviewButton?.text = "Ⅱ"; startMusicProgress()
+            }
+            player.setOnCompletionListener { musicPreviewButton?.text = "▶" }
+            player.prepareAsync()
+        } catch (_: Exception) { toast("تعذر تشغيل المقطع الصوتي") }
+    }
+
+    private fun seekMusicPreview(offsetMs: Int) {
+        val player = previewMusicPlayer ?: return
+        try {
+            player.seekTo(musicStartMs + offsetMs)
+            if (!player.isPlaying) { player.start(); musicPreviewButton?.text = "Ⅱ"; startMusicProgress() }
+        } catch (_: Exception) {}
+    }
+
+    private fun startMusicProgress() {
+        musicProgressRunnable?.let { audioHandler.removeCallbacks(it) }
+        musicProgressRunnable = object : Runnable {
+            override fun run() {
+                val player = previewMusicPlayer ?: return
+                try {
+                    val elapsed = (player.currentPosition - musicStartMs).coerceAtLeast(0)
+                    musicSeekBar?.progress = elapsed.coerceAtMost(musicDurationMs)
+                    musicTimeLabel?.text = formatDuration(elapsed) + " / " + formatDuration(musicDurationMs)
+                    if (elapsed >= musicDurationMs) {
+                        player.pause(); player.seekTo(musicStartMs); musicPreviewButton?.text = "▶"; return
+                    }
+                } catch (_: Exception) { return }
+                audioHandler.postDelayed(this, 180)
+            }
+        }
+        audioHandler.post(musicProgressRunnable!!)
     }
 
     private fun previewMusicSegment(uri: Uri, startMs: Int, lengthMs: Int) {
