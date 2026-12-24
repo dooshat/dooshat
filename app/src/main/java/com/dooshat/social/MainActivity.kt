@@ -2796,33 +2796,105 @@ class MainActivity : Activity() {
     private data class ChatTheme(val background: Int, val mine: Int, val theirs: Int, val text: Int)
 
     private fun chatSettingsDialog(chatId: String, isGroup: Boolean) {
-        val themes = arrayOf("الافتراضي", "أزرق ليلي", "بنفسجي", "أخضر")
-        val current = getSharedPreferences("dooshat_chat_themes", MODE_PRIVATE).getInt(chatId, 0)
-        android.app.AlertDialog.Builder(this)
-            .setTitle(if (isGroup) "إعدادات المجموعة" else "إعدادات المحادثة الخاصة")
-            .setItems(arrayOf("تغيير مظهر المحادثة", "إدارة الرسائل", "الخصوصية والوسائط")) { _, choice ->
-                when (choice) {
-                    0 -> if (isGroup) android.app.AlertDialog.Builder(this)
-                        .setTitle("اختار مظهر المحادثة")
-                        .setSingleChoiceItems(themes, current) { dialog, which ->
-                            getSharedPreferences("dooshat_chat_themes", MODE_PRIVATE).edit().putInt(chatId, which).apply()
-                            dialog.dismiss()
-                            toast("تم تغيير مظهر المجموعة")
-                            db.collection("groups").document(chatId).get().addOnSuccessListener { doc ->
-                                openGroupChat(chatId, doc.getString("name") ?: "مجموعة")
-                            }
-                        }.setNegativeButton("إلغاء", null).show()
-                    else chatWallpaperDialog(chatId)
-                    1 -> android.app.AlertDialog.Builder(this)
-                        .setTitle("إدارة الرسائل")
-                        .setMessage("لحذف رسالة أرسلتها لدى الطرفين، اضغط ضغطة مطولة على الرسالة ثم اختر «حذف لدى الجميع». ستظهر عبارة «تم حذف هذه الرسالة» دون إظهار المحتوى.")
-                        .setPositiveButton("حسنًا", null).show()
-                    2 -> android.app.AlertDialog.Builder(this)
-                        .setTitle("الخصوصية والوسائط")
-                        .setMessage("تُعرض الرسائل داخل هذه المحادثة للمشاركين فيها فقط. دعم إرسال الصور والرسائل الصوتية سيتم تفعيله في تحديث مستقل.")
-                        .setPositiveButton("حسنًا", null).show()
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = GradientDrawable().apply {
+                setColor(if (C.darkMode) 0xFF182A3A.toInt() else 0xFFF7FAFF.toInt())
+                cornerRadius = dp(24).toFloat()
+                setStroke(dp(1), if (C.darkMode) 0xFF38536B.toInt() else 0xFFD9E7F5.toInt())
+            }
+            elevation = dp(18).toFloat()
+        }
+        val popup = android.widget.PopupWindow(panel, dp(300), -2, true).apply {
+            isOutsideTouchable = true
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            elevation = dp(18).toFloat()
+        }
+        panel.addView(txt(if (isGroup) "إعدادات المجموعة" else "إعدادات المحادثة الخاصة", 17f, C.blue, true)
+            .apply { setPadding(dp(6), dp(2), dp(6), dp(10)) })
+        fun option(icon: String, title: String, action: () -> Unit) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), 0, dp(12), 0)
+                background = GradientDrawable().apply {
+                    setColor(if (C.darkMode) 0xFF263B4E.toInt() else 0xFFEAF3FC.toInt())
+                    cornerRadius = dp(16).toFloat()
                 }
-            }.setNegativeButton("إغلاق", null).show()
+                setOnClickListener { popup.dismiss(); action() }
+            }
+            row.addView(txt(icon, 21f, C.blue), LinearLayout.LayoutParams(dp(38), dp(46)))
+            row.addView(txt(title, 13f, if (C.darkMode) C.white else 0xFF18365F.toInt(), true),
+                LinearLayout.LayoutParams(0, dp(46), 1f))
+            panel.addView(row, LinearLayout.LayoutParams(-1, dp(46)).apply { bottomMargin = dp(7) })
+        }
+        option("🎨", "تغيير مظهر المحادثة") {
+            if (isGroup) {
+                val themes = arrayOf("الافتراضي", "أزرق ليلي", "بنفسجي", "أخضر")
+                val current = getSharedPreferences("dooshat_chat_themes", MODE_PRIVATE).getInt(chatId, 0)
+                android.app.AlertDialog.Builder(this).setTitle("اختار مظهر المجموعة")
+                    .setSingleChoiceItems(themes, current) { dialog, which ->
+                        getSharedPreferences("dooshat_chat_themes", MODE_PRIVATE).edit().putInt(chatId, which).apply()
+                        dialog.dismiss()
+                        toast("تم تغيير مظهر المجموعة")
+                        db.collection("groups").document(chatId).get().addOnSuccessListener { doc ->
+                            openGroupChat(chatId, doc.getString("name") ?: "مجموعة")
+                        }
+                    }.setNegativeButton("إلغاء", null).show()
+            } else chatWallpaperDialog(chatId)
+        }
+        option("🗑", "إدارة الرسائل") {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("إدارة الرسائل")
+                .setMessage("لحذف رسالة أرسلتها لدى الطرفين، اضغط ضغطة مطولة على الرسالة ثم اختر «حذف لدى الجميع».")
+                .setPositiveButton("حسنًا", null).show()
+        }
+        option("🔒", "الخصوصية والوسائط") {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("الخصوصية والوسائط")
+                .setMessage("الرسائل داخل هذه المحادثة تظهر للمشاركين فيها فقط.")
+                .setPositiveButton("حسنًا", null).show()
+        }
+        popup.showAtLocation(window.decorView, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, 0, dp(92))
+    }
+
+    private fun showChatEmojiBar(input: EditText) {
+        val emojis = arrayOf("😀","😂","🥰","😍","😘","😊","😭","😎","👍","❤️","🔥","🙏","🎉","😅","🤔","👏","💙","🤣","🙌","✨")
+        val strip = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            background = GradientDrawable().apply {
+                setColor(if (C.darkMode) 0xFF182A3A.toInt() else 0xFFF5F9FF.toInt())
+                cornerRadius = dp(24).toFloat()
+                setStroke(dp(1), if (C.darkMode) 0xFF38536B.toInt() else 0xFFD9E7F5.toInt())
+            }
+            elevation = dp(16).toFloat()
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(7), dp(5), dp(7), dp(5))
+        }
+        emojis.forEach { emoji ->
+            row.addView(TextView(this).apply {
+                text = emoji
+                textSize = 25f
+                gravity = Gravity.CENTER
+                setOnClickListener {
+                    val position = input.selectionStart.coerceAtLeast(0)
+                    input.text.insert(position, emoji)
+                    input.requestFocus()
+                }
+            }, LinearLayout.LayoutParams(dp(44), dp(48)))
+        }
+        strip.addView(row)
+        android.widget.PopupWindow(strip, -1, dp(60), true).apply {
+            isOutsideTouchable = true
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            elevation = dp(16).toFloat()
+            showAtLocation(window.decorView, Gravity.BOTTOM, 0, dp(145))
+        }
     }
 
     private fun groupSettingsDialog(groupId: String) {
@@ -4395,15 +4467,7 @@ class MainActivity : Activity() {
                 } else false
             }
         }
-        emojiButton.setOnClickListener {
-            val choices = arrayOf("😀","😂","🥰","😍","😘","😊","😭","😎","👍","❤️","🔥","🙏","🎉","😅","🤔","👏")
-            android.app.AlertDialog.Builder(this@MainActivity)
-                .setTitle("اختار إيموجي")
-                .setItems(choices) { _, which ->
-                    val pos = input.selectionStart.coerceAtLeast(0)
-                    input.text.insert(pos, choices[which])
-                }.show()
-        }
+        emojiButton.setOnClickListener { showChatEmojiBar(input) }
         composer.addView(input, LinearLayout.LayoutParams(0, dp(46), 1f))
         val attachButton = iconImage("ic_share", 25, 0xFF173B69.toInt()).apply {
             setPadding(dp(7), dp(7), dp(7), dp(7))
