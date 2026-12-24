@@ -5060,23 +5060,34 @@ class MainActivity : Activity() {
         root.addView(txt(user.phoneNumber ?: "حساب DOOSHAT", 14f, C.silver).apply { setPadding(0, dp(8), 0, dp(18)) })
         root.addView(action("عرض ملفي الشخصي") { profileScreen(user.uid) }, LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(10) })
         root.addView(action("الإعدادات والخصوصية") { settingsScreen() }, LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(10) })
-        db.collection("admins").document(user.uid).get().addOnSuccessListener { doc ->
-            if (doc.exists() && doc.getBoolean("active") == true) {
-                root.addView(action("مركز إدارة ودعم DOOSHAT") { adminScreen() },
-                    LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(10) })
-                if (doc.getString("role") == "super_admin") {
-                    root.addView(action("إرسال إشعار تجريبي للأجهزة") { sendAdminTestUpdateNotification() },
-                        LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(10) })
-                }
-            }
-        }
         root.addView(action("تسجيل الخروج") {
             android.app.AlertDialog.Builder(this).setTitle("تسجيل الخروج")
                 .setMessage("هل أنت متأكد أنك تريد تسجيل الخروج؟")
                 .setNegativeButton("لا", null)
                 .setPositiveButton("نعم") { _, _ -> auth.signOut(); screenStack.clear(); loginScreen(); toast("تم تسجيل الخروج") }
                 .show()
-        }, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(12) }); showScreen(root)
+        }, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(12) })
+        // Keep administration tools in a separate, lower section so the account menu stays uncluttered.
+        val adminEntry = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(24), 0, dp(8))
+        }
+        adminEntry.addView(txt("إدارة المنصة", 13f, C.muted, true))
+        adminEntry.addView(action("مركز إدارة ودعم DOOSHAT") { adminScreen() },
+            LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(9) })
+        root.addView(adminEntry)
+        db.collection("admins").document(user.uid).get().addOnSuccessListener { doc ->
+            if (doc.exists() && doc.getBoolean("active") == true) {
+                adminEntry.visibility = View.VISIBLE
+                if (doc.getString("role") == "super_admin") {
+                    adminEntry.addView(action("اختبار إشعارات التحديث") { sendAdminTestUpdateNotification() },
+                        LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+                }
+            } else {
+                adminEntry.visibility = View.GONE
+            }
+        }.addOnFailureListener { adminEntry.visibility = View.GONE }
+        showScreen(root)
     }
 
     private fun settingsScreen() {
@@ -5379,14 +5390,58 @@ class MainActivity : Activity() {
                     accountScreen()
                     return@addOnSuccessListener
                 }
-                val portal = "https://dooshat.github.io/dooshat/admin/"
-                try {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(portal)))
-                } catch (_: Exception) {
-                    toast("تعذر فتح مركز الإدارة")
+                val isSuperAdmin = admin.getString("role") == "super_admin"
+                val root = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(18), dp(12), dp(18), dp(22))
+                    setBackgroundColor(C.bg)
                 }
+                root.addView(homeShortcut())
+                root.addView(action("رجوع إلى حسابي") { accountScreen() },
+                    LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+                root.addView(txt("مركز إدارة DOOSHAT", 25f, C.white, true).apply {
+                    setPadding(0, dp(22), 0, dp(5))
+                })
+                root.addView(txt("لوحة منظمة لإدارة المنصة ومراجعة المحتوى والمستخدمين.", 13f, C.silver).apply {
+                    setPadding(0, 0, 0, dp(18))
+                })
+                fun section(title: String, description: String, icon: String) {
+                    val card = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(15), dp(13), dp(15), dp(13))
+                        background = shape(C.panel, C.panel, 16)
+                        isClickable = true
+                        isFocusable = true
+                        setOnClickListener { openAdminWebPortal() }
+                    }
+                    card.addView(txt(icon + "  " + title, 16f, C.white, true))
+                    card.addView(txt(description, 11f, C.silver).apply { setPadding(0, dp(5), 0, 0) })
+                    root.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+                }
+                section("المستخدمون والحسابات", "عرض الحسابات وصورها وحالاتها وإجراءات الإشراف.", "👥")
+                section("المنشورات والتعليقات", "مراجعة المحتوى والتعامل مع المخالفات.", "▤")
+                section("معرض الصور والوسائط", "مراجعة صور الملفات الشخصية والأغلفة والمنشورات.", "▧")
+                section("البلاغات والدعم", "متابعة البلاغات وطلبات المساعدة.", "⚑")
+                section("إعلانات وأخبار DOOSHAT", "إدارة الإعلانات والتحديثات الرسمية.", "✦")
+                section("سجل الإدارة والحماية", "متابعة إجراءات الإدارة وصلاحيات الوصول.", "◇")
+                root.addView(action("فتح لوحة التحكم المتقدمة") { openAdminWebPortal() },
+                    LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(5) })
+                if (isSuperAdmin) {
+                    root.addView(action("اختبار إشعارات التحديث") { sendAdminTestUpdateNotification() },
+                        LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(9) })
+                }
+                showScreen(root)
             }
             .addOnFailureListener { toast("تعذر التحقق من صلاحيات الأدمن") }
+    }
+
+    private fun openAdminWebPortal() {
+        val portal = "https://dooshat.github.io/dooshat/admin/"
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(portal)))
+        } catch (_: Exception) {
+            toast("تعذر فتح لوحة التحكم")
+        }
     }
 
     private fun createPostScreen() {
