@@ -5272,8 +5272,34 @@ class MainActivity : Activity() {
                 settings.javaScriptCanOpenWindowsAutomatically = true
                 settings.loadWithOverviewMode = true
                 settings.useWideViewPort = true
+                settings.databaseEnabled = true
+                settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
+                settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                android.webkit.CookieManager.getInstance().setAcceptCookie(true)
+                android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                 webChromeClient = android.webkit.WebChromeClient()
-                webViewClient = android.webkit.WebViewClient()
+                webViewClient = object : android.webkit.WebViewClient() {
+                    override fun onReceivedError(
+                        view: android.webkit.WebView?,
+                        request: android.webkit.WebResourceRequest?,
+                        error: android.webkit.WebResourceError?
+                    ) {
+                        super.onReceivedError(view, request, error)
+                        if (request?.isForMainFrame == true) {
+                            android.util.Log.e("DOOSHAT_YOUTUBE", "WebView error: ${error?.description}")
+                        }
+                    }
+                    override fun onReceivedHttpError(
+                        view: android.webkit.WebView?,
+                        request: android.webkit.WebResourceRequest?,
+                        errorResponse: android.webkit.WebResourceResponse?
+                    ) {
+                        super.onReceivedHttpError(view, request, errorResponse)
+                        if (request?.isForMainFrame == true) {
+                            android.util.Log.e("DOOSHAT_YOUTUBE", "HTTP error: ${errorResponse?.statusCode}")
+                        }
+                    }
+                }
                 addJavascriptInterface(object {
                     @android.webkit.JavascriptInterface
                     fun onEnded() {
@@ -5306,8 +5332,8 @@ class MainActivity : Activity() {
                     document.head.appendChild(tag);
                     function onYouTubeIframeAPIReady(){
                       player=new YT.Player("player",{
-                        width:"100%",height:"100%",videoId:"${story.id}",
-                        playerVars:{autoplay:${auto},playsinline:1,controls:1,rel:0,modestbranding:1,iv_load_policy:3},
+                        width:"100%",height:"100%",videoId:"${story.id}",host:"https://www.youtube.com",
+                        playerVars:{autoplay:${auto},playsinline:1,controls:1,rel:0,modestbranding:1,iv_load_policy:3,enablejsapi:1,origin:"https://dooshat.github.io"},
                         events:{
                           onReady:function(e){
                             try{
