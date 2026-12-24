@@ -2454,23 +2454,51 @@ class MainActivity : Activity() {
     }
 
     private fun showReactionPicker(postId: String, button: TextView) {
-        val labels = arrayOf("👍 لايك", "❤️ حب", "😂 ضحك", "😮 اندهاش", "😢 حزن", "😡 غضب")
         val values = arrayOf("like", "love", "haha", "wow", "sad", "angry")
-        android.app.AlertDialog.Builder(this)
-            .setTitle("اختار تفاعلك")
-            .setItems(labels) { _, which -> applyPostReaction(postId, button, values[which]) }
-            .show()
+        val emojis = arrayOf("👍", "❤️", "😂", "😮", "😢", "😡")
+        val bubble = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(7), dp(5), dp(7), dp(5))
+            background = GradientDrawable().apply {
+                setColor(if (C.darkMode) 0xFF172B40.toInt() else Color.WHITE)
+                cornerRadius = dp(30).toFloat()
+                setStroke(dp(1), if (C.darkMode) 0xFF46617D.toInt() else 0xFFD7E4F2.toInt())
+            }
+            elevation = dp(16).toFloat()
+        }
+        val popup = android.widget.PopupWindow(bubble, dp(292), dp(58), true).apply {
+            isOutsideTouchable = true
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            elevation = dp(16).toFloat()
+            animationStyle = android.R.style.Animation_Dialog
+        }
+        emojis.forEachIndexed { index, emoji ->
+            bubble.addView(TextView(this).apply {
+                text = emoji
+                textSize = 25f
+                gravity = Gravity.CENTER
+                setOnClickListener {
+                    popup.dismiss()
+                    applyPostReaction(postId, button, values[index])
+                }
+            }, LinearLayout.LayoutParams(0, dp(46), 1f))
+        }
+        // Closing the bubble without selecting an emoji performs no action.
+        button.post {
+            if (button.isAttachedToWindow) {
+                popup.showAsDropDown(button, 0, -dp(70), Gravity.CENTER_HORIZONTAL)
+            }
+        }
     }
 
     private fun toggleLike(postId: String, button: TextView) {
         val user = auth.currentUser ?: run { loginScreen(); return }
         val ref = db.collection("posts").document(postId).collection("likes").document(user.uid)
         ref.get().addOnSuccessListener { doc ->
-            if (doc.exists()) ref.delete().addOnSuccessListener {
-                button.text = "♡"; button.textSize = 29f; button.setTextColor(C.muted)
-            }.addOnFailureListener { toast("تعذر إلغاء الإعجاب") }
+            if (doc.exists()) showReactionPicker(postId, button)
             else applyPostReaction(postId, button, "love")
-        }.addOnFailureListener { toast("تعذر التحقق من الإعجاب") }
+        }.addOnFailureListener { toast("تعذر التحقق من التفاعل: ${it.localizedMessage ?: "خطأ غير معروف"}") }
     }
 
     private fun commentsDialog(postId: String) {
