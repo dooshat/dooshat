@@ -195,11 +195,34 @@ class MainActivity : Activity() {
             else setContentView(previous)
             return
         }
-        if (authOrNull() != null) {
-            home()
+        val currentUser = authOrNull()?.currentUser
+        if (currentUser != null) {
+            if (!hasRealSignIn(currentUser)) {
+                authOrNull()?.signOut()
+                screenStack.clear()
+                loginScreen()
+                return
+            }
+            db.collection("users").document(currentUser.uid).get()
+                .addOnSuccessListener { profile ->
+                    screenStack.clear()
+                    if (profile.getBoolean("profileComplete") == true) home() else profileScreen()
+                }
+                .addOnFailureListener {
+                    screenStack.clear()
+                    loginScreen()
+                    toast("تعذر التحقق من ملفك؛ سجّل الدخول مرة أخرى")
+                }
             return
         }
         super.onBackPressed()
+    }
+
+    private fun hasRealSignIn(user: com.google.firebase.auth.FirebaseUser): Boolean {
+        if (user.isAnonymous) return false
+        val providers = user.providerData.map { it.providerId }
+        return providers.any { it == "password" || it == "google.com" || it == "phone" } &&
+            (!user.email.isNullOrBlank() || !user.phoneNumber.isNullOrBlank())
     }
 
     private fun authOrNull(): FirebaseAuth? = if (::auth.isInitialized) auth else null
@@ -926,18 +949,34 @@ class MainActivity : Activity() {
         window.navigationBarColor = C.bg
         screenStack.clear()
         val current = auth.currentUser
-        if (current != null) checkProfile() else loginScreen()
+        if (current != null && hasRealSignIn(current)) checkProfile()
+        else {
+            if (current != null) auth.signOut()
+            loginScreen()
+        }
     }
 
     private fun checkProfile() {
         val user = auth.currentUser ?: run { loginScreen(); return }
+        if (!hasRealSignIn(user)) {
+            auth.signOut()
+            screenStack.clear()
+            loginScreen()
+            toast("لازم تسجل الدخول ببريد أو Google أو رقم هاتف موثّق")
+            return
+        }
         registerFcmDevice()
         requestNotificationPermissionIfNeeded()
         db.collection("users").document(user.uid).get()
             .addOnSuccessListener { doc ->
+                if (auth.currentUser?.uid != user.uid) return@addOnSuccessListener
                 if (doc.exists() && doc.getBoolean("profileComplete") == true) home() else profileScreen()
             }
-            .addOnFailureListener { toast("تعذر تحميل بيانات الحساب"); profileScreen() }
+            .addOnFailureListener {
+                screenStack.clear()
+                loginScreen()
+                toast("تعذر التحقق من ملف الحساب؛ حاول تسجيل الدخول مرة أخرى")
+            }
     }
 
     private fun loginScreen() {
@@ -3618,7 +3657,28 @@ class MainActivity : Activity() {
     }
 
     private fun sendChatPayload(chatId: String, recipientUid: String, text: String, extra: Map<String, Any>, done: (() -> Unit)? = null) {
-        val user = auth.currentUser ?: return
+        val user = auth.currentUser
+        if (user == null || !hasRealSignIn(user)) {
+            auth.signOut()
+            screenStack.clear()
+            loginScreen()
+            toast("لن تتمكن من إرسال رسائل قبل تسجيل الدخول بحساب حقيقي")
+            return
+        }
+        db.collection("users").document(user.uid).get()
+            .addOnSuccessListener { profile ->
+                if (auth.currentUser?.uid != user.uid || profile.getBoolean("profileComplete") != true) {
+                    screenStack.clear()
+                    profileScreen()
+                    toast("كمّل ملفك الشخصي قبل إرسال الرسائل")
+                    return@addOnSuccessListener
+                }
+                performChatPayload(user, chatId, recipientUid, text, extra, done)
+            }
+            .addOnFailureListener { toast("تعذر التحقق من حسابك؛ لم تُرسل الرسالة") }
+    }
+
+    private fun performChatPayload(user: com.google.firebase.auth.FirebaseUser, chatId: String, recipientUid: String, text: String, extra: Map<String, Any>, done: (() -> Unit)?) {
         val preview = when (extra["mediaType"]) {
             "image" -> "📷 صورة"
             "audio" -> "🎙 رسالة صوتية"
