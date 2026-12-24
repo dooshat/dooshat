@@ -594,7 +594,7 @@ class MainActivity : Activity() {
         if (C.darkMode) R.drawable.dooshat_logo_black else R.drawable.dooshat_logo_white
 
     private fun splash() {
-        val dark = C.darkMode
+        val sky = 0xFF72BDFF.toInt()
         window.setFlags(
             android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN,
             android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN
@@ -604,16 +604,167 @@ class MainActivity : Activity() {
             View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
         )
-        val root = FrameLayout(this).apply {
-            setBackgroundColor(if (dark) Color.BLACK else Color.WHITE)
+        val screenH = resources.displayMetrics.heightPixels.toFloat()
+        val screenW = resources.displayMetrics.widthPixels.toFloat()
+        val root = FrameLayout(this).apply { setBackgroundColor(sky) }
+
+        root.addView(View(this).apply {
+            setBackgroundColor(0x33708AA0)
+        }, FrameLayout.LayoutParams(-1, dp(2), Gravity.BOTTOM).apply {
+            bottomMargin = (screenH * 0.13f).toInt()
+        })
+
+        val shadow = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(0x33203355)
+            }
+            alpha = 0.45f
         }
-        root.addView(ImageView(this).apply {
+        root.addView(shadow, FrameLayout.LayoutParams(dp(42), dp(9), Gravity.CENTER).apply {
+            topMargin = (screenH * 0.17f).toInt()
+        })
+
+        val logo = ImageView(this).apply {
             setImageResource(brandLogoResource())
             scaleType = ImageView.ScaleType.FIT_CENTER
-            adjustViewBounds = true
-        }, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
-        showScreen(root)
-        handler.postDelayed({ routeAfterSplash() }, 1800)
+            elevation = dp(8).toFloat()
+        }
+        root.addView(logo, FrameLayout.LayoutParams(dp(72), dp(72), Gravity.CENTER))
+        logo.translationX = -screenW / 2f - dp(90)
+        logo.translationY = screenH * 0.08f
+        logo.scaleX = 0.72f
+        logo.scaleY = 0.72f
+
+        val brand = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            alpha = 0f
+        }
+        brand.addView(txt("DOOSHAT", 42f, 0xFF101820.toInt(), true).apply {
+            gravity = Gravity.CENTER
+            letterSpacing = 0.08f
+        })
+        brand.addView(txt("CONNECT  ·  SHARE  ·  LIVE", 11f, 0xAA101820.toInt(), true).apply {
+            gravity = Gravity.CENTER
+            letterSpacing = 0.18f
+            setPadding(0, dp(8), 0, 0)
+        })
+        root.addView(brand, FrameLayout.LayoutParams(-1, dp(100), Gravity.TOP).apply {
+            topMargin = (screenH * 0.245f).toInt()
+        })
+
+        val loading = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            alpha = 0f
+        }
+        loading.addView(txt("جاري تجهيز دوشات...", 13f, 0xCC101820.toInt(), true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(11))
+        })
+        val track = FrameLayout(this).apply {
+            background = GradientDrawable().apply {
+                setColor(0x33708090)
+                cornerRadius = dp(20).toFloat()
+            }
+            clipToOutline = true
+        }
+        val fill = View(this).apply {
+            background = GradientDrawable().apply {
+                setColor(0xFF101820.toInt())
+                cornerRadius = dp(20).toFloat()
+            }
+            scaleX = 0f
+            pivotX = 0f
+        }
+        track.addView(fill, FrameLayout.LayoutParams(-1, -1, Gravity.RIGHT))
+        loading.addView(track, LinearLayout.LayoutParams(dp(230), dp(5)))
+        root.addView(loading, FrameLayout.LayoutParams(-1, dp(54), Gravity.TOP).apply {
+            topMargin = (screenH * 0.245f).toInt() + dp(112)
+        })
+
+        val done = txt("اكتمل التحميل", 12f, 0xAA101820.toInt(), true).apply {
+            gravity = Gravity.CENTER
+            alpha = 0f
+        }
+        root.addView(done, FrameLayout.LayoutParams(-1, dp(28), Gravity.TOP).apply {
+            topMargin = (screenH * 0.245f).toInt() + dp(168)
+        })
+        showScreen(root, false)
+
+        val journey = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 5350
+            interpolator = LinearInterpolator()
+            addUpdateListener { animator ->
+                val p = animator.animatedValue as Float
+                logo.translationX = (-screenW / 2f - dp(90)) * (1f - p)
+                logo.translationY = screenH * (0.08f - 0.42f * ((p - 0.68f).coerceAtLeast(0f) / 0.32f))
+                val scale = if (p < 0.7f) 0.72f + p * 0.38f else 0.986f + ((p - 0.7f) / 0.3f) * 1.16f
+                logo.scaleX = scale
+                logo.scaleY = scale
+                logo.rotation = if (p < 0.7f) p * 8f else 8f + ((p - 0.7f) / 0.3f) * 352f
+                shadow.alpha = (0.42f * (1f - p)).coerceAtLeast(0f)
+                shadow.scaleX = 1f - p * 0.65f
+            }
+        }
+        journey.start()
+        handler.postDelayed({ brand.animate().alpha(1f).setDuration(650).start() }, 5250)
+        handler.postDelayed({
+            loading.animate().alpha(1f).setDuration(450).start()
+            fill.pivotX = track.width.toFloat()
+            fill.animate().scaleX(1f).setDuration(2100).setInterpolator(android.view.animation.AccelerateDecelerateInterpolator()).start()
+        }, 5750)
+        handler.postDelayed({ done.animate().alpha(1f).setDuration(350).start() }, 8000)
+        handler.postDelayed({ routeAfterSplash() }, 8450)
+    }
+
+    private fun showWelcomeScreen() {
+        val sky = 0xFF72BDFF.toInt()
+        val root = FrameLayout(this).apply { setBackgroundColor(sky) }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(24), dp(24), dp(24), dp(28))
+        }
+        content.addView(txt("أهلاً بك في مجتمع", 24f, 0xFF101820.toInt(), true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(4))
+        })
+        val stampArea = FrameLayout(this)
+        val word = txt("دوشات", 43f, 0xFF101820.toInt(), true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(62), 0, 0)
+        }
+        stampArea.addView(word, FrameLayout.LayoutParams(-1, -1))
+        val stamp = OrbitLogoView(this).apply {
+            scaleX = 0.25f
+            scaleY = 0.25f
+            rotation = -32f
+            translationY = -dp(135).toFloat()
+            elevation = dp(12).toFloat()
+        }
+        stampArea.addView(stamp, FrameLayout.LayoutParams(dp(112), dp(112), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        content.addView(stampArea, LinearLayout.LayoutParams(-1, dp(178)).apply {
+            topMargin = dp(2)
+            bottomMargin = dp(16)
+        })
+        content.addView(txt("مكانك بين أصحابك.. شارك لحظاتك وابدأ حكايتك.", 14f, 0xCC101820.toInt()).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(28))
+        })
+        val start = action("ابدأ") {
+            getSharedPreferences("dooshat_welcome", MODE_PRIVATE).edit()
+                .putString("welcome_shown_uid", auth.currentUser?.uid.orEmpty()).apply()
+            screenStack.clear()
+            home()
+        }
+        content.addView(start, LinearLayout.LayoutParams(-1, dp(54)))
+        root.addView(content, FrameLayout.LayoutParams(-1, -1))
+        showScreen(root, false)
+        stamp.animate().translationY(0f).rotation(0f).scaleX(1f).scaleY(1f)
+            .setStartDelay(260).setDuration(620)
+            .setInterpolator(android.view.animation.OvershootInterpolator(1.35f)).start()
     }
 
     private fun isEmailVerificationExempt(user: com.google.firebase.auth.FirebaseUser, callback: (Boolean) -> Unit) {
@@ -1323,7 +1474,7 @@ class MainActivity : Activity() {
             signupAvatarView = null
             signupAvatarPlaceholder = null
             toast("تم إنشاء حسابك بنجاح")
-            home()
+            showWelcomeScreen()
         }
          .addOnFailureListener { e -> if (e.message?.contains("USERNAME_TAKEN") == true) toast("اسم المستخدم محجوز") else toast("تعذر حفظ الحساب") }
     }
