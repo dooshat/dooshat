@@ -950,47 +950,85 @@ class StoryActivity : Activity() {
 
 
     private fun showPreview(uri: Uri, isVideo: Boolean) {
-        mediaStatus?.text = "جاري تجهيز المعاينة…"
-        io.execute {
-            try {
-                val bitmap = if (isVideo) {
-                    MediaMetadataRetriever().let { retriever ->
-                        try { retriever.setDataSource(this, uri); retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) }
-                        finally { try { retriever.release() } catch (_: Exception) {} }
-                    }
-                } else contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
-                runOnUiThread {
-                    mediaPreview?.setImageBitmap(bitmap)
-                    mediaStatus?.text = if (bitmap != null) {
-                        if (isVideo) "معاينة الفيديو — الصورة المعروضة هي أول إطار" else "معاينة الصورة — ستظهر كاملة عند النشر"
-                    } else "تعذر عرض المعاينة لهذا الملف"
-                }
-            } catch (e: Exception) {
-                runOnUiThread { mediaStatus?.text = "تعذر قراءة الصورة: " + (e.message ?: "خطأ غير معروف") }
+        if (isVideo) {
+            mediaPreview?.visibility = View.GONE
+            videoPreview?.visibility = View.VISIBLE
+            (videoPreview?.parent as? FrameLayout)?.let { frame ->
+                for (i in 0 until frame.childCount) if (frame.getChildAt(i) is LinearLayout) frame.getChildAt(i).visibility = View.VISIBLE
+            }
+            mediaStatus?.text = "الفيديو جاهز للمعاينة — شغّله واسحب الشريط للتنقل بالثواني"
+            videoPreview?.setVideoURI(uri)
+            videoPreview?.setOnPreparedListener { player ->
+                player.isLooping = true
+                videoTimeLabel?.text = "00:00 / " + formatDuration(player.duration)
+                player.start()
+                startVideoProgress()
+            }
+            videoPreview?.setOnCompletionListener { videoPreview?.seekTo(0); videoPreview?.start() }
+            videoPreview?.setOnErrorListener { _, _, _ -> mediaStatus?.text = "تعذر تشغيل الفيديو"; true }
+        } else {
+            try { videoPreview?.stopPlayback() } catch (_: Exception) {}
+            videoPreview?.visibility = View.GONE
+            mediaPreview?.visibility = View.VISIBLE
+            (videoPreview?.parent as? FrameLayout)?.let { frame ->
+                for (i in 0 until frame.childCount) if (frame.getChildAt(i) is LinearLayout) frame.getChildAt(i).visibility = View.GONE
+            }
+            mediaStatus?.text = "معاينة الصورة — جاهزة للتعديل"
+            io.execute {
+                try {
+                    val bitmap = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                    runOnUiThread { mediaPreview?.setImageBitmap(bitmap) }
+                } catch (_: Exception) { runOnUiThread { mediaStatus?.text = "تعذر قراءة الصورة" } }
             }
         }
     }
 
     private fun loadRemotePreview(url: String, isVideo: Boolean) {
-        mediaStatus?.text = "جاري تحميل معاينة الوسائط المحفوظة…"
+        if (isVideo) {
+            mediaPreview?.visibility = View.GONE
+            videoPreview?.visibility = View.VISIBLE
+            (videoPreview?.parent as? FrameLayout)?.let { frame ->
+                for (i in 0 until frame.childCount) if (frame.getChildAt(i) is LinearLayout) frame.getChildAt(i).visibility = View.VISIBLE
+            }
+            mediaStatus?.text = "معاينة الفيديو المحفوظ"
+            videoPreview?.setVideoURI(Uri.parse(url))
+            videoPreview?.setOnPreparedListener { player ->
+                player.isLooping = true
+                videoTimeLabel?.text = "00:00 / " + formatDuration(player.duration)
+                player.start()
+                startVideoProgress()
+            }
+            return
+        }
+        mediaPreview?.visibility = View.VISIBLE
+        videoPreview?.visibility = View.GONE
+        mediaStatus?.text = "جاري تحميل معاينة الصورة المحفوظة…"
         io.execute {
             try {
-                val bitmap = if (isVideo) {
-                    val temp = File(cacheDir, "story_preview_" + System.currentTimeMillis() + ".mp4")
-                    URL(url).openStream().use { input -> FileOutputStream(temp).use { input.copyTo(it) } }
-                    MediaMetadataRetriever().let { retriever ->
-                        try { retriever.setDataSource(temp.absolutePath); retriever.getFrameAtTime(0) }
-                        finally { try { retriever.release() } catch (_: Exception) {}; temp.delete() }
-                    }
-                } else URL(url).openStream().use { BitmapFactory.decodeStream(it) }
-                runOnUiThread {
-                    mediaPreview?.setImageBitmap(bitmap)
-                    mediaStatus?.text = if (bitmap != null) "معاينة الوسائط الحالية" else "تعذر تحميل المعاينة"
+                val bitmap = URL(url).openStream().use { BitmapFactory.decodeStream(it) }
+                runOnUiThread { mediaPreview?.setImageBitmap(bitmap); mediaStatus?.text = if (bitmap != null) "معاينة الصورة الحالية" else "تعذر تحميل المعاينة" }
+            } catch (_: Exception) { runOnUiThread { mediaStatus?.text = "تعذر تحميل المعاينة الحالية" } }
+        }
+    }
+
+    private fun formatDuration(ms: Int): String {
+        val seconds = ms.coerceAtLeast(0) / 1000
+        return String.format(java.util.Locale.US, "%02d:%02d", seconds / 60, seconds % 60)
+    }
+
+    private fun startVideoProgress() {
+        videoProgressRunnable?.let { audioHandler.removeCallbacks(it) }
+        videoProgressRunnable = object : Runnable {
+            override fun run() {
+                val player = videoPreview ?: return
+                if (player.duration > 0) {
+                    videoSeekBar?.progress = (player.currentPosition * 1000 / player.duration).coerceIn(0, 1000)
+                    videoTimeLabel?.text = formatDuration(player.currentPosition) + " / " + formatDuration(player.duration)
                 }
-            } catch (_: Exception) {
-                runOnUiThread { mediaStatus?.text = "تعذر تحميل المعاينة الحالية" }
+                audioHandler.postDelayed(this, 250)
             }
         }
+        audioHandler.post(videoProgressRunnable!!)
     }
 
     private fun save() {
