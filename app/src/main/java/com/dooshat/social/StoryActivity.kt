@@ -809,21 +809,27 @@ class StoryActivity : Activity() {
             val mime = contentResolver.getType(uri) ?: ""
             if (!mime.startsWith("image/") && !mime.startsWith("video/")) { toast("اختار صورة أو فيديو"); return }
             val isVideo = mime.startsWith("video/")
+            var detectedDuration = 0
             if (isVideo) {
                 val retriever = MediaMetadataRetriever()
                 try {
                     retriever.setDataSource(this, uri)
-                    val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-                    if (duration > 15000L) { toast("مدة فيديو الستوري لازم تكون 15 ثانية أو أقل"); return }
+                    detectedDuration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toIntOrNull() ?: 0
+                    if (detectedDuration <= 0) { toast("تعذر قراءة مدة الفيديو"); return }
                 } catch (_: Exception) {
-                    toast("تعذر التأكد من مدة الفيديو"); return
+                    toast("تعذر قراءة الفيديو. جرّب اختيار ملف MP4 من الجهاز"); return
                 } finally { try { retriever.release() } catch (_: Exception) {} }
             }
             mediaUri = uri
             mediaUrl = null
             mediaType = if (isVideo) "video" else "image"
+            if (isVideo) {
+                videoStartMs = 0
+                videoDurationMs = minOf(15000, detectedDuration)
+            }
             showPreview(uri, isVideo)
-            mediaStatus?.text = if (isVideo) "الفيديو شغال في المعاينة — استخدم الشريط للتنقل بالثواني" else "تم اختيار الصورة — جاهزة للتعديل"
+            mediaStatus?.text = if (isVideo) "الفيديو شغال في المعاينة — تقدر تحدد الجزء اللي هتنشره" else "تم اختيار الصورة — جاهزة للتعديل"
+            if (isVideo && detectedDuration > 15000) showVideoTrimDialog(detectedDuration)
             toast("تم اختيار الوسائط")
         } else if (requestCode == 7202) {
             val mime = contentResolver.getType(uri).orEmpty()
@@ -1099,6 +1105,44 @@ class StoryActivity : Activity() {
         }
     }
 
+    private fun showVideoTrimDialog(durationMs: Int) {
+        val clipMs = minOf(15000, durationMs).coerceAtLeast(1000)
+        val maxStart = ((durationMs - clipMs).coerceAtLeast(0) / 1000)
+        val info = TextView(this).apply { textSize = 13f; setTextColor(0xFF173B5B.toInt()); gravity = Gravity.CENTER }
+        val start = SeekBar(this).apply { max = maxStart; progress = (videoStartMs / 1000).coerceIn(0, maxStart) }
+        fun update() {
+            videoStartMs = start.progress * 1000
+            videoDurationMs = clipMs
+            info.text = "الجزء المحدد: " + formatDuration(videoStartMs) + " — " + formatDuration(videoStartMs + clipMs) +
+                "  •  المدة " + formatDuration(clipMs)
+        }
+        start.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) { update() }
+            override fun onStartTrackingTouch(bar: SeekBar?) {}
+            override fun onStopTrackingTouch(bar: SeekBar?) {}
+        })
+        update()
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(12), dp(18), dp(6))
+            addView(info, LinearLayout.LayoutParams(-1, dp(42)))
+            addView(start, LinearLayout.LayoutParams(-1, dp(46)))
+            addView(label("حرّك المؤشر لاختيار بداية الجزء. سيتم نشر المقطع المحدد فقط.", 12f, 0xFF54718B.toInt()))
+        }
+        AlertDialog.Builder(this).setTitle("قص الفيديو")
+            .setView(content)
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("اعتماد الجزء") { _, _ -> update(); mediaStatus?.text = "تم تحديد الجزء: " + formatDuration(videoStartMs) + " — " + formatDuration(videoStartMs + videoDurationMs) }
+            .show()
+    }
+
+    private fun applyVideoTrim(url: String): String {
+        if (mediaType != "video" || videoDurationMs <= 0) return url
+        val start = String.format(java.util.Locale.US, "%.3f", videoStartMs / 1000f)
+        val end = String.format(java.util.Locale.US, "%.3f", (videoStartMs + videoDurationMs) / 1000f)
+        return url.replace("/video/upload/", "/video/upload/so_$start,eo_$end/")
+    }
+
     private fun formatDuration(ms: Int): String {
         val seconds = ms.coerceAtLeast(0) / 1000
         return String.format(java.util.Locale.US, "%02d:%02d", seconds / 60, seconds % 60)
@@ -1128,7 +1172,8 @@ class StoryActivity : Activity() {
         toast("جاري رفع الوسائط…")
         io.execute {
             try {
-                val finalMedia = if (mediaUri != null) upload(mediaUri!!, mediaType) else mediaUrl!!
+                val uploadedMedia = if (mediaUri != null) upload(mediaUri!!, mediaType) else mediaUrl!!
+                val finalMedia = applyVideoTrim(uploadedMedia)
                 val finalMusic = if (musicUri != null) upload(musicUri!!, "audio") else musicUrl
                 db.collection("users").document(uid).get().addOnSuccessListener { profile ->
                     val now = Timestamp.now()
