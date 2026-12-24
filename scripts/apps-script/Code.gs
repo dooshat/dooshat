@@ -12,6 +12,13 @@ function doPost(e) {
   try {
     const body = JSON.parse((e && e.postData && e.postData.contents) || "{}");
     const idToken = String(body.idToken || "");
+    const action = String(body.action || "");
+    if (action === "admin_test_update") {
+      const callerUid = verifyFirebaseUser_(idToken);
+      if (!callerUid) return output({ok:false,error:"unauthorized"},401);
+      return sendAdminTestUpdate_(callerUid);
+    }
+
     const chatId = String(body.chatId || "");
     const messageId = String(body.messageId || "");
     if (!idToken || !chatId || !messageId) return output({ok:false,error:"missing_fields"},400);
@@ -75,6 +82,42 @@ function doPost(e) {
     console.error(err && err.stack ? err.stack : err);
     return output({ok:false,error:String(err && err.message || err)},500);
   }
+}
+
+
+/**
+ * Sends a clearly labeled test update notification.
+ * Access is restricted server-side to the active Firestore super_admin document.
+ */
+function sendAdminTestUpdate_(uid) {
+  const admin = firestoreGet_("admins/" + encodeURIComponent(uid));
+  const role = fieldString_(admin, "role");
+  const active = !!(admin.fields && admin.fields.active && admin.fields.active.booleanValue === true);
+  if (role !== "super_admin" || !active) return output({ok:false,error:"admin_only"},403);
+
+  const payload = {
+    message: {
+      topic: "dooshat_updates",
+      data: {
+        type: "app_update",
+        title: "اختبار إشعارات DOOSHAT",
+        body: "ده إشعار تجريبي للتأكد من وصول تنبيهات التحديث.",
+        targetId: "https://github.com/dooshat/dooshat/releases/latest"
+      },
+      android: {priority:"HIGH"}
+    }
+  };
+  const res = UrlFetchApp.fetch(FCM_SEND, {
+    method:"post", contentType:"application/json",
+    headers:{Authorization:"Bearer " + ScriptApp.getOAuthToken()},
+    payload:JSON.stringify(payload), muteHttpExceptions:true
+  });
+  const status = res.getResponseCode();
+  if (status < 200 || status >= 300) {
+    console.error("FCM test send failed: " + status + " " + res.getContentText());
+    return output({ok:false,error:"fcm_send_failed",status:status},502);
+  }
+  return output({ok:true,sent:true,type:"admin_test_update"});
 }
 
 function verifyFirebaseUser_(idToken) {
