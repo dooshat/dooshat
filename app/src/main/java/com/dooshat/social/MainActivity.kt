@@ -224,24 +224,26 @@ class MainActivity : Activity() {
             else registerReceiver(inAppMessageReceiver, filter)
             inAppMessageReceiverRegistered = true
         }
-        if (::auth.isInitialized && ::db.isInitialized && auth.currentUser != null) {
-            val activeUser = auth.currentUser
-            db.collection("users").document(activeUser!!.uid).get().addOnSuccessListener { userDoc ->
-                if (userDoc.getString("accountStatus") == "suspended" && auth.currentUser?.uid == activeUser.uid) {
-                    auth.signOut()
-                    screenStack.clear()
-                    loginScreen()
-                    android.app.AlertDialog.Builder(this)
-                        .setTitle("تم إيقاف الحساب")
-                        .setMessage("تم إيقاف حسابك مؤقتًا بواسطة إدارة DOOSHAT. تواصل مع الدعم إذا كنت تعتقد أن هذا القرار صدر بالخطأ.")
-                        .setPositiveButton("موافق", null)
-                        .show()
+        if (::auth.isInitialized && ::db.isInitialized) {
+            val activeUid = auth.currentUser?.uid
+            if (activeUid != null) {
+                db.collection("users").document(activeUid).get().addOnSuccessListener { userDoc ->
+                    if (userDoc.getString("accountStatus") == "suspended" && auth.currentUser?.uid == activeUid) {
+                        auth.signOut()
+                        screenStack.clear()
+                        loginScreen()
+                        android.app.AlertDialog.Builder(this)
+                            .setTitle("تم إيقاف الحساب")
+                            .setMessage("تم إيقاف حسابك مؤقتًا بواسطة إدارة DOOSHAT. تواصل مع الدعم إذا كنت تعتقد أن هذا القرار صدر بالخطأ.")
+                            .setPositiveButton("موافق", null)
+                            .show()
+                    }
                 }
+                registerFcmDevice()
+                requestNotificationPermissionIfNeeded()
+                startPresence()
+                startIncomingCallListener()
             }
-            registerFcmDevice()
-            requestNotificationPermissionIfNeeded()
-            startPresence()
-            startIncomingCallListener()
         }
         val updatePrefs = getSharedPreferences("dooshat_update", MODE_PRIVATE)
         val pendingVersion = updatePrefs.getString("pending_update_version", null)
