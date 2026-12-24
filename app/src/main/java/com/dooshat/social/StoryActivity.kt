@@ -201,7 +201,7 @@ class StoryActivity : Activity() {
         val listFrame = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), dp(10), dp(10), dp(10))
-            background = framed(0xFF141F27.toInt(), 20)
+            background = framed(0xFFE8E4D9.toInt(), 20)
         }
         root.addView(listFrame, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
 
