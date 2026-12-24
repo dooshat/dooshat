@@ -84,6 +84,8 @@ class MainActivity : Activity() {
     private var updateProgressLabel: TextView? = null
     private var updateInstallButton: TextView? = null
     private var updateProgressHost: LinearLayout? = null
+    private var updatePermissionSettingsOpened = false
+    private var updateInstallerLaunched = false
     private var presenceRunnable: Runnable? = null
     private var presenceUid: String? = null
     private val screenStack = java.util.ArrayDeque<View>()
@@ -240,8 +242,8 @@ class MainActivity : Activity() {
             }
             if (pendingUpdateFile?.exists() == true && (pendingUpdateFile?.length() ?: 0L) > 100000) {
                 showUpdateProgressPanel(100, true)
-                updateProgressLabel?.text = if (android.os.Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls())
-                    "التحديث جاهز — اسمح بالتثبيت ثم اضغط تثبيت" else "التحديث جاهز للتثبيت"
+                updateProgressLabel?.text = "اكتمل التحميل — جاري فتح التثبيت"
+                launchUpdateInstallWhenReady()
             }
         }
     }
@@ -583,8 +585,11 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     showUpdateProgressPanel(100, true)
-                    updateProgressLabel?.text = "اكتمل التحميل — 100%"
-                    toast("اكتمل تنزيل التحديث. اضغط تثبيت")
+                    updateProgressLabel?.text = "اكتمل التحميل — جاري فتح التثبيت"
+                    updatePermissionSettingsOpened = false
+                    updateInstallerLaunched = false
+                    toast("اكتمل تحميل التحديث، جاري فتح شاشة التثبيت")
+                    launchUpdateInstallWhenReady()
                 }
             } catch (e: Exception) {
                 runOnUiThread {
@@ -592,6 +597,29 @@ class MainActivity : Activity() {
                     toast("تعذر تنزيل التحديث. حاول مرة أخرى")
                 }
             }
+        }
+    }
+
+    private fun launchUpdateInstallWhenReady() {
+        val file = pendingUpdateFile ?: File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "dooshat-update.apk")
+        if (!file.exists() || file.length() < 100000 || isFinishing || isDestroyed) return
+        pendingUpdateFile = file
+        if (android.os.Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+            updateProgressLabel?.text = "اسمح بتثبيت التطبيقات من DOOSHAT ثم ارجع"
+            if (!updatePermissionSettingsOpened) {
+                updatePermissionSettingsOpened = true
+                try {
+                    startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+                } catch (_: Exception) {
+                    updateProgressLabel?.text = "اسمح بالتثبيت من إعدادات الهاتف ثم ارجع إلى DOOSHAT"
+                }
+            }
+            return
+        }
+        updatePermissionSettingsOpened = false
+        if (!updateInstallerLaunched) {
+            updateInstallerLaunched = true
+            installUpdateFile(file)
         }
     }
 
