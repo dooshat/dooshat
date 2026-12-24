@@ -12,7 +12,7 @@ This is a free-quota Google Apps Script web endpoint for sending FCM HTTP v1 not
    - Firebase Cloud Messaging API Admin (to send FCM messages)
    - Cloud Datastore Viewer (to read chat/message/device-token documents)
 6. Deploy → New deployment → Web app. Execute as **Me**. Set access to **Anyone**. Copy the Web app URL.
-7. Keep the URL private until it is added to the Android client. The endpoint still verifies Firebase ID tokens and checks chat membership plus the committed message sender/recipient before sending.
+7. Keep the URL private until it is added to the Android client. The endpoint verifies Firebase ID tokens. Chat notifications additionally check chat membership and the committed message sender/recipient. The `admin_test_update` action checks `admins/{uid}` and only sends when `role` is `super_admin` and `active` is `true`; ordinary users are rejected server-side.
 
 ## Notes
 
@@ -20,3 +20,12 @@ This is a free-quota Google Apps Script web endpoint for sending FCM HTTP v1 not
 - Apps Script and Google APIs have quotas and can change their free limits. This is best-effort, not a contractual 100%-free guarantee.
 - Notification delivery depends on recipient permission, network, Android battery restrictions, and FCM delivery.
 - The script sends a high-priority data message so the Android app's FirebaseMessagingService can show a notification even when the app is backgrounded.
+
+
+## Admin-only test update notification
+
+The gateway also accepts an authenticated test request:
+- JSON body: `{"action":"admin_test_update","idToken":"<current Firebase ID token>"}`
+- The Firebase UID from the verified token must have an `admins/{uid}` document with `role: "super_admin"` and `active: true`.
+- It sends a clearly labeled test notification to the `dooshat_updates` topic.
+- Do not expose a service-account key or GitHub token to the browser. The Apps Script owner OAuth token is used server-side.
