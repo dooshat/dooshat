@@ -4609,10 +4609,77 @@ class MainActivity : Activity() {
         root.addView(action("رجوع للرئيسية") { home() }, LinearLayout.LayoutParams(-1, dp(48))); showScreen(root)
     }
 
-    private fun profileScreen(uid: String) {
+    private fun blurredPrivatePreview(encoded: String?): Bitmap? {
+        val source = decodeProfileImage(encoded) ?: return null
+        return try {
+            val w = (source.width / 28).coerceAtLeast(1)
+            val h = (source.height / 28).coerceAtLeast(1)
+            Bitmap.createScaledBitmap(Bitmap.createScaledBitmap(source, w, h, true), source.width, source.height, false)
+        } catch (_: Exception) { source }
+    }
+
+    private fun showPrivateProfileScreen(uid: String, doc: com.google.firebase.firestore.DocumentSnapshot) {
+        val name = doc.getString("displayName") ?: "حساب خاص"
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(10), dp(16), dp(18))
+            setBackgroundColor(C.bg)
+        }
+        root.addView(homeShortcut())
+        val preview = FrameLayout(this).apply {
+            background = shape(C.panel, C.panel, 0)
+            clipToOutline = true
+        }
+        val cover = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            blurredPrivatePreview(doc.getString("coverData"))?.let { setImageBitmap(it) }
+            setBackgroundColor(if (C.darkMode) 0xFF293B45.toInt() else 0xFFD7DED9.toInt())
+        }
+        preview.addView(cover, FrameLayout.LayoutParams(-1, dp(190)))
+        val avatar = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(C.panel); setStroke(dp(4), C.bg) }
+            clipToOutline = true
+            blurredPrivatePreview(doc.getString("photoData"))?.let { setImageBitmap(it) }
+        }
+        preview.addView(avatar, FrameLayout.LayoutParams(dp(112), dp(112), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(8) })
+        val lock = TextView(this).apply {
+            text = "🔒"
+            textSize = 30f
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xEFFFFFFF.toInt()) }
+        }
+        preview.addView(lock, FrameLayout.LayoutParams(dp(58), dp(58), Gravity.CENTER))
+        root.addView(preview, LinearLayout.LayoutParams(-1, dp(310)).apply { bottomMargin = dp(14) })
+        root.addView(txt(name, 23f, C.white, true).apply { gravity = Gravity.CENTER })
+        root.addView(txt("هذا الحساب خاص 🔒", 17f, C.blue, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, dp(4))
+        })
+        root.addView(txt("محتوى المنشورات والصور وصورة الغلاف مخفي. أرسل طلب صداقة وانتظر موافقة صاحب الحساب لمشاهدة الملف بالكامل.", 14f, C.silver).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(6), dp(8), dp(16))
+        })
+        val friendArea = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(friendArea, LinearLayout.LayoutParams(-1, -2))
+        refreshFriendButton(uid, friendArea)
+        root.addView(action("رجوع") { if (screenStack.isNotEmpty()) onBackPressed() else home() },
+            LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(12) })
+        showScreen(root)
+    }
+
+    private fun profileScreen(uid: String, allowPrivateView: Boolean = false) {
         db.collection("users").document(uid).get().addOnSuccessListener { doc ->
             if (!doc.exists()) { toast("الملف الشخصي غير موجود"); return@addOnSuccessListener }
             val own = auth.currentUser?.uid == uid
+            if (!own && doc.getBoolean("privateAccount") == true && !allowPrivateView) {
+                val viewerUid = auth.currentUser?.uid.orEmpty()
+                loadFriendUids(viewerUid) { friends ->
+                    if (friends.contains(uid)) profileScreen(uid, true)
+                    else showPrivateProfileScreen(uid, doc)
+                }
+                return@addOnSuccessListener
+            }
             val name = doc.getString("displayName") ?: "مستخدم DOOSHAT"
             val username = doc.getString("username").orEmpty()
             val bio = doc.getString("bio").orEmpty()
