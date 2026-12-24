@@ -886,7 +886,7 @@ class StoryActivity : Activity() {
                 musicUri = Uri.fromFile(file)
                 musicUrl = null
                 musicStartMs = 0
-                musicDurationMs = minOf(15000, file.length().coerceAtMost(15000L).toInt())
+                musicDurationMs = 15000
                 musicInfo?.text = "🎙 تم تسجيل صوتك — هيضاف للستوري"
                 toast("تم تسجيل الصوت")
             } else {
@@ -1048,11 +1048,34 @@ class StoryActivity : Activity() {
         val url = data["mediaUrl"] as? String ?: ""
         var musicPlayer: MediaPlayer? = null
         val audioUrl = data["musicUrl"] as? String
+        val selectedStartMs = (data["musicStartMs"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 0
+        val selectedLengthMs = (data["musicDurationMs"] as? Number)?.toInt()?.coerceIn(1000, 15000) ?: 15000
+        val selectedVolume = ((data["musicVolume"] as? Number)?.toInt() ?: 100).coerceIn(0, 100) / 100f
+        var segmentLoop: Runnable? = null
         if (!audioUrl.isNullOrBlank()) {
             try {
                 musicPlayer = MediaPlayer().apply {
                     setDataSource(audioUrl)
-                    setOnPreparedListener { it.isLooping = true; it.setVolume(musicVolume / 100f, musicVolume / 100f); it.start() }
+                    setOnPreparedListener { player ->
+                        val startAt = selectedStartMs.coerceAtMost((player.duration - 500).coerceAtLeast(0))
+                        val stopAt = (startAt + selectedLengthMs).coerceAtMost(player.duration)
+                        player.setVolume(selectedVolume, selectedVolume)
+                        player.seekTo(startAt)
+                        player.start()
+                        segmentLoop = object : Runnable {
+                            override fun run() {
+                                try {
+                                    if (!player.isPlaying) return
+                                    if (player.currentPosition >= stopAt) {
+                                        player.seekTo(startAt)
+                                        player.start()
+                                    }
+                                    audioHandler.postDelayed(this, 100)
+                                } catch (_: Exception) {}
+                            }
+                        }
+                        audioHandler.postDelayed(segmentLoop!!, 100)
+                    }
                     prepareAsync()
                 }
             } catch (_: Exception) { musicPlayer?.release(); musicPlayer = null }
@@ -1084,7 +1107,10 @@ class StoryActivity : Activity() {
         row.addView(btn("💬 رد") { reply(id) })
         row.addView(btn("إغلاق") { dialog.dismiss() })
         box.addView(row); dialog.setContentView(box); dialog.window?.setLayout(-1, -1); dialog.show()
-        dialog.setOnDismissListener { try { musicPlayer?.stop(); musicPlayer?.release() } catch (_: Exception) {} }
+        dialog.setOnDismissListener {
+            segmentLoop?.let { audioHandler.removeCallbacks(it) }
+            try { musicPlayer?.stop(); musicPlayer?.release() } catch (_: Exception) {}
+        }
         val uid = auth.currentUser?.uid ?: return
         val viewRef = db.collection("stories").document(id).collection("views").document(uid)
         viewRef.get().addOnSuccessListener { viewed ->
