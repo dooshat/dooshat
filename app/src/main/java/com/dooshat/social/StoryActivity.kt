@@ -80,9 +80,9 @@ class StoryActivity : Activity() {
     private val audioHandler = Handler(Looper.getMainLooper())
     private var recordLimit: Runnable? = null
     private var musicLoop: Runnable? = null
-    private val bg = 0xFFF1EDE3.toInt()
-    private val panel = 0xFFE7E1D5.toInt()
-    private val green = 0xFF648A73.toInt()
+    private val bg = 0xFFF3F8FF.toInt()
+    private val panel = 0xFFEAF3FF.toInt()
+    private val green = 0xFF2386CF.toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -823,7 +823,7 @@ class StoryActivity : Activity() {
             mediaUrl = null
             mediaType = if (isVideo) "video" else "image"
             showPreview(uri, isVideo)
-            mediaStatus?.text = if (isVideo) "تم اختيار فيديو — معاينة الإطار الأول" else "تم اختيار الصورة — جاهزة للتعديل"
+            mediaStatus?.text = if (isVideo) "الفيديو شغال في المعاينة — استخدم الشريط للتنقل بالثواني" else "تم اختيار الصورة — جاهزة للتعديل"
             toast("تم اختيار الوسائط")
         } else if (requestCode == 7202) {
             val mime = contentResolver.getType(uri).orEmpty()
@@ -1012,6 +1012,8 @@ class StoryActivity : Activity() {
                 musicUrl = null
                 musicStartMs = 0
                 musicDurationMs = 15000
+                musicBanner?.visibility = View.VISIBLE
+                musicSeekBar?.progress = 0
                 musicInfo?.text = "🎙 تم تسجيل صوتك — هيضاف للستوري"
                 toast("تم تسجيل الصوت")
             } else {
@@ -1321,6 +1323,7 @@ class StoryActivity : Activity() {
 
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
     override fun onDestroy() {
+        try { videoPreview?.stopPlayback() } catch (_: Exception) {}
         try { previewMusicPlayer?.release() } catch (_: Exception) {}
         previewMusicPlayer = null
         try { storyRecorder?.stop(); storyRecorder?.release() } catch (_: Exception) {}
