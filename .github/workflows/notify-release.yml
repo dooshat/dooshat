@@ -1,0 +1,59 @@
+name: Send DOOSHAT update notification
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.DOOSHAT_FIREBASE_SERVICE_ACCOUNT }}
+
+      - name: Install gcloud
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Send update notification to subscribed devices
+        env:
+          PROJECT_ID: eldoshm
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_URL: ${{ github.event.release.html_url }}
+        run: |
+          ACCESS_TOKEN="$(gcloud auth print-access-token)"
+          python3 - <<'PY'
+          import json, os, urllib.request
+          project = os.environ["PROJECT_ID"]
+          tag = os.environ["RELEASE_TAG"]
+          url = os.environ["RELEASE_URL"]
+          payload = {
+              "message": {
+                  "topic": "dooshat_updates",
+                  "data": {
+                      "type": "app_update",
+                      "title": "تحديث جديد من DOOSHAT",
+                      "body": f"الإصدار {tag} جاهز للتحديث. افتح التطبيق لتحميله.",
+                      "targetId": url
+                  },
+                  "android": {"priority": "HIGH"}
+              }
+          }
+          req = urllib.request.Request(
+              f"https://fcm.googleapis.com/v1/projects/{project}/messages:send",
+              data=json.dumps(payload).encode(),
+              headers={
+                  "Authorization": "Bearer " + os.environ["ACCESS_TOKEN"],
+                  "Content-Type": "application/json"
+              },
+              method="POST"
+          )
+          with urllib.request.urlopen(req) as response:
+              print(response.read().decode())
+          PY
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
