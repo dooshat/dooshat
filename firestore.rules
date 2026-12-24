@@ -593,7 +593,7 @@ service cloud.firestore {
           'overlaySticker', 'overlayTypeface', 'overlayBackground', 'overlayAlignment',
           'overlayRotation', 'overlayBold', 'overlayItalic', 'storyFilter', 'musicVolume',
           'visibility', 'createdAt', 'expiresAt', 'updatedAt',
-          'likesCount', 'viewsCount', 'musicUrl', 'musicStartMs', 'musicDurationMs'
+          'likesCount', 'viewsCount', 'musicUrl', 'musicName', 'musicStartMs', 'musicDurationMs'
         ])
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.authorName is string
@@ -613,7 +613,9 @@ service cloud.firestore {
         && request.resource.data.viewsCount == 0
         && (!('musicUrl' in request.resource.data)
           || (request.resource.data.musicUrl is string
-            && request.resource.data.musicUrl.matches('https://res\\.cloudinary\\.com/.*')));
+            && request.resource.data.musicUrl.matches('https://res\\.cloudinary\\.com/.*')))
+        && (!('musicName' in request.resource.data)
+          || (request.resource.data.musicName is string && request.resource.data.musicName.size() <= 200));
 
       allow update: if isActiveMember()
         && resource.data.ownerUid == request.auth.uid
@@ -624,7 +626,7 @@ service cloud.firestore {
           'overlayColor', 'overlaySize', 'overlaySticker', 'overlayTypeface',
           'overlayBackground', 'overlayAlignment', 'overlayRotation', 'overlayBold',
           'overlayItalic', 'storyFilter', 'musicVolume', 'visibility', 'expiresAt', 'updatedAt',
-          'musicUrl', 'musicStartMs', 'musicDurationMs'
+          'musicUrl', 'musicName', 'musicStartMs', 'musicDurationMs'
         ])
         && request.resource.data.mediaUrl is string
         && request.resource.data.mediaUrl.matches('https://res\\.cloudinary\\.com/.*')
@@ -636,7 +638,9 @@ service cloud.firestore {
         && request.resource.data.visibility in ['public', 'friends', 'private']
         && request.resource.data.updatedAt == request.time
         && request.resource.data.expiresAt is timestamp
-        && request.resource.data.expiresAt > request.time;
+        && request.resource.data.expiresAt > request.time
+        && (!('musicName' in request.resource.data)
+          || (request.resource.data.musicName is string && request.resource.data.musicName.size() <= 200));
 
       allow delete: if isActiveMember() && resource.data.ownerUid == request.auth.uid;
 
