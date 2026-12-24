@@ -1793,14 +1793,14 @@ class MainActivity : Activity() {
             background = shape(C.panel, if (C.darkMode) 0xFF344B48.toInt() else 0xFFDDEFE4.toInt(), 1)
             elevation = dp(3).toFloat()
         }
-        top.addView(DooshatOrbitMarkView(this), LinearLayout.LayoutParams(dp(46), dp(46)))
-        top.addView(txt("DOOSHAT", 22f, C.white, true).apply { letterSpacing = 0.10f },
-            LinearLayout.LayoutParams(0, dp(48), 1f).apply { leftMargin = dp(7) })
+        top.addView(DooshatOrbitMarkView(this), LinearLayout.LayoutParams(dp(36), dp(36)))
+        top.addView(txt("DOOSHAT", 18f, C.white, true).apply { letterSpacing = 0.08f },
+            LinearLayout.LayoutParams(0, dp(40), 1f).apply { leftMargin = dp(5) })
         top.addView(topIcon("⌕") { toast("البحث هيتفعل في المرحلة القادمة") })
-        top.addView(topIcon("♧") { notificationsScreen() })
+        top.addView(topIcon("♟") { friendsScreen() })
         top.addView(topIcon("⚙") { root.performDrawerSwipe(true) })
-        content.addView(top, LinearLayout.LayoutParams(-1, dp(62)).apply {
-            leftMargin = dp(10); rightMargin = dp(10); topMargin = dp(0); bottomMargin = dp(5)
+        content.addView(top, LinearLayout.LayoutParams(-1, dp(50)).apply {
+            leftMargin = dp(10); rightMargin = dp(10); topMargin = dp(0); bottomMargin = dp(4)
         })
         val signedInUser = auth.currentUser
         if (signedInUser?.email != null && !signedInUser.isEmailVerified &&
@@ -5926,7 +5926,7 @@ class MainActivity : Activity() {
         }
         val items = listOf(
             Triple("ic_home", "الرئيسية", 0),
-            Triple("ic_notifications", "الإشعارات", 1),
+            Triple("ic_friends", "إضافة صديق", 1),
             Triple("ic_watch", "Watch", 2),
             Triple("ic_messenger", "الدردشة", 3),
             Triple("ic_profile", "الملف الشخصي", 4)
@@ -5940,7 +5940,7 @@ class MainActivity : Activity() {
                 setOnClickListener {
                     when (index) {
                         0 -> { screenStack.clear(); home() }
-                        1 -> notificationsScreen()
+                        1 -> friendsScreen()
                         2 -> youtubeStoriesScreen()
                         3 -> privateMessagesScreen()
                         4 -> auth.currentUser?.uid?.let { profileScreen(it) } ?: loginScreen()
@@ -5976,9 +5976,11 @@ class MainActivity : Activity() {
             "▶" -> "ic_watch"
             else -> "ic_more"
         }
-        return iconImage(iconName, 23, if (C.darkMode) Color.WHITE else Color.BLACK).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(42), dp(48))
+        return FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(34), dp(38))
             isClickable = true
+            isFocusable = true
+            addView(iconImage(iconName, 19, if (C.darkMode) Color.WHITE else Color.BLACK), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
             setOnClickListener { click() }
         }
     }
