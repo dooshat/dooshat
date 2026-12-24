@@ -5178,6 +5178,42 @@ class MainActivity : Activity() {
         }
         root.addView(subject, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(10) })
         root.addView(message, LinearLayout.LayoutParams(-1, dp(170)))
+        root.addView(txt("متابعة طلبات الدعم السابقة", 16f, C.white, true).apply {
+            setPadding(0, dp(18), 0, dp(8))
+        })
+        val ticketHistory = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(ticketHistory, LinearLayout.LayoutParams(-1, -2))
+        db.collection("supportTickets").whereEqualTo("userUid", user.uid).limit(20).get()
+            .addOnSuccessListener { tickets ->
+                ticketHistory.removeAllViews()
+                val ordered = tickets.documents.sortedByDescending {
+                    it.getTimestamp("createdAt")?.seconds ?: 0L
+                }
+                ordered.forEach { ticket ->
+                    val status = when (ticket.getString("status")) {
+                        "resolved" -> "تم الحل"
+                        "in_progress" -> "قيد المتابعة"
+                        else -> "جديد"
+                    }
+                    val card = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(12), dp(10), dp(12), dp(10))
+                        background = shape(C.panel, 0xFF29445F.toInt(), 1)
+                    }
+                    card.addView(txt(ticket.getString("subject") ?: "طلب دعم", 14f, C.white, true))
+                    card.addView(txt("الحالة: $status", 11f, C.blue).apply {
+                        setPadding(0, dp(4), 0, dp(4))
+                    })
+                    val reply = ticket.getString("adminReply")
+                    if (!reply.isNullOrBlank()) {
+                        card.addView(txt("رد الإدارة: $reply", 12f, C.silver))
+                    }
+                    ticketHistory.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
+                        bottomMargin = dp(8)
+                    })
+                }
+                if (ordered.isEmpty()) ticketHistory.addView(txt("لسه ما بعتّش أي طلب دعم.", 12f, C.muted))
+            }
         root.addView(action("إرسال طلب الدعم") {
             val title = subject.text.toString().trim()
             val details = message.text.toString().trim()
