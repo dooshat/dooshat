@@ -22,9 +22,10 @@ Only a UID with an existing `admins/{UID}` document can enter this portal. Admin
 - User account status management
 - Post moderation
 - Post/story report review
-- Support ticket queue
+- Support ticket queue with replies and status tracking
+- In-app announcements (shown in the app home feed; not push notifications)
 - Administrative audit log
 
 ## Notes
-- Account suspension is stored in `users/{UID}.accountStatus`; the Android app checks this status when returning to the foreground.
+- Account suspension is stored in `users/{UID}.accountStatus`; the Android app checks this status when returning to the foreground. Full Auth disabling requires a trusted server/Admin SDK.
 - Push notifications require a trusted server/Cloud Functions or another secure server-side sender. This browser-only portal deliberately does not expose FCM server credentials.
