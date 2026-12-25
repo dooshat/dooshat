@@ -2271,7 +2271,7 @@ class MainActivity : Activity() {
         val avatarWrap = FrameLayout(this).apply { clipChildren = false; clipToPadding = false }
         avatarWrap.addView(avatar, FrameLayout.LayoutParams(-1, -1))
         if (!ownerUid.isNullOrBlank()) isVerifiedSuperAdmin(ownerUid) { verified ->
-            if (verified && avatarWrap.parent != null) avatarWrap.addView(verificationMark(18),
+            if (verified) avatarWrap.addView(verificationMark(18),
                 FrameLayout.LayoutParams(dp(18), dp(18), Gravity.BOTTOM or Gravity.END))
         }
         head.addView(avatarWrap, LinearLayout.LayoutParams(dp(44), dp(44)))
@@ -5043,7 +5043,7 @@ class MainActivity : Activity() {
         }
         line.addView(txt(name, size, color, true))
         if (!uid.isNullOrBlank()) isVerifiedSuperAdmin(uid) { verified ->
-            if (verified && line.parent != null) {
+            if (verified) {
                 line.addView(verificationMark(if (size >= 22f) 23 else if (size >= 15f) 19 else 17),
                     LinearLayout.LayoutParams(dp(if (size >= 22f) 23 else if (size >= 15f) 19 else 17),
                         dp(if (size >= 22f) 23 else if (size >= 15f) 19 else 17)).apply { leftMargin = dp(5) })
@@ -5137,7 +5137,7 @@ class MainActivity : Activity() {
             }
             avatarFrame.addView(avatar, FrameLayout.LayoutParams(-1, -1))
             isVerifiedSuperAdmin(uid) { verified ->
-                if (verified && avatarFrame.parent != null) avatarFrame.addView(verificationMark(24),
+                if (verified) avatarFrame.addView(verificationMark(24),
                     FrameLayout.LayoutParams(dp(24), dp(24), Gravity.BOTTOM or Gravity.END))
             }
             hero.addView(avatarFrame, FrameLayout.LayoutParams(dp(136), dp(136), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
