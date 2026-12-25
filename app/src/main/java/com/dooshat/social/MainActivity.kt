@@ -91,6 +91,7 @@ class MainActivity : Activity() {
     private var presenceRunnable: Runnable? = null
     private var presenceUid: String? = null
     private val screenStack = java.util.ArrayDeque<View>()
+    private var refreshStoryStrip: (() -> Unit)? = null
     private var pendingProfileImageField: String? = null
     private var pendingSignupPhotoData: String? = null
     private var signupAvatarView: ImageView? = null
@@ -257,6 +258,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        refreshStoryStrip?.invoke()
         if (!inAppMessageReceiverRegistered) {
             val filter = android.content.IntentFilter("com.dooshat.social.IN_APP_MESSAGE")
             if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(inAppMessageReceiver, filter, RECEIVER_NOT_EXPORTED)
@@ -2160,6 +2162,8 @@ class MainActivity : Activity() {
         val strip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val horizontal = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(strip) }
         var ownPlaceholder: FrameLayout? = null
+        val uid = auth.currentUser?.uid
+
         fun storyBubble(title: String, storyId: String?, own: Boolean, mediaUrl: String? = null) {
             val tile = FrameLayout(this).apply {
                 background = if (own) GradientDrawable().apply {
@@ -2188,7 +2192,7 @@ class MainActivity : Activity() {
                 tile.addView(View(this).apply { setBackgroundColor(0x66000000) },
                     FrameLayout.LayoutParams(-1, dp(48), Gravity.BOTTOM))
                 tile.addView(TextView(this).apply {
-                    text = if (own) "＋ قصتك" else title
+                    text = if (own) "قصتك" else title
                     textSize = 12f
                     gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
                     setTextColor(Color.WHITE)
@@ -2210,32 +2214,38 @@ class MainActivity : Activity() {
                 marginStart = dp(5); marginEnd = dp(5)
             })
         }
-        storyBubble("قصتك", null, true)
-        card.addView(horizontal)
-        card.addView(action("إدارة القصص وإنشاء ستوري") {
-            startActivity(Intent(this, StoryActivity::class.java))
-        }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
-        val uid = auth.currentUser?.uid
-        if (uid != null) {
+
+        fun loadStories() {
+            strip.removeAllViews()
+            ownPlaceholder = null
             val seenOwners = mutableSetOf<String>()
+            storyBubble("قصتك", null, true)
+            if (uid == null) return
+
             fun addStories(snapshot: com.google.firebase.firestore.QuerySnapshot) {
                 snapshot.documents.sortedByDescending { it.getTimestamp("createdAt")?.toDate()?.time ?: 0L }.forEach { doc ->
-                    val expiry = doc.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
+                    val createdAt = doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L
+                    val expiry = doc.getTimestamp("expiresAt")?.toDate()?.time
+                        ?: if (createdAt > 0L) createdAt + 12L * 60L * 60L * 1000L else 0L
                     val owner = doc.getString("ownerUid") ?: return@forEach
                     if (expiry <= System.currentTimeMillis()) return@forEach
-                    if (owner == uid) {
-                        if (seenOwners.add(owner)) {
+                    if (seenOwners.add(owner)) {
+                        if (owner == uid) {
                             ownPlaceholder?.let { strip.removeView(it) }
                             ownPlaceholder = null
                             storyBubble("قصتك", doc.id, true, doc.getString("mediaUrl"))
+                        } else {
+                            storyBubble(doc.getString("authorName") ?: "صديق", doc.id, false, doc.getString("mediaUrl"))
                         }
-                    } else if (seenOwners.add(owner)) {
-                        storyBubble(doc.getString("authorName") ?: "صديق", doc.id, false, doc.getString("mediaUrl"))
                     }
                 }
             }
-            db.collection("stories").whereEqualTo("ownerUid", uid).get().addOnSuccessListener { addStories(it) }
-            db.collection("stories").whereEqualTo("visibility", "public").get().addOnSuccessListener { addStories(it) }
+
+            db.collection("stories").whereEqualTo("ownerUid", uid).get()
+                .addOnSuccessListener { addStories(it) }
+            db.collection("stories").whereEqualTo("visibility", "public").get()
+                .addOnSuccessListener { addStories(it) }
+
             fun addAcceptedFriends(snapshot: com.google.firebase.firestore.QuerySnapshot, sentByMe: Boolean) {
                 snapshot.documents.forEach { request ->
                     if (request.getString("status") == "accepted") {
@@ -2253,6 +2263,13 @@ class MainActivity : Activity() {
             db.collection("friendRequests").whereEqualTo("recipientUid", uid).get()
                 .addOnSuccessListener { addAcceptedFriends(it, false) }
         }
+
+        refreshStoryStrip = { loadStories() }
+        loadStories()
+        card.addView(horizontal)
+        card.addView(action("إدارة القصص وإنشاء ستوري") {
+            startActivity(Intent(this, StoryActivity::class.java))
+        }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
         return card
     }
 
@@ -5427,7 +5444,76 @@ class MainActivity : Activity() {
                                 }
                             }.addOnFailureListener { posts.addView(txt("تعذر تحميل المحتوى.", 13f, C.muted)) }
                     }
-                    2 -> posts.addView(txt("القصص", 18f, C.white, true).apply { setPadding(dp(4), dp(12), dp(4), dp(8)) })
+                    2 -> {
+                        posts.addView(txt("القصص", 18f, C.white, true).apply { setPadding(dp(4), dp(12), dp(4), dp(8)) })
+                        val storyLoading = txt("جاري تحميل القصص…", 13f, C.muted)
+                        posts.addView(storyLoading)
+                        db.collection("stories").whereEqualTo("ownerUid", uid).get()
+                            .addOnSuccessListener { result ->
+                                val viewerUid = auth.currentUser?.uid ?: ""
+                                loadFriendUids(viewerUid) { friends ->
+                                    posts.removeAllViews()
+                                    posts.addView(txt("القصص", 18f, C.white, true).apply { setPadding(dp(4), dp(12), dp(4), dp(8)) })
+                                    val now = System.currentTimeMillis()
+                                    val visibleStories = result.documents.filter { item ->
+                                        val createdAt = item.getTimestamp("createdAt")?.toDate()?.time ?: 0L
+                                        val expiry = item.getTimestamp("expiresAt")?.toDate()?.time
+                                            ?: if (createdAt > 0L) createdAt + 12L * 60L * 60L * 1000L else 0L
+                                        val visibility = item.getString("visibility") ?: "public"
+                                        expiry > now && (uid == viewerUid || visibility == "public" ||
+                                            (visibility == "friends" && friends.contains(uid)))
+                                    }.sortedByDescending { it.getTimestamp("createdAt")?.toDate()?.time ?: 0L }
+                                    if (visibleStories.isEmpty()) {
+                                        posts.addView(txt("لا توجد قصص متاحة حاليًا.", 13f, C.muted))
+                                    }
+                                    visibleStories.forEach { item ->
+                                        val storyRow = LinearLayout(this).apply {
+                                            orientation = LinearLayout.HORIZONTAL
+                                            gravity = Gravity.CENTER_VERTICAL
+                                            setPadding(dp(8), dp(8), dp(8), dp(8))
+                                            background = GradientDrawable().apply {
+                                                setColor(if (C.darkMode) 0xFF1B2936.toInt() else 0xFFF1F5F9.toInt())
+                                                cornerRadius = dp(14).toFloat()
+                                            }
+                                            isClickable = true
+                                            isFocusable = true
+                                            setOnClickListener {
+                                                startActivity(Intent(this@MainActivity, StoryActivity::class.java)
+                                                    .putExtra("openStoryId", item.id))
+                                            }
+                                        }
+                                        val thumb = ImageView(this).apply {
+                                            scaleType = ImageView.ScaleType.CENTER_CROP
+                                            background = GradientDrawable().apply {
+                                                setColor(0xFFDCE8DD.toInt())
+                                                cornerRadius = dp(9).toFloat()
+                                            }
+                                            clipToOutline = true
+                                        }
+                                        storyRow.addView(thumb, LinearLayout.LayoutParams(dp(76), dp(128)))
+                                        val imageUrl = item.getString("mediaUrl").orEmpty()
+                                        if (imageUrl.isNotBlank()) Thread {
+                                            try {
+                                                val bitmap = URL(imageUrl).openStream().use { BitmapFactory.decodeStream(it) }
+                                                if (bitmap != null) runOnUiThread { if (thumb.parent != null) thumb.setImageBitmap(bitmap) }
+                                            } catch (_: Exception) {}
+                                        }.start()
+                                        val info = LinearLayout(this).apply {
+                                            orientation = LinearLayout.VERTICAL
+                                            setPadding(dp(10), 0, 0, 0)
+                                        }
+                                        info.addView(txt(item.getString("authorName") ?: name, 14f, C.white, true))
+                                        info.addView(txt(item.getString("caption").orEmpty().ifBlank { "ستوري بدون وصف" }, 12f, C.muted))
+                                        info.addView(txt(if (item.getString("mediaType") == "video") "▶ فيديو" else "▧ صورة", 11f, C.silver))
+                                        storyRow.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+                                        posts.addView(storyRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+                                    }
+                                }
+                            }.addOnFailureListener {
+                                posts.removeAllViews()
+                                posts.addView(txt("تعذر تحميل القصص. حاول مرة أخرى.", 13f, C.muted))
+                            }
+                    }
                     3 -> {
                         posts.addView(txt("حول $name", 18f, C.white, true).apply { setPadding(dp(4), dp(12), dp(4), dp(8)) })
                         posts.addView(txt(if (bio.isBlank()) "لا توجد نبذة مضافة حتى الآن." else bio, 14f, C.silver))
