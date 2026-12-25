@@ -53,6 +53,6 @@ dependencies {
     implementation("com.google.android.gms:play-services-auth:21.3.0")
     implementation("com.google.android.gms:play-services-location:21.3.0")
     implementation("androidx.core:core-ktx:1.15.0")
-    implementation("androidx.media3:media3-transformer:1.5.1")
+    implementation("androidx.media3:media3-transformer:1.9.0")
     implementation("io.github.webrtc-sdk:android:150.7871.10")
 }
