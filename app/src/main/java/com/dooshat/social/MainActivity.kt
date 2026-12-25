@@ -1157,7 +1157,7 @@ class MainActivity : Activity() {
         val confirm = field("تأكيد كلمة المرور", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
         listOf(email, pass, confirm).forEach { root.addView(it, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(10) }) }
 
-        val termsAccepted = android.widget.CheckBox(this).apply {
+        val termsAccepted = android.widget.CheckBox(this@MainActivity).apply {
             text = "أوافق على الشروط والأحكام وسياسة الاستخدام"
             textSize = 13f
             setTextColor(C.white)
