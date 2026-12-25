@@ -410,6 +410,7 @@ class StoryActivity : Activity() {
         } else db.collection("stories").document(id).get().addOnSuccessListener { doc ->
             if (doc.getString("ownerUid") != auth.currentUser?.uid) { toast("مش مسموح بالتعديل"); return@addOnSuccessListener }
             mediaUrl = doc.getString("mediaUrl"); mediaType = doc.getString("mediaType") ?: "image"
+            coverUrl = doc.getString("thumbnailUrl")
             musicUrl = doc.getString("musicUrl"); musicName = doc.getString("musicName").orEmpty(); drawEditor(doc.data ?: emptyMap())
         }.addOnFailureListener { toast("تعذر فتح الستوري") }
     }
