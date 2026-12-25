@@ -72,6 +72,8 @@ class StoryActivity : Activity() {
     private var storyPreviewElapsedMs = 0
     private var storyPreviewTimer: Runnable? = null
     private var musicBanner: View? = null
+    private var storyEditorToolbar: View? = null
+    private var storyEditorCaption: View? = null
     private var previewOverlay: TextView? = null
     private var overlayX = 0.5f
     private var overlayY = 0.5f
@@ -409,6 +411,7 @@ class StoryActivity : Activity() {
             setBackgroundColor(0xFFF3F8FF.toInt())
         }
         setContentView(root)
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         window.statusBarColor = 0xFFEAF3FF.toInt()
         window.navigationBarColor = 0xFFEAF3FF.toInt()
 
@@ -544,6 +547,7 @@ class StoryActivity : Activity() {
             textSize = 13f
         }
         root.addView(caption, LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(6) })
+        storyEditorCaption = caption
 
         overlay = EditText(this).apply {
             setText(data["overlayText"] as? String ?: "")
@@ -597,30 +601,7 @@ class StoryActivity : Activity() {
         tool("الوسائط", "＋") {
             startActivityForResult(Intent(this, DooshatMediaPickerActivity::class.java), 7201)
         }
-        tool("النص", "T") { beginInlineOverlayEdit() }
-        tool("اللون", "🎨") {
-            val names = arrayOf("أبيض", "أصفر", "وردي", "أزرق", "أخضر")
-            val values = intArrayOf(Color.WHITE, 0xFFFFD54F.toInt(), 0xFFFF80AB.toInt(), 0xFF80D8FF.toInt(), 0xFF69F0AE.toInt())
-            AlertDialog.Builder(this).setTitle("لون النص").setItems(names) { _, i ->
-                overlayColor = values[i]
-                previewOverlay?.setTextColor(overlayColor)
-            }.show()
-        }
-        tool("الحجم", "🔠") {
-            val names = arrayOf("صغير", "متوسط", "كبير", "كبير جدًا")
-            val values = floatArrayOf(18f, 26f, 34f, 44f)
-            AlertDialog.Builder(this).setTitle("حجم النص").setItems(names) { _, i ->
-                overlaySize = values[i]
-                previewOverlay?.textSize = overlaySize
-            }.show()
-        }
-        tool("ملصقات", "✨") {
-            val stickers = arrayOf("❤️", "🔥", "😍", "😂", "👏", "⭐", "🎉", "☀️", "🌙", "💚")
-            AlertDialog.Builder(this).setTitle("اختار ملصق").setItems(stickers) { _, i ->
-                overlaySticker = stickers[i]
-                previewOverlay?.text = (overlaySticker + " " + overlay?.getText()?.toString().orEmpty()).trim()
-            }.show()
-        }
+        tool("النص", "T") { openTextStudio() }
         tool("فلاتر", "🖼") {
             val names = arrayOf("عادي", "أبيض وأسود", "دافئ", "بارد")
             val keys = arrayOf("normal", "mono", "warm", "cool")
@@ -647,9 +628,9 @@ class StoryActivity : Activity() {
                 dialog.dismiss()
             }.show()
         }
-        tool("استوديو", "✦") { openTextStudio() }
         tool("نشر", "✓") { save() }
         toolbarScroll.addView(toolbar)
+        storyEditorToolbar = toolbarScroll
         root.addView(toolbarScroll, LinearLayout.LayoutParams(-1, dp(70)))
         musicInfo?.let { it.visibility = View.GONE }
         val audioBanner = LinearLayout(this).apply {
@@ -720,6 +701,9 @@ class StoryActivity : Activity() {
         frame.addView(input, FrameLayout.LayoutParams((frame.width * 0.82f).toInt().coerceAtLeast(dp(120)), -2).apply {
             leftMargin = preview.x.toInt().coerceAtLeast(0); topMargin = preview.y.toInt().coerceAtLeast(0)
         })
+        storyEditorToolbar?.visibility = View.GONE
+        storyEditorCaption?.visibility = View.GONE
+        musicBadge?.visibility = View.GONE
         input.requestFocus()
         input.post { (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT) }
     }
@@ -729,6 +713,9 @@ class StoryActivity : Activity() {
         preview.text = (overlaySticker + " " + input.text.toString().take(120)).trim()
         (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(input.windowToken, 0)
         frame.removeView(input); preview.visibility = View.VISIBLE
+        storyEditorToolbar?.visibility = View.VISIBLE
+        storyEditorCaption?.visibility = View.VISIBLE
+        musicBadge?.visibility = View.VISIBLE
         applyOverlayStyle(); placePreviewOverlay()
     }
 
@@ -768,58 +755,30 @@ class StoryActivity : Activity() {
     }
 
     private fun openTextStudio() {
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(22, 12, 22, 8)
-        }
-        fun studioButton(title: String, action: () -> Unit) {
-            content.addView(Button(this).apply {
-                text = title
-                isAllCaps = false
-                setOnClickListener { action() }
-            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 5 })
-        }
-        studioButton(if (overlayBold) "إلغاء الخط العريض" else "خط عريض") {
-            overlayBold = !overlayBold; applyOverlayStyle()
-        }
-        studioButton(if (overlayItalic) "إلغاء المائل" else "خط مائل") {
-            overlayItalic = !overlayItalic; applyOverlayStyle()
-        }
-        studioButton("نوع الخط: ${overlayTypeface}") {
-            val names = arrayOf("حديث", "كلاسيكي", "أحادي", "مستدير")
-            val values = arrayOf("normal", "serif", "mono", "rounded")
-            AlertDialog.Builder(this).setTitle("نوع الخط").setItems(names) { _, i ->
-                overlayTypeface = values[i]; applyOverlayStyle(); openTextStudio()
-            }.show()
-        }
-        studioButton("خلفية النص: ${overlayBackground}") {
-            val names = arrayOf("بدون", "داكنة", "فاتحة", "خضراء")
-            val values = arrayOf("none", "dark", "light", "accent")
-            AlertDialog.Builder(this).setTitle("خلفية النص").setItems(names) { _, i ->
-                overlayBackground = values[i]; applyOverlayStyle(); openTextStudio()
-            }.show()
-        }
-        studioButton("محاذاة النص: ${overlayAlignment}") {
-            val names = arrayOf("وسط", "يمين", "يسار")
-            val values = arrayOf("center", "right", "left")
-            AlertDialog.Builder(this).setTitle("محاذاة النص").setItems(names) { _, i ->
-                overlayAlignment = values[i]; applyOverlayStyle(); openTextStudio()
-            }.show()
-        }
-        studioButton("تدوير النص") {
-            overlayRotation = (overlayRotation + 15f) % 360f
-            applyOverlayStyle()
-        }
-        studioButton("إعادة ضبط التنسيق") {
-            overlayTypeface = "normal"; overlayBackground = "none"; overlayAlignment = "center"
-            overlayRotation = 0f; overlayBold = false; overlayItalic = false
-            applyOverlayStyle()
-        }
-        val scroll = ScrollView(this).apply { addView(content) }
-        AlertDialog.Builder(this).setTitle("استوديو النص").setView(scroll)
-            .setPositiveButton("تم", null).show()
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(10), dp(14), dp(8)); background = GradientDrawable().apply { setColor(0xFF172B3B.toInt()); cornerRadius = dp(18).toFloat() } }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        fun chip(title: String, action: () -> Unit) { val v = TextView(this).apply { text = title; gravity = Gravity.CENTER; textSize = 12f; setTextColor(Color.WHITE); setPadding(dp(8), dp(8), dp(8), dp(8)); background = GradientDrawable().apply { setColor(0xFF29465C.toInt()); cornerRadius = dp(12).toFloat() }; setOnClickListener { action() } }; row.addView(v, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(5) }) }
+        chip(if (overlayBold) "عريض ✓" else "عريض") { overlayBold = !overlayBold; applyOverlayStyle() }
+        chip(if (overlayItalic) "مائل ✓" else "مائل") { overlayItalic = !overlayItalic; applyOverlayStyle(); openTextStudio() }
+        chip("نوع الخط") { overlayTypeface = when (overlayTypeface) { "normal" -> "serif"; "serif" -> "rounded"; "rounded" -> "mono"; else -> "normal" }; applyOverlayStyle(); openTextStudio() }
+        panel.addView(label("خصائص النص", 14f, Color.WHITE, true)); panel.addView(row)
+        panel.addView(label("اللون", 11f, 0xFFB8CBD9.toInt()))
+        val colors = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        listOf(Color.WHITE, 0xFFFFD54F.toInt(), 0xFFFF80AB.toInt(), 0xFF80D8FF.toInt(), 0xFF69F0AE.toInt()).forEach { color -> val dot = TextView(this).apply { text = "●"; textSize = 24f; gravity = Gravity.CENTER; setTextColor(color); setOnClickListener { overlayColor = color; applyOverlayStyle() } }; colors.addView(dot, LinearLayout.LayoutParams(0, dp(38), 1f)) }
+        panel.addView(colors); panel.addView(label("حجم النص", 11f, 0xFFB8CBD9.toInt()))
+        panel.addView(SeekBar(this).apply { max = 34; progress = (overlaySize - 14f).toInt().coerceIn(0, 34); setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener { override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) { if (fromUser) { overlaySize = (value + 14).toFloat(); applyOverlayStyle() } }; override fun onStartTrackingTouch(bar: SeekBar?) {}; override fun onStopTrackingTouch(bar: SeekBar?) {} }) })
+        val bottom = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        chipButton(bottom, "خلفية") { overlayBackground = when (overlayBackground) { "none" -> "dark"; "dark" -> "light"; "light" -> "accent"; else -> "none" }; applyOverlayStyle() }
+        chipButton(bottom, "محاذاة") { overlayAlignment = when (overlayAlignment) { "center" -> "right"; "right" -> "left"; else -> "center" }; applyOverlayStyle() }
+        chipButton(bottom, "اكتب") { beginInlineOverlayEdit() }
+        panel.addView(bottom)
+        val dialog = Dialog(this); dialog.setContentView(panel); dialog.window?.setBackgroundDrawableResource(android.R.color.transparent); dialog.show(); dialog.window?.setLayout(-1, -2); dialog.window?.setGravity(Gravity.BOTTOM)
     }
 
+    private fun chipButton(parent: LinearLayout, title: String, action: () -> Unit) {
+        val v = TextView(this).apply { text = title; gravity = Gravity.CENTER; textSize = 12f; setTextColor(Color.WHITE); setPadding(dp(8), dp(8), dp(8), dp(8)); background = GradientDrawable().apply { setColor(0xFF315D79.toInt()); cornerRadius = dp(12).toFloat() }; setOnClickListener { action() } }
+        parent.addView(v, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(5) })
+    }
     private fun placePreviewOverlay() {
         val frame = previewOverlay?.parent as? FrameLayout ?: return
         val view = previewOverlay ?: return
@@ -1528,9 +1487,11 @@ class StoryActivity : Activity() {
             } catch (_: Exception) { musicPlayer?.release(); musicPlayer = null }
         }
         if (data["mediaType"] == "video") {
-            val video = VideoView(this)
+            val video = VideoView(this).apply { setBackgroundColor(Color.BLACK) }
             box.addView(video, LinearLayout.LayoutParams(-1, 0, 1f))
-            video.setVideoURI(Uri.parse(url)); video.setOnPreparedListener { it.isLooping = true; video.start() }
+            video.setOnPreparedListener { player -> player.isLooping = true; player.setVolume(1f, 1f); video.start() }
+            video.setOnErrorListener { _, what, extra -> toast("تعذر تشغيل فيديو الستوري"); true }
+            video.setVideoURI(Uri.parse(url))
         } else {
             val image = ImageView(this).apply {
                 scaleType = ImageView.ScaleType.FIT_CENTER
