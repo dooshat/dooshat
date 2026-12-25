@@ -238,15 +238,21 @@ class StoryActivity : Activity() {
         listFrame.addView(loading)
         val uid = auth.currentUser?.uid ?: return
         val storyDocs = linkedMapOf<String, com.google.firebase.firestore.DocumentSnapshot>()
-        val renderedIds = mutableSetOf<String>()
         var completed = 0
+        var friendQueriesDone = 0
+        var friendStoriesPending = 0
+        var friendLoadingComplete = false
         val loadErrors = mutableListOf<String>()
         fun renderStories() {
-            if (completed < 2) return
+            if (completed < 2 || !friendLoadingComplete) return
             loading.visibility = View.GONE
+            if (listFrame.childCount > 1) listFrame.removeViews(1, listFrame.childCount - 1)
+            val now = System.currentTimeMillis()
             val items = storyDocs.values.filter {
-                val expiry = it.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
-                expiry > System.currentTimeMillis()
+                val createdAt = it.getTimestamp("createdAt")?.toDate()?.time ?: 0L
+                val expiry = it.getTimestamp("expiresAt")?.toDate()?.time
+                    ?: if (createdAt > 0L) createdAt + 12L * 60L * 60L * 1000L else 0L
+                expiry > now
             }.sortedByDescending { it.getTimestamp("createdAt")?.toDate()?.time ?: 0L }
             if (items.isEmpty() && listFrame.childCount <= 1) {
                 val empty = LinearLayout(this).apply {
@@ -265,7 +271,6 @@ class StoryActivity : Activity() {
                 listFrame.addView(empty)
             }
             items.forEach { doc ->
-                if (!renderedIds.add(doc.id)) return@forEach
                 val own = doc.getString("ownerUid") == uid
                 val card = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -347,15 +352,31 @@ class StoryActivity : Activity() {
             .addOnSuccessListener { snap -> snap.documents.forEach { storyDocs[it.id] = it }; completed++; renderStories() }
             .addOnFailureListener { e -> loadErrors.add("قصصك: " + (e.message ?: "صلاحيات Firestore")); completed++; renderStories() }
         val friendUids = mutableSetOf<String>()
-        var friendQueriesDone = 0
-        fun loadFriendStories() {
-            friendUids.forEach { friendUid ->
-                db.collection("stories").whereEqualTo("ownerUid", friendUid)
-                    .whereEqualTo("visibility", "friends").get()
-                    .addOnSuccessListener { snap ->
-                        snap.documents.forEach { storyDocs[it.id] = it }
-                        renderStories()
+        fun finishFriendLoading() {
+            friendQueriesDone++
+            if (friendQueriesDone == 2) {
+                friendStoriesPending = friendUids.size
+                if (friendStoriesPending == 0) {
+                    friendLoadingComplete = true
+                    renderStories()
+                } else {
+                    friendUids.forEach { friendUid ->
+                        db.collection("stories").whereEqualTo("ownerUid", friendUid)
+                            .whereEqualTo("visibility", "friends").get()
+                            .addOnSuccessListener { snap ->
+                                snap.documents.forEach { storyDocs[it.id] = it }
+                                friendStoriesPending--
+                                if (friendStoriesPending == 0) friendLoadingComplete = true
+                                renderStories()
+                            }
+                            .addOnFailureListener { e ->
+                                loadErrors.add("قصص الأصدقاء: " + (e.message ?: "تعذر التحميل"))
+                                friendStoriesPending--
+                                if (friendStoriesPending == 0) friendLoadingComplete = true
+                                renderStories()
+                            }
                     }
+                }
             }
         }
         fun collectAccepted(snapshot: com.google.firebase.firestore.QuerySnapshot, sentByMe: Boolean) {
@@ -365,15 +386,14 @@ class StoryActivity : Activity() {
                     if (!other.isNullOrBlank() && other != uid) friendUids.add(other)
                 }
             }
-            friendQueriesDone++
-            if (friendQueriesDone == 2) loadFriendStories()
+            finishFriendLoading()
         }
         db.collection("friendRequests").whereEqualTo("senderUid", uid).get()
             .addOnSuccessListener { collectAccepted(it, true) }
-            .addOnFailureListener { friendQueriesDone++; if (friendQueriesDone == 2) loadFriendStories() }
+            .addOnFailureListener { e -> loadErrors.add("طلبات الصداقة: " + (e.message ?: "تعذر التحميل")); finishFriendLoading() }
         db.collection("friendRequests").whereEqualTo("recipientUid", uid).get()
             .addOnSuccessListener { collectAccepted(it, false) }
-            .addOnFailureListener { friendQueriesDone++; if (friendQueriesDone == 2) loadFriendStories() }
+            .addOnFailureListener { e -> loadErrors.add("طلبات الصداقة: " + (e.message ?: "تعذر التحميل")); finishFriendLoading() }
     }
 
     private fun editor(id: String?) {
