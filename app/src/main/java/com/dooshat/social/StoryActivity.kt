@@ -1562,6 +1562,8 @@ class StoryActivity : Activity() {
     }
 
     private fun beginPublishFlow() {
+        // Preserve the selected media and editing state before starting network operations.
+        saveStudioDraft()
         if (mediaUri == null && mediaUrl.isNullOrBlank()) { toast("اختار صورة أو فيديو أولًا"); return }
         if (mediaType == "video") { showVideoPublishDialog(); return }
         val input = EditText(this).apply {
@@ -1676,7 +1678,7 @@ class StoryActivity : Activity() {
                         val uploaded = upload(Uri.fromFile(output), "video")
                         runOnUiThread { persistStory(uploaded, "video", captionText, overlayText, visibility, true) }
                     } catch (e: Exception) {
-                        runOnUiThread { toast("فشل رفع فيديو الستوري: " + (e.message ?: "خطأ اتصال")) }
+                        runOnUiThread { recoverAfterPublishFailure("فشل رفع فيديو الستوري: " + (e.message ?: "خطأ اتصال")) }
                     }
                 }
             }
@@ -1690,7 +1692,7 @@ class StoryActivity : Activity() {
                 val finalMedia = applyVideoTrim(uploadedMedia)
                 runOnUiThread { persistStory(finalMedia, mediaType, captionText, overlayText, visibility, false) }
             } catch (e: Exception) {
-                runOnUiThread { toast("فشل الرفع: " + (e.message ?: "خطأ اتصال")) }
+                runOnUiThread { recoverAfterPublishFailure("فشل الرفع: " + (e.message ?: "خطأ اتصال")) }
             }
         }
     }
@@ -1760,6 +1762,15 @@ class StoryActivity : Activity() {
         }
     }
 
+    private fun recoverAfterPublishFailure(message: String) {
+        saveStudioDraft()
+        if (mediaType == "video" && mediaUri != null) {
+            showPreview(mediaUri!!, true)
+            mediaStatus?.text = "الفيديو ما زال محفوظًا في الاستوديو — عدّل أو أعد المحاولة"
+        }
+        toast(message)
+    }
+
     private fun persistStory(
         finalMedia: String,
         finalMediaType: String,
@@ -1794,7 +1805,12 @@ class StoryActivity : Activity() {
                     toast("تم نشر الستوري")
                     dashboard()
                 }.addOnFailureListener { e ->
-                    toast("فشل نشر الستوري: " + (e.message ?: "راجع صلاحيات Firestore"))
+                    val detail = e.message ?: "Missing or insufficient permissions"
+                    recoverAfterPublishFailure(
+                        if (detail.contains("PERMISSION_DENIED", true) || detail.contains("insufficient permissions", true))
+                            "فشل النشر بسبب صلاحيات Firestore. الفيديو محفوظ في الاستوديو؛ راجع نشر ملف firestore.rules ثم أعد المحاولة."
+                        else "فشل نشر الستوري: $detail"
+                    )
                 }
             } else {
                 val changes = hashMapOf<String, Any>(
@@ -1814,10 +1830,12 @@ class StoryActivity : Activity() {
                 changes["musicUrl"] = FieldValue.delete()
                 db.collection("stories").document(editingId!!).update(changes)
                     .addOnSuccessListener { getSharedPreferences("story_studio_draft", MODE_PRIVATE).edit().clear().apply(); toast("تم حفظ التعديلات"); dashboard() }
-                    .addOnFailureListener { e -> toast("تعذر حفظ التعديلات: " + (e.message ?: "راجع صلاحيات Firestore")) }
+                    .addOnFailureListener { e ->
+                        recoverAfterPublishFailure("تعذر حفظ التعديلات بسبب صلاحيات Firestore أو الاتصال: " + (e.message ?: ""))
+                    }
             }
         }.addOnFailureListener { e ->
-            toast("تعذر قراءة بيانات الحساب: " + (e.message ?: ""))
+            recoverAfterPublishFailure("تعذر قراءة بيانات الحساب: " + (e.message ?: ""))
         }
     }
 
