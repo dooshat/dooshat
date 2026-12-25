@@ -524,17 +524,17 @@ class StoryActivity : Activity() {
         var dragOffsetY = 0f
         var touchStartX = 0f
         var touchStartY = 0f
+        var overlayLongDragging = false
+        val overlayHoldHandler = Handler(Looper.getMainLooper())
+        val overlayStartDrag = Runnable {
+            overlayLongDragging = true
+            previewOverlay?.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        }
         previewOverlay?.setOnTouchListener { view, event ->
             val frame = view.parent as? FrameLayout ?: return@setOnTouchListener false
-            var dragging = false
-            val holdHandler = Handler(Looper.getMainLooper())
-            val startDrag = Runnable {
-                dragging = true
-                view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                view.isSelected = true
-            }
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    overlayLongDragging = false
                     frame.requestDisallowInterceptTouchEvent(true)
                     touchStartX = event.rawX
                     touchStartY = event.rawY
@@ -542,33 +542,33 @@ class StoryActivity : Activity() {
                     view.getLocationOnScreen(location)
                     dragOffsetX = event.rawX - location[0]
                     dragOffsetY = event.rawY - location[1]
-                    holdHandler.postDelayed(startDrag, 550L)
+                    overlayHoldHandler.postDelayed(overlayStartDrag, 700L)
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    if (dragging || kotlin.math.hypot((event.rawX - touchStartX).toDouble(), (event.rawY - touchStartY).toDouble()) > dp(12)) {
-                        if (!dragging) holdHandler.removeCallbacks(startDrag)
+                    if (!overlayLongDragging &&
+                        kotlin.math.hypot((event.rawX - touchStartX).toDouble(), (event.rawY - touchStartY).toDouble()) > dp(14)) {
+                        overlayHoldHandler.removeCallbacks(overlayStartDrag)
                     }
-                    if (dragging) {
+                    if (overlayLongDragging) {
                         val frameLocation = IntArray(2)
                         frame.getLocationOnScreen(frameLocation)
                         val maxX = (frame.width - view.width).coerceAtLeast(0).toFloat()
                         val maxY = (frame.height - view.height).coerceAtLeast(0).toFloat()
-                        view.x = (event.rawX - frameLocation[0] - dragOffsetX + (view.x - (touchStartX - frameLocation[0] - dragOffsetX))).coerceIn(0f, maxX)
-                        view.y = (event.rawY - frameLocation[1] - dragOffsetY + (view.y - (touchStartY - frameLocation[1] - dragOffsetY))).coerceIn(0f, maxY)
+                        view.x = (event.rawX - frameLocation[0] - dragOffsetX).coerceIn(0f, maxX)
+                        view.y = (event.rawY - frameLocation[1] - dragOffsetY).coerceIn(0f, maxY)
                     }
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    holdHandler.removeCallbacks(startDrag)
+                    overlayHoldHandler.removeCallbacks(overlayStartDrag)
                     frame.requestDisallowInterceptTouchEvent(false)
-                    view.isSelected = false
-                    if (dragging) {
+                    if (overlayLongDragging) {
                         overlayX = ((view.x + view.width / 2f) / frame.width.coerceAtLeast(1)).coerceIn(0f, 1f)
                         overlayY = ((view.y + view.height / 2f) / frame.height.coerceAtLeast(1)).coerceIn(0f, 1f)
                     } else if (event.actionMasked == MotionEvent.ACTION_UP &&
-                        kotlin.math.abs(event.rawX - touchStartX) < dp(12) &&
-                        kotlin.math.abs(event.rawY - touchStartY) < dp(12)) {
+                        kotlin.math.abs(event.rawX - touchStartX) < dp(14) &&
+                        kotlin.math.abs(event.rawY - touchStartY) < dp(14)) {
                         beginInlineOverlayEdit()
                     }
                     true
@@ -879,9 +879,14 @@ class StoryActivity : Activity() {
         chipButton(bottom, "محاذاة") { overlayAlignment = when (overlayAlignment) { "center" -> "right"; "right" -> "left"; else -> "center" }; applyOverlayStyle() }
         chipButton(bottom, "اكتب") { drawer.dismiss(); beginInlineOverlayEdit() }
         panel.addView(bottom)
+        var drawerTouchStartX = 0f
         panel.setOnTouchListener { _, event ->
-            if (event.actionMasked == MotionEvent.ACTION_UP && event.rawX - event.downTime.toFloat() > dp(90)) drawer.dismiss()
-            true
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { drawerTouchStartX = event.rawX; true }
+                MotionEvent.ACTION_UP -> { if (event.rawX - drawerTouchStartX > dp(90)) drawer.dismiss(); true }
+                MotionEvent.ACTION_CANCEL -> true
+                else -> true
+            }
         }
         drawer.setBackgroundDrawable(GradientDrawable().apply { setColor(0xFF172B3B.toInt()); cornerRadius = dp(22).toFloat() })
         drawer.isOutsideTouchable = true
