@@ -167,7 +167,7 @@ class StoryActivity : Activity() {
     }
 
     private fun dashboard() {
-        page("قصص DOOSHAT")
+        page("معرض قصصك")
         val density = resources.displayMetrics.density
         fun dp(v: Int) = (v * density).toInt()
         val muted = 0xFF6B8499.toInt()
@@ -208,8 +208,8 @@ class StoryActivity : Activity() {
             setPadding(dp(16), dp(16), dp(16), dp(16))
             background = framed(0xFFE8E4D9.toInt(), 22)
         }
-        intro.addView(label("مساحتك للحظات اليومية", 19f, 0xFF163B5A.toInt(), true))
-        intro.addView(label("أنشئ ستوري جديدة أو تابع قصصك وقصص الأصدقاء من مكان واحد.", 12f, muted).apply {
+        intro.addView(label("أرشيف ستورياتك", 19f, 0xFF163B5A.toInt(), true))
+        intro.addView(label("هنا تظهر كل القصص التي نشرتها أنت فقط، بما فيها القصص المنتهية.", 12f, muted).apply {
             setPadding(0, dp(6), 0, dp(2))
         })
         root.addView(intro, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
@@ -228,8 +228,8 @@ class StoryActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        listHeader.addView(sectionTitle("القصص النشطة"), LinearLayout.LayoutParams(0, dp(42), 1f))
-        listHeader.addView(label("تختفي القصص بعد 12 ساعة", 10f, muted))
+        listHeader.addView(sectionTitle("كل قصصك"), LinearLayout.LayoutParams(0, dp(42), 1f))
+        listHeader.addView(label("خاص بك فقط", 10f, muted))
         root.addView(listHeader)
 
         val listFrame = LinearLayout(this).apply {
@@ -252,10 +252,8 @@ class StoryActivity : Activity() {
         fun renderStories() {
             if (completed < 2) return
             loading.visibility = View.GONE
-            val items = storyDocs.values.filter {
-                val expiry = it.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
-                expiry > System.currentTimeMillis()
-            }.sortedByDescending { it.getTimestamp("createdAt")?.toDate()?.time ?: 0L }
+                // Private archive: every story created by the signed-in user, including expired stories.
+            val items = storyDocs.values.sortedByDescending { it.getTimestamp("createdAt")?.toDate()?.time ?: 0L }
             if (items.isEmpty() && listFrame.childCount <= 1) {
                 val empty = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
@@ -348,40 +346,18 @@ class StoryActivity : Activity() {
                 })
             }
         }
-        db.collection("stories").whereEqualTo("visibility", "public").get()
-            .addOnSuccessListener { snap -> snap.documents.forEach { storyDocs[it.id] = it }; completed++; renderStories() }
-            .addOnFailureListener { e -> loadErrors.add("العامة: " + (e.message ?: "صلاحيات Firestore")); completed++; renderStories() }
         db.collection("stories").whereEqualTo("ownerUid", uid).get()
-            .addOnSuccessListener { snap -> snap.documents.forEach { storyDocs[it.id] = it }; completed++; renderStories() }
-            .addOnFailureListener { e -> loadErrors.add("قصصك: " + (e.message ?: "صلاحيات Firestore")); completed++; renderStories() }
-        val friendUids = mutableSetOf<String>()
-        var friendQueriesDone = 0
-        fun loadFriendStories() {
-            friendUids.forEach { friendUid ->
-                db.collection("stories").whereEqualTo("ownerUid", friendUid)
-                    .whereEqualTo("visibility", "friends").get()
-                    .addOnSuccessListener { snap ->
-                        snap.documents.forEach { storyDocs[it.id] = it }
-                        renderStories()
-                    }
+            .addOnSuccessListener { snap ->
+                storyDocs.clear()
+                snap.documents.forEach { storyDocs[it.id] = it }
+                completed = 2
+                renderStories()
             }
-        }
-        fun collectAccepted(snapshot: com.google.firebase.firestore.QuerySnapshot, sentByMe: Boolean) {
-            snapshot.documents.forEach { request ->
-                if (request.getString("status") == "accepted") {
-                    val other = if (sentByMe) request.getString("recipientUid") else request.getString("senderUid")
-                    if (!other.isNullOrBlank() && other != uid) friendUids.add(other)
-                }
+            .addOnFailureListener { e ->
+                loadErrors.add("قصصك: " + (e.message ?: "صلاحيات Firestore"))
+                completed = 2
+                renderStories()
             }
-            friendQueriesDone++
-            if (friendQueriesDone == 2) loadFriendStories()
-        }
-        db.collection("friendRequests").whereEqualTo("senderUid", uid).get()
-            .addOnSuccessListener { collectAccepted(it, true) }
-            .addOnFailureListener { friendQueriesDone++; if (friendQueriesDone == 2) loadFriendStories() }
-        db.collection("friendRequests").whereEqualTo("recipientUid", uid).get()
-            .addOnSuccessListener { collectAccepted(it, false) }
-            .addOnFailureListener { friendQueriesDone++; if (friendQueriesDone == 2) loadFriendStories() }
     }
 
     private fun editor(id: String?) {
@@ -1127,6 +1103,18 @@ class StoryActivity : Activity() {
             mediaStatus?.text = if (isVideo) "الفيديو شغال في المعاينة — تقدر تحدد الجزء اللي هتنشره" else "تم اختيار الصورة — جاهزة للتعديل"
             if (isVideo && detectedDuration > 15000) showVideoTrimDialog(detectedDuration)
             toast("تم اختيار الوسائط")
+        } else if (requestCode == 7203) {
+            val mime = contentResolver.getType(uri).orEmpty()
+            if (!mime.startsWith("image/")) { toast("اختار صورة للغلاف"); return }
+            coverUri = uri
+            coverUrl = null
+            toast("تم اختيار صورة الغلاف")
+        } else if (requestCode == 7203) {
+            val mime = contentResolver.getType(uri).orEmpty()
+            if (!mime.startsWith("image/")) { toast("اختار صورة للغلاف"); return }
+            coverUri = uri
+            coverUrl = null
+            toast("تم اختيار صورة الغلاف")
         } else if (requestCode == 7202) {
             val mime = contentResolver.getType(uri).orEmpty()
             if (!mime.startsWith("audio/")) { toast("اختار ملف صوتي"); return }
@@ -1540,14 +1528,13 @@ class StoryActivity : Activity() {
     }
 
     private fun confirmStudioExit() {
-        val options = arrayOf("حفظ التعديلات في المسودات", "خروج بدون حفظ", "متابعة التعديل")
-        AlertDialog.Builder(this).setTitle("الخروج من الاستوديو؟").setMessage("هل تريد حفظ التعديلات قبل الخروج؟")
-            .setItems(options) { dialog, which ->
-                when (which) {
-                    0 -> { saveStudioDraft(); dialog.dismiss(); dashboard(); toast("تم حفظ المسودة على جهازك") }
-                    1 -> { getSharedPreferences("story_studio_draft", MODE_PRIVATE).edit().clear().apply(); dialog.dismiss(); dashboard() }
-                    else -> dialog.dismiss()
-                }
+        AlertDialog.Builder(this).setTitle("الخروج من الاستوديو؟")
+            .setMessage("هل تريد حفظ التعديلات قبل الخروج؟")
+            .setNeutralButton("حفظ المسودة") { _, _ -> saveStudioDraft(); finish(); toast("تم حفظ المسودة على جهازك") }
+            .setNegativeButton("متابعة التعديل", null)
+            .setPositiveButton("خروج بدون حفظ") { _, _ ->
+                getSharedPreferences("story_studio_draft", MODE_PRIVATE).edit().clear().apply()
+                finish()
             }.show()
     }
 
@@ -1572,10 +1559,29 @@ class StoryActivity : Activity() {
             minLines = 2
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
+        val audience = Spinner(this).apply {
+            adapter = ArrayAdapter(this@StoryActivity, android.R.layout.simple_spinner_dropdown_item, listOf("الجميع", "الأصدقاء فقط", "أنا فقط"))
+            setSelection(privacy?.selectedItemPosition ?: 0)
+        }
+        val coverAction = TextView(this).apply {
+            text = if (coverUri != null || !coverUrl.isNullOrBlank()) "✓ تم اختيار غلاف مختلف — اضغط لتغييره" else "اختيار صورة غلاف للستوري (اختياري)"
+            textSize = 13f; setTextColor(0xFF1769A6.toInt()); setPadding(dp(4), dp(12), dp(4), dp(12))
+            setOnClickListener { startActivityForResult(Intent.createChooser(Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), "اختيار صورة الغلاف"), 7203) }
+        }
+        val review = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(4))
+            addView(input, LinearLayout.LayoutParams(-1, -2))
+            addView(coverAction, LinearLayout.LayoutParams(-1, -2))
+            addView(label("مين يقدر يشوف الستوري؟", 12f, 0xFF31516B.toInt(), true), LinearLayout.LayoutParams(-1, dp(28)))
+            addView(audience, LinearLayout.LayoutParams(-1, dp(48)))
+        }
         AlertDialog.Builder(this).setTitle("مراجعة الستوري قبل النشر")
-            .setMessage("تقدر تضيف كلامًا يظهر مع الستوري أو تسيبه فاضي.")
-            .setView(input).setNegativeButton("رجوع للاستوديو", null)
-            .setPositiveButton("نشر الستوري") { _, _ -> caption?.setText(input.text.toString()); save() }.show()
+            .setView(review).setNegativeButton("رجوع للاستوديو", null)
+            .setPositiveButton("نشر الستوري") { _, _ ->
+                caption?.setText(input.text.toString())
+                privacy?.setSelection(audience.selectedItemPosition)
+                save()
+            }.show()
     }
 
     private fun showVideoPublishDialog() {
@@ -1600,6 +1606,10 @@ class StoryActivity : Activity() {
                 minLines = 2
                 setPadding(dp(12), dp(10), dp(12), dp(10))
                 background = GradientDrawable().apply { setColor(0xFFEAF3FF.toInt()); cornerRadius = dp(12).toFloat(); setStroke(dp(1), 0xFFC5DDF2.toInt()) }
+            }
+            val audience = Spinner(this).apply {
+                adapter = ArrayAdapter(this@StoryActivity, android.R.layout.simple_spinner_dropdown_item, listOf("الجميع", "الأصدقاء فقط", "أنا فقط"))
+                setSelection(privacy?.selectedItemPosition ?: 0)
             }
             var selectedTime = start
             var selectedFrame: Bitmap? = null
@@ -1627,6 +1637,10 @@ class StoryActivity : Activity() {
                     setTextColor(0xFF607D94.toInt()); textSize = 12f
                 }, LinearLayout.LayoutParams(-1, dp(34)))
                 addView(captionInput, LinearLayout.LayoutParams(-1, dp(76)))
+                addView(TextView(this@StoryActivity).apply {
+                    text = "مين يقدر يشوف الستوري؟"; textSize = 12f; setTextColor(0xFF31516B.toInt())
+                }, LinearLayout.LayoutParams(-1, dp(28)))
+                addView(audience, LinearLayout.LayoutParams(-1, dp(48)))
             }
             showFrame(0)
             seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -1645,6 +1659,7 @@ class StoryActivity : Activity() {
                         coverUri = Uri.fromFile(file)
                         coverUrl = null
                         caption?.setText(captionInput.text.toString())
+                        privacy?.setSelection(audience.selectedItemPosition)
                         save()
                     } catch (e: Exception) { toast(e.message ?: "تعذر حفظ صورة الغلاف") }
                 }.create()
@@ -1803,7 +1818,7 @@ class StoryActivity : Activity() {
                 db.collection("stories").add(payload).addOnSuccessListener {
                     getSharedPreferences("story_studio_draft", MODE_PRIVATE).edit().clear().apply()
                     toast("تم نشر الستوري")
-                    dashboard()
+                    finish()
                 }.addOnFailureListener { e ->
                     val detail = e.message ?: "Missing or insufficient permissions"
                     recoverAfterPublishFailure(
@@ -1829,7 +1844,7 @@ class StoryActivity : Activity() {
                 if (!coverUrl.isNullOrBlank()) changes["thumbnailUrl"] = coverUrl!!
                 changes["musicUrl"] = FieldValue.delete()
                 db.collection("stories").document(editingId!!).update(changes)
-                    .addOnSuccessListener { getSharedPreferences("story_studio_draft", MODE_PRIVATE).edit().clear().apply(); toast("تم حفظ التعديلات"); dashboard() }
+                    .addOnSuccessListener { getSharedPreferences("story_studio_draft", MODE_PRIVATE).edit().clear().apply(); toast("تم حفظ التعديلات"); finish() }
                     .addOnFailureListener { e ->
                         recoverAfterPublishFailure("تعذر حفظ التعديلات بسبب صلاحيات Firestore أو الاتصال: " + (e.message ?: ""))
                     }
@@ -1868,7 +1883,7 @@ class StoryActivity : Activity() {
         queue: List<Pair<String, Map<String, Any>>> = emptyList()
     ) {
         val stories = (queue.ifEmpty { listOf(id to data) }).filter { (storyId, story) ->
-            storyId == id || (story["visibility"] != "private")
+            storyId == id || story["ownerUid"] == auth.currentUser?.uid || (story["visibility"] != "private")
         }
         var currentIndex = stories.indexOfFirst { it.first == id }.coerceAtLeast(0)
         val dialog = Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)

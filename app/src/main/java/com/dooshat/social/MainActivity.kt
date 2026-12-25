@@ -2462,10 +2462,10 @@ class MainActivity : Activity() {
                         if (seenOwners.add(owner)) {
                             ownPlaceholder?.let { strip.removeView(it) }
                             ownPlaceholder = null
-                            storyBubble("قصتك", doc.id, true, doc.getString("thumbnailUrl") ?: doc.getString("mediaUrl"))
+                            storyBubble("قصتك", doc.id, true, doc.getString("thumbnailUrl") ?: if (doc.getString("mediaType") == "image") doc.getString("mediaUrl") else null)
                         }
                     } else if (seenOwners.add(owner)) {
-                        storyBubble(doc.getString("authorName") ?: "صديق", doc.id, false, doc.getString("thumbnailUrl") ?: doc.getString("mediaUrl"))
+                        storyBubble(doc.getString("authorName") ?: "صديق", doc.id, false, doc.getString("thumbnailUrl") ?: if (doc.getString("mediaType") == "image") doc.getString("mediaUrl") else null)
                     }
                 }
             }
