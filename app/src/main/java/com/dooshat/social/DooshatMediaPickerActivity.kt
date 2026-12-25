@@ -128,14 +128,9 @@ class DooshatMediaPickerActivity : Activity() {
         grid.adapter = null
         worker.execute {
             val found = mutableListOf<MediaItem>()
-            try {
-                if (currentKind == "all" || currentKind == "image") queryCollection(
-                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image", found)
-                if (currentKind == "all" || currentKind == "video") queryCollection(
-                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "video", found)
-                if (currentKind == "all" || currentKind == "audio") queryCollection(
-                    MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, "audio", found)
-            } catch (_: SecurityException) { }
+            if (currentKind == "all" || currentKind == "image") { try { queryCollection(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image", found) } catch (_: SecurityException) { } }
+            if (currentKind == "all" || currentKind == "video") { try { queryCollection(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "video", found) } catch (_: SecurityException) { } }
+            if (currentKind == "all" || currentKind == "audio") { try { queryCollection(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, "audio", found) } catch (_: SecurityException) { } }
             found.sortByDescending { it.uri.toString() }
             runOnUiThread {
                 items.clear(); items.addAll(found)
