@@ -816,17 +816,32 @@ class StoryActivity : Activity() {
         val preview = previewOverlay ?: return
         preview.background = GradientDrawable().apply { setColor(0x33FFFFFF.toInt()); setStroke(dp(1), green); cornerRadius = dp(8).toFloat() }
         preview.visibility = View.INVISIBLE
-        val input = EditText(this).apply {
+        var draggingInput = false
+        var downRawX = 0f
+        var downRawY = 0f
+        var dragOffsetX = 0f
+        var dragOffsetY = 0f
+        val touchSlop = android.view.ViewConfiguration.get(this).scaledTouchSlop
+        val dragHandler = Handler(Looper.getMainLooper())
+        lateinit var input: EditText
+        val startDrag = Runnable {
+            draggingInput = true
+            input.parent?.requestDisallowInterceptTouchEvent(true)
+            input.bringToFront()
+        }
+        input = EditText(this).apply {
             tag = "dooshat_inline_story_text"
             setText(this@StoryActivity.overlay?.getText()?.toString().orEmpty())
             setTextColor(overlayColor); textSize = overlaySize; setSingleLine(false)
-            minWidth = dp(120); maxWidth = frame.width * 4 / 5
-            setPadding(dp(8), dp(5), dp(8), dp(5))
-            background = GradientDrawable().apply { setColor(0x55202A32); setStroke(dp(1), green); cornerRadius = dp(8).toFloat() }
+            minWidth = dp(120); maxWidth = (frame.width * 0.82f).coerceAtLeast(dp(120))
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply { setColor(0x55202A32); setStroke(dp(1), green); cornerRadius = dp(10).toFloat() }
             setSelection(text.length)
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
             setOnEditorActionListener { _, action, _ ->
                 if (action == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) {
+                    dragHandler.removeCallbacks(startDrag)
                     finishInlineOverlayEdit(frame, preview, this); true
                 } else false
             }
@@ -835,10 +850,42 @@ class StoryActivity : Activity() {
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { preview.text = (overlaySticker + " " + s.toString()).trim() }
                 override fun afterTextChanged(s: android.text.Editable?) {}
             })
+            setOnTouchListener { view, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        draggingInput = false
+                        downRawX = event.rawX; downRawY = event.rawY
+                        val location = IntArray(2); view.getLocationOnScreen(location)
+                        dragOffsetX = event.rawX - location[0]; dragOffsetY = event.rawY - location[1]
+                        dragHandler.postDelayed(startDrag, 550L)
+                        false
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        if (!draggingInput && kotlin.math.hypot((event.rawX - downRawX).toDouble(), (event.rawY - downRawY).toDouble()) > touchSlop) {
+                            dragHandler.removeCallbacks(startDrag)
+                        }
+                        if (draggingInput) {
+                            val frameLocation = IntArray(2); frame.getLocationOnScreen(frameLocation)
+                            view.x = (event.rawX - frameLocation[0] - dragOffsetX).coerceIn(0f, (frame.width - view.width).coerceAtLeast(0).toFloat())
+                            view.y = (event.rawY - frameLocation[1] - dragOffsetY).coerceIn(0f, (frame.height - view.height).coerceAtLeast(0).toFloat())
+                            true
+                        } else false
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        dragHandler.removeCallbacks(startDrag)
+                        if (draggingInput) {
+                            input.parent?.requestDisallowInterceptTouchEvent(false)
+                            overlayX = ((view.x + view.width / 2f) / frame.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                            overlayY = ((view.y + view.height / 2f) / frame.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                            draggingInput = false
+                            true
+                        } else false
+                    }
+                    else -> draggingInput
+                }
+            }
         }
-        frame.addView(input, FrameLayout.LayoutParams((frame.width * 0.82f).toInt().coerceAtLeast(dp(120)), -2).apply {
-            leftMargin = preview.x.toInt().coerceAtLeast(0); topMargin = preview.y.toInt().coerceAtLeast(0)
-        })
+        frame.addView(input, FrameLayout.LayoutParams((frame.width * 0.82f).toInt().coerceAtLeast(dp(120)), -2, Gravity.CENTER))
         storyEditorToolbar?.visibility = View.GONE
         storyEditorCaption?.visibility = View.GONE
         musicBadge?.visibility = View.GONE
@@ -933,7 +980,7 @@ class StoryActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(4), 0, dp(12))
         }
-        scroll.addView(controls, ScrollView.LayoutParams(-1, -2))
+        scroll.addView(controls, LinearLayout.LayoutParams(-1, -2))
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         fun chip(title: String, action: () -> Unit) {
             val v = TextView(this).apply {
