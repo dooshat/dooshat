@@ -1066,9 +1066,15 @@ class MainActivity : Activity() {
                 val hasPassword = user.providerData.any { it.providerId == "password" }
                 val savedUsername = doc.getString("username").orEmpty()
                 if (isGoogle && (savedUsername.isBlank() || !hasPassword)) {
-                    googleCredentialsSetupScreen(savedUsername)
+                    if (doc.getBoolean("profileComplete") == true) {
+                        getSharedPreferences("dooshat_settings", MODE_PRIVATE).edit()
+                            .putString("google_setup_required_uid", user.uid).apply()
+                        home()
+                    } else googleCredentialsSetupScreen(savedUsername)
                     return@addOnSuccessListener
                 }
+                getSharedPreferences("dooshat_settings", MODE_PRIVATE).edit()
+                    .remove("google_setup_required_uid").remove("google_setup_banner_hidden_uid").apply()
                 if (doc.exists() && doc.getBoolean("profileComplete") == true) home() else profileScreen()
             }
             .addOnFailureListener {
@@ -2149,6 +2155,55 @@ class MainActivity : Activity() {
             }
             verificationBanner.addView(later)
             content.addView(verificationBanner, LinearLayout.LayoutParams(-1, -2).apply {
+                leftMargin = dp(10); rightMargin = dp(10); bottomMargin = dp(6)
+            })
+        }
+
+        val googleSetupUid = getSharedPreferences("dooshat_settings", MODE_PRIVATE)
+            .getString("google_setup_required_uid", "")
+        if (signedInUser != null && googleSetupUid == signedInUser.uid &&
+            getSharedPreferences("dooshat_settings", MODE_PRIVATE)
+                .getString("google_setup_banner_hidden_uid", "") != signedInUser.uid) {
+            val setupBanner = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                background = GradientDrawable().apply {
+                    setColor(0xFFFFE7E7.toInt())
+                    cornerRadius = dp(18).toFloat()
+                    setStroke(dp(1), 0xFFE5A0A0.toInt())
+                }
+                elevation = dp(2).toFloat()
+            }
+            setupBanner.addView(TextView(this).apply {
+                text = "⚠ أمّن حسابك: أضف اسم مستخدم وكلمة مرور للدخول بدون Google."
+                textSize = 12f
+                setTextColor(0xFF8F2020.toInt())
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            setupBanner.addView(TextView(this).apply {
+                text = "إعداد"
+                textSize = 12f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(0xFF8F2020.toInt())
+                setPadding(dp(10), dp(8), dp(4), dp(8))
+                setOnClickListener {
+                    db.collection("users").document(signedInUser.uid).get()
+                        .addOnSuccessListener { profile -> googleCredentialsSetupScreen(profile.getString("username").orEmpty()) }
+                        .addOnFailureListener { googleCredentialsSetupScreen() }
+                }
+            })
+            setupBanner.addView(TextView(this).apply {
+                text = "×"
+                textSize = 19f
+                setTextColor(0xFF8F2020.toInt())
+                setPadding(dp(8), dp(4), dp(4), dp(4))
+                setOnClickListener {
+                    getSharedPreferences("dooshat_settings", MODE_PRIVATE).edit()
+                        .putString("google_setup_banner_hidden_uid", signedInUser.uid).apply()
+                    content.removeView(setupBanner)
+                }
+            })
+            content.addView(setupBanner, LinearLayout.LayoutParams(-1, -2).apply {
                 leftMargin = dp(10); rightMargin = dp(10); bottomMargin = dp(6)
             })
         }
