@@ -6723,45 +6723,13 @@ private class SwipeFrameLayout(
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 }
 
-private class OrbitLogoView(activity: Activity) : View(activity) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private var angle = 0f
-    private val animator = ValueAnimator.ofFloat(0f, 360f).apply {
-        duration = 2600; repeatCount = ValueAnimator.INFINITE
-        interpolator = LinearInterpolator()
-        addUpdateListener { angle = it.animatedValue as Float; invalidate() }
-    }
-    init { animator.start() }
-
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        val cx = width / 2f; val cy = height / 2f
-        val radius = width.coerceAtMost(height) * 0.34f
-        paint.style = Paint.Style.STROKE
-        paint.strokeCap = Paint.Cap.ROUND
-        paint.strokeWidth = 2.8f
-        paint.color = if (C.darkMode) 0xFFEAF4EF.toInt() else 0xFF72B994.toInt()
-        canvas.drawCircle(cx, cy, radius + 13f, paint)
-        paint.strokeWidth = 1.8f
-        canvas.drawArc(cx - radius + 3f, cy - radius + 3f, cx + radius - 3f, cy + radius - 3f,
-            angle, 245f, false, paint)
-        paint.style = Paint.Style.FILL
-        paint.textAlign = Paint.Align.CENTER
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        paint.textSize = radius * 1.72f
-        paint.color = if (C.darkMode) 0xFFFFFFFF.toInt() else 0xFF172B25.toInt()
-        canvas.drawText("D", cx, cy + radius * 0.56f, paint)
-        // ثلاث نقاط تمثل المستخدمين داخل الشعار.
-        val dotY = cy + radius * 0.03f
-        for (i in -1..1) {
-            paint.color = if (C.darkMode) 0xFFEAF4EF.toInt() else 0xFF72B994.toInt()
-            canvas.drawCircle(cx + i * radius * 0.43f, dotY, radius * 0.105f, paint)
-        }
-    }
-
-    override fun onDetachedFromWindow() {
-        animator.cancel()
-        super.onDetachedFromWindow()
+private class OrbitLogoView(activity: Activity) : FrameLayout(activity) {
+    init {
+        clipChildren = false
+        clipToPadding = false
+        addView(DooshatOrbitMarkView(activity), LayoutParams(
+            LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT
+        ))
     }
 }
 
