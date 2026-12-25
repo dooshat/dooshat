@@ -71,7 +71,17 @@ service cloud.firestore {
           'uid', 'username', 'createdAt'
         ]);
 
-      allow update, delete: if false;
+      // A signed-in user may rename or release only their own username record.
+      allow update: if isActiveMember()
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.username == username
+        && request.resource.data.keys().hasOnly([
+          'uid', 'username', 'createdAt', 'updatedAt'
+        ]);
+
+      allow delete: if isActiveMember()
+        && resource.data.uid == request.auth.uid;
     }
 
     // المنشورات
