@@ -833,7 +833,7 @@ class StoryActivity : Activity() {
             tag = "dooshat_inline_story_text"
             setText(this@StoryActivity.overlay?.getText()?.toString().orEmpty())
             setTextColor(overlayColor); textSize = overlaySize; setSingleLine(false)
-            minWidth = dp(120); maxWidth = (frame.width * 0.82f).coerceAtLeast(dp(120))
+            minWidth = dp(120); maxWidth = (frame.width * 0.82f).toInt().coerceAtLeast(dp(120))
             setPadding(dp(10), dp(8), dp(10), dp(8))
             gravity = Gravity.CENTER
             background = GradientDrawable().apply { setColor(0x55202A32); setStroke(dp(1), green); cornerRadius = dp(10).toFloat() }
@@ -1563,48 +1563,98 @@ class StoryActivity : Activity() {
 
     private fun beginPublishFlow() {
         if (mediaUri == null && mediaUrl.isNullOrBlank()) { toast("اختار صورة أو فيديو أولًا"); return }
-        if (mediaType == "video" && coverUri == null && coverUrl.isNullOrBlank()) { showVideoCoverPicker(); return }
-        val input = EditText(this).apply { hint = "اكتب النص اللي هيظهر مع الستوري (اختياري)"; setText(caption?.text?.toString().orEmpty()); minLines = 2 }
-        AlertDialog.Builder(this).setTitle("نص الستوري").setView(input).setNegativeButton("رجوع", null)
-            .setPositiveButton("متابعة للنشر") { _, _ -> caption?.setText(input.text.toString()); save() }.show()
+        if (mediaType == "video") { showVideoPublishDialog(); return }
+        val input = EditText(this).apply {
+            hint = "اكتب النص المصاحب للستوري (اختياري)"
+            setText(caption?.text?.toString().orEmpty())
+            minLines = 2
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        AlertDialog.Builder(this).setTitle("مراجعة الستوري قبل النشر")
+            .setMessage("تقدر تضيف كلامًا يظهر مع الستوري أو تسيبه فاضي.")
+            .setView(input).setNegativeButton("رجوع للاستوديو", null)
+            .setPositiveButton("نشر الستوري") { _, _ -> caption?.setText(input.text.toString()); save() }.show()
     }
 
-    private fun showVideoCoverPicker() {
-        val source = mediaUri ?: run { toast("اختيار صورة الغلاف متاح للفيديو الأصلي من الجهاز"); return }
-        val retriever = MediaMetadataRetriever(); val frames = mutableListOf<Bitmap>()
+    private fun showVideoPublishDialog() {
+        val source = mediaUri ?: run { toast("اختيار لقطة الغلاف يحتاج الفيديو الأصلي من الجهاز"); return }
+        val retriever = MediaMetadataRetriever()
         try {
             retriever.setDataSource(this, source)
             val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-            if (duration <= 0L) { toast("تعذر قراءة مدة الفيديو"); return }
+            if (duration <= 0L) { retriever.release(); toast("تعذر قراءة مدة الفيديو"); return }
             val start = videoStartMs.toLong().coerceAtLeast(0L)
             val end = (start + videoDurationMs).coerceAtMost(duration).coerceAtLeast(start + 1L)
-            for (n in 0 until 10) {
-                val time = start + ((end - start - 1L) * n / 9L)
-                val frame = retriever.getFrameAtTime(time * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                if (frame != null) frames.add(Bitmap.createScaledBitmap(frame, 360, (360f * frame.height / frame.width).toInt().coerceAtLeast(1), true))
+            val span = (end - start).coerceAtLeast(1L)
+            val preview = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                background = GradientDrawable().apply { setColor(Color.BLACK); cornerRadius = dp(14).toFloat() }
             }
-        } catch (_: Exception) { toast("تعذر استخراج صور من الفيديو") } finally { try { retriever.release() } catch (_: Exception) {} }
-        if (frames.isEmpty()) { toast("لم نتمكن من تجهيز صور الغلاف"); return }
-        val selected = intArrayOf(0)
-        val grid = GridLayout(this).apply { columnCount = 2; setPadding(dp(10), dp(10), dp(10), dp(10)) }
-        val tiles = mutableListOf<FrameLayout>()
-        frames.forEachIndexed { index, bitmap ->
-            val tile = FrameLayout(this).apply {
-                background = GradientDrawable().apply { setColor(Color.BLACK); cornerRadius = dp(18).toFloat(); setStroke(dp(2), if (index == 0) 0xFF2386CF.toInt() else 0xFFE0E8F0.toInt()) }
-                clipToOutline = true
-                setOnClickListener { selected[0] = index; tiles.forEachIndexed { i, v -> (v.background as? GradientDrawable)?.setStroke(dp(2), if (i == index) 0xFF2386CF.toInt() else 0xFFE0E8F0.toInt()) } }
+            val timeLabel = TextView(this).apply { setTextColor(0xFF31516B.toInt()); textSize = 12f; gravity = Gravity.CENTER }
+            val seek = SeekBar(this).apply { max = 1000; progress = 0 }
+            val captionInput = EditText(this).apply {
+                hint = "اكتب كلامًا مصاحبًا للستوري (اختياري)"
+                setText(caption?.text?.toString().orEmpty())
+                minLines = 2
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = GradientDrawable().apply { setColor(0xFFEAF3FF.toInt()); cornerRadius = dp(12).toFloat(); setStroke(dp(1), 0xFFC5DDF2.toInt()) }
             }
-            tile.addView(ImageView(this).apply { setImageBitmap(bitmap); scaleType = ImageView.ScaleType.CENTER_CROP }, FrameLayout.LayoutParams(-1, -1))
-            tiles.add(tile)
-            grid.addView(tile, GridLayout.LayoutParams().apply { width = dp(132); height = dp(174); setMargins(dp(5), dp(5), dp(5), dp(5)) })
+            var selectedTime = start
+            var selectedFrame: Bitmap? = null
+            fun showFrame(progress: Int) {
+                selectedTime = start + (span * progress.coerceIn(0, 1000) / 1000L)
+                val frame = try { retriever.getFrameAtTime(selectedTime * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) } catch (_: Exception) { null }
+                if (frame != null) {
+                    val scaled = Bitmap.createScaledBitmap(frame, 720, (720f * frame.height / frame.width).toInt().coerceAtLeast(1), true)
+                    if (scaled !== frame && !frame.isRecycled) frame.recycle()
+                    val previous = selectedFrame
+                    selectedFrame = scaled
+                    preview.setImageBitmap(scaled)
+                    if (previous != null && previous !== scaled && !previous.isRecycled) previous.recycle()
+                }
+                timeLabel.text = "لقطة الغلاف عند " + (selectedTime / 1000) + "." + ((selectedTime % 1000) / 100) + " ثانية"
+            }
+            val panel = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(18), dp(8), dp(18), dp(4))
+                addView(preview, LinearLayout.LayoutParams(-1, dp(190)))
+                addView(timeLabel, LinearLayout.LayoutParams(-1, dp(30)))
+                addView(seek, LinearLayout.LayoutParams(-1, dp(42)))
+                addView(TextView(this@StoryActivity).apply {
+                    text = "حرّك المؤشر على شريط الفيديو، واللقطة الظاهرة هي صورة الغلاف."
+                    setTextColor(0xFF607D94.toInt()); textSize = 12f
+                }, LinearLayout.LayoutParams(-1, dp(34)))
+                addView(captionInput, LinearLayout.LayoutParams(-1, dp(76)))
+            }
+            showFrame(0)
+            seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) { showFrame(progress) }
+                override fun onStartTrackingTouch(bar: SeekBar?) {}
+                override fun onStopTrackingTouch(bar: SeekBar?) {}
+            })
+            val dialog = AlertDialog.Builder(this).setTitle("اختيار غلاف الفيديو والنص")
+                .setView(ScrollView(this).apply { addView(panel) })
+                .setNegativeButton("رجوع للاستوديو", null)
+                .setPositiveButton("نشر الستوري") { _, _ ->
+                    try {
+                        val frame = selectedFrame ?: throw Exception("لم يتم تجهيز لقطة الغلاف")
+                        val file = File(cacheDir, "story_cover_" + System.currentTimeMillis() + ".jpg")
+                        FileOutputStream(file).use { frame.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+                        coverUri = Uri.fromFile(file)
+                        coverUrl = null
+                        caption?.setText(captionInput.text.toString())
+                        save()
+                    } catch (e: Exception) { toast(e.message ?: "تعذر حفظ صورة الغلاف") }
+                }.create()
+            dialog.setOnDismissListener {
+                try { retriever.release() } catch (_: Exception) {}
+                selectedFrame?.let { if (!it.isRecycled) it.recycle() }
+            }
+            dialog.show()
+        } catch (_: Exception) {
+            try { retriever.release() } catch (_: Exception) {}
+            toast("تعذر استخراج لقطات من الفيديو")
         }
-        AlertDialog.Builder(this).setTitle("اختار صورة غلاف الستوري").setMessage("اختار لقطة من الفيديو لتظهر في الصفحة الرئيسية")
-            .setView(ScrollView(this).apply { addView(grid) }).setNegativeButton("رجوع", null)
-            .setPositiveButton("اختيار الصورة") { _, _ ->
-                try { val file = File(cacheDir, "story_cover_" + System.currentTimeMillis() + ".jpg"); FileOutputStream(file).use { frames[selected[0]].compress(Bitmap.CompressFormat.JPEG, 88, it) }; coverUri = Uri.fromFile(file); coverUrl = null; beginPublishFlow() }
-                catch (_: Exception) { toast("تعذر حفظ صورة الغلاف") }
-                frames.forEach { if (!it.isRecycled) it.recycle() }
-            }.show()
     }
 
     private fun save() {
@@ -2087,10 +2137,29 @@ class StoryActivity : Activity() {
                 return false
             }
         })
+        var touchDownY = 0f
+        var touchDownX = 0f
         stage.setOnTouchListener { _, event ->
             gesture.onTouchEvent(event)
             when (event.actionMasked) {
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                MotionEvent.ACTION_DOWN -> {
+                    touchDownY = event.rawY
+                    touchDownX = event.rawX
+                }
+                MotionEvent.ACTION_UP -> {
+                    val deltaY = event.rawY - touchDownY
+                    val deltaX = kotlin.math.abs(event.rawX - touchDownX)
+                    if (deltaY > dp(110) && deltaY > deltaX * 1.25f) {
+                        holding = false
+                        dialog.dismiss()
+                        return@setOnTouchListener true
+                    }
+                    if (holding) {
+                        holding = false
+                        player?.playWhenReady = true
+                    }
+                }
+                MotionEvent.ACTION_CANCEL -> {
                     if (holding) {
                         holding = false
                         player?.playWhenReady = true
