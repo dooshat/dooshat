@@ -1103,6 +1103,12 @@ class StoryActivity : Activity() {
             mediaStatus?.text = if (isVideo) "الفيديو شغال في المعاينة — تقدر تحدد الجزء اللي هتنشره" else "تم اختيار الصورة — جاهزة للتعديل"
             if (isVideo && detectedDuration > 15000) showVideoTrimDialog(detectedDuration)
             toast("تم اختيار الوسائط")
+        } else if (requestCode == 7203) {
+            val mime = contentResolver.getType(uri).orEmpty()
+            if (!mime.startsWith("image/")) { toast("اختار صورة للغلاف"); return }
+            coverUri = uri
+            coverUrl = null
+            toast("تم اختيار صورة الغلاف")
         } else if (requestCode == 7202) {
             val mime = contentResolver.getType(uri).orEmpty()
             if (!mime.startsWith("audio/")) { toast("اختار ملف صوتي"); return }
@@ -1547,10 +1553,29 @@ class StoryActivity : Activity() {
             minLines = 2
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
+        val audience = Spinner(this).apply {
+            adapter = ArrayAdapter(this@StoryActivity, android.R.layout.simple_spinner_dropdown_item, listOf("الجميع", "الأصدقاء فقط", "أنا فقط"))
+            setSelection(privacy?.selectedItemPosition ?: 0)
+        }
+        val coverAction = TextView(this).apply {
+            text = if (coverUri != null || !coverUrl.isNullOrBlank()) "✓ تم اختيار غلاف مختلف — اضغط لتغييره" else "اختيار صورة غلاف للستوري (اختياري)"
+            textSize = 13f; setTextColor(0xFF1769A6.toInt()); setPadding(dp(4), dp(12), dp(4), dp(12))
+            setOnClickListener { startActivityForResult(Intent.createChooser(Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), "اختيار صورة الغلاف"), 7203) }
+        }
+        val review = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(4))
+            addView(input, LinearLayout.LayoutParams(-1, -2))
+            addView(coverAction, LinearLayout.LayoutParams(-1, -2))
+            addView(label("مين يقدر يشوف الستوري؟", 12f, 0xFF31516B.toInt(), true), LinearLayout.LayoutParams(-1, dp(28)))
+            addView(audience, LinearLayout.LayoutParams(-1, dp(48)))
+        }
         AlertDialog.Builder(this).setTitle("مراجعة الستوري قبل النشر")
-            .setMessage("تقدر تضيف كلامًا يظهر مع الستوري أو تسيبه فاضي.")
-            .setView(input).setNegativeButton("رجوع للاستوديو", null)
-            .setPositiveButton("نشر الستوري") { _, _ -> caption?.setText(input.text.toString()); save() }.show()
+            .setView(review).setNegativeButton("رجوع للاستوديو", null)
+            .setPositiveButton("نشر الستوري") { _, _ ->
+                caption?.setText(input.text.toString())
+                privacy?.setSelection(audience.selectedItemPosition)
+                save()
+            }.show()
     }
 
     private fun showVideoPublishDialog() {
@@ -1575,6 +1600,10 @@ class StoryActivity : Activity() {
                 minLines = 2
                 setPadding(dp(12), dp(10), dp(12), dp(10))
                 background = GradientDrawable().apply { setColor(0xFFEAF3FF.toInt()); cornerRadius = dp(12).toFloat(); setStroke(dp(1), 0xFFC5DDF2.toInt()) }
+            }
+            val audience = Spinner(this).apply {
+                adapter = ArrayAdapter(this@StoryActivity, android.R.layout.simple_spinner_dropdown_item, listOf("الجميع", "الأصدقاء فقط", "أنا فقط"))
+                setSelection(privacy?.selectedItemPosition ?: 0)
             }
             var selectedTime = start
             var selectedFrame: Bitmap? = null
@@ -1602,6 +1631,10 @@ class StoryActivity : Activity() {
                     setTextColor(0xFF607D94.toInt()); textSize = 12f
                 }, LinearLayout.LayoutParams(-1, dp(34)))
                 addView(captionInput, LinearLayout.LayoutParams(-1, dp(76)))
+                addView(TextView(this@StoryActivity).apply {
+                    text = "مين يقدر يشوف الستوري؟"; textSize = 12f; setTextColor(0xFF31516B.toInt())
+                }, LinearLayout.LayoutParams(-1, dp(28)))
+                addView(audience, LinearLayout.LayoutParams(-1, dp(48)))
             }
             showFrame(0)
             seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -1620,6 +1653,7 @@ class StoryActivity : Activity() {
                         coverUri = Uri.fromFile(file)
                         coverUrl = null
                         caption?.setText(captionInput.text.toString())
+                        privacy?.setSelection(audience.selectedItemPosition)
                         save()
                     } catch (e: Exception) { toast(e.message ?: "تعذر حفظ صورة الغلاف") }
                 }.create()
