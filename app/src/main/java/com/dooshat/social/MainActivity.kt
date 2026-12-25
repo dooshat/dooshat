@@ -1931,41 +1931,6 @@ class MainActivity : Activity() {
             })
         }
 
-        if (signedInUser != null) {
-            db.collection("adminAnnouncements")
-                .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
-                .limit(20).get()
-                .addOnSuccessListener { announcements ->
-                    if (auth.currentUser?.uid != signedInUser.uid) return@addOnSuccessListener
-                    val announcement = announcements.documents.firstOrNull {
-                        it.getBoolean("active") == true
-                    } ?: return@addOnSuccessListener
-                    val banner = LinearLayout(this).apply {
-                        orientation = LinearLayout.VERTICAL
-                        setPadding(dp(13), dp(10), dp(13), dp(10))
-                        background = GradientDrawable().apply {
-                            setColor(if (C.darkMode) 0xFF153B56.toInt() else 0xFFEAF6FF.toInt())
-                            cornerRadius = dp(13).toFloat()
-                            setStroke(dp(1), if (C.darkMode) 0xFF34799A.toInt() else 0xFFB8DDF6.toInt())
-                        }
-                    }
-                    val heading = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-                    heading.addView(txt("إعلان من إدارة DOOSHAT", 11f, C.blue, true),
-                        LinearLayout.LayoutParams(0, -2, 1f))
-                    heading.addView(TextView(this).apply {
-                        text = "✕"; textSize = 16f; setTextColor(C.muted); setPadding(dp(8), 0, dp(4), 0)
-                        setOnClickListener { content.removeView(banner) }
-                    })
-                    banner.addView(heading)
-                    banner.addView(txt(announcement.getString("title") ?: "إعلان جديد", 15f, C.white, true)
-                        .apply { setPadding(0, dp(5), 0, dp(3)) })
-                    banner.addView(txt(announcement.getString("message") ?: "", 13f, C.silver))
-                    content.addView(banner, 1, LinearLayout.LayoutParams(-1, -2).apply {
-                        leftMargin = dp(10); rightMargin = dp(10); topMargin = dp(5); bottomMargin = dp(6)
-                    })
-                }
-        }
-
         val scroll = ScrollView(this).apply {
             clipChildren = false
             clipToPadding = false
@@ -2323,25 +2288,103 @@ class MainActivity : Activity() {
             .addOnSuccessListener { snapshot ->
                 val currentUid = auth.currentUser?.uid ?: ""
                 loadFriendUids(currentUid) { friends ->
-                    feed.removeViews(1, (feed.childCount - 1).coerceAtLeast(0))
-                    val visiblePosts = snapshot.documents.filter { canViewPost(it, currentUid, friends) }
-                    if (visiblePosts.isEmpty()) {
-                        feed.addView(panel().apply {
-                            setPadding(dp(14), dp(18), dp(14), dp(18))
-                            addView(txt("مفيش منشورات متاحة ليك حاليًا.", 14f, C.silver))
-                        })
-                    } else {
-                        for (doc in visiblePosts) {
-                            val author = doc.getString("authorName") ?: "مستخدم DOOSHAT"
-                            val content = doc.getString("content") ?: ""
-                            feed.addView(post(doc.id, author, content, doc.getString("ownerUid"), doc.getString("imageData"), doc.getString("visibility") ?: "public"))
+                    db.collection("adminAnnouncements")
+                        .whereEqualTo("active", true)
+                        .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+                        .limit(20)
+                        .get()
+                        .addOnSuccessListener { announcements ->
+                            feed.removeViews(1, (feed.childCount - 1).coerceAtLeast(0))
+                            val feedItems = mutableListOf<Pair<Long, View>>()
+                            val visiblePosts = snapshot.documents.filter { canViewPost(it, currentUid, friends) }
+                            for (doc in visiblePosts) {
+                                val author = doc.getString("authorName") ?: "مستخدم DOOSHAT"
+                                val content = doc.getString("content") ?: ""
+                                val item = post(doc.id, author, content, doc.getString("ownerUid"),
+                                    doc.getString("imageData"), doc.getString("visibility") ?: "public")
+                                val created = doc.getTimestamp("createdAt")?.toDate()?.time ?: Long.MIN_VALUE
+                                feedItems.add(created to item)
+                            }
+                            val announcement = announcements.documents.firstOrNull()
+                            if (announcement != null) {
+                                val ad = adminAnnouncementPost(
+                                    announcement.getString("title") ?: "إعلان جديد",
+                                    announcement.getString("message") ?: ""
+                                )
+                                val created = announcement.getTimestamp("createdAt")?.toDate()?.time ?: Long.MAX_VALUE
+                                feedItems.add(created to ad)
+                            }
+                            if (feedItems.isEmpty()) {
+                                feed.addView(panel().apply {
+                                    setPadding(dp(14), dp(18), dp(14), dp(18))
+                                    addView(txt("مفيش منشورات متاحة ليك حاليًا.", 14f, C.silver))
+                                })
+                            } else {
+                                feedItems.sortByDescending { it.first }
+                                feedItems.forEach { feed.addView(it.second) }
+                            }
                         }
-                    }
+                        .addOnFailureListener {
+                            feed.addView(txt("تعذر تحميل إعلان الإدارة. تأكد من قواعد Firestore.", 12f, C.muted))
+                            val visiblePosts = snapshot.documents.filter { canViewPost(it, currentUid, friends) }
+                            visiblePosts.forEach { doc ->
+                                feed.addView(post(doc.id, doc.getString("authorName") ?: "مستخدم DOOSHAT",
+                                    doc.getString("content") ?: "", doc.getString("ownerUid"),
+                                    doc.getString("imageData"), doc.getString("visibility") ?: "public"))
+                            }
+                        }
                 }
             }
             .addOnFailureListener {
                 feed.addView(txt("تعذر تحميل المنشورات. تأكد من قواعد Firestore واتصال الإنترنت.", 13f, C.muted))
             }
+    }
+
+    private fun adminAnnouncementPost(title: String, message: String): View {
+        val banner = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(13), dp(12), dp(13), dp(12))
+            background = GradientDrawable().apply {
+                setColor(if (C.darkMode) 0xFF153B56.toInt() else 0xFFEAF6FF.toInt())
+                cornerRadius = dp(13).toFloat()
+                setStroke(dp(1), if (C.darkMode) 0xFF34799A.toInt() else 0xFFB8DDF6.toInt())
+            }
+        }
+        val heading = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION.RTL
+        }
+        val logoWrap = FrameLayout(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(if (C.darkMode) 0xFF102A46.toInt() else Color.WHITE)
+                setStroke(dp(1), if (C.darkMode) 0xFF34799A.toInt() else 0xFFB8DDF6.toInt())
+            }
+            clipToOutline = true
+        }
+        val logo = ImageView(this).apply {
+            setImageResource(brandLogoResource())
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(dp(5), dp(5), dp(5), dp(5))
+        }
+        logoWrap.addView(logo, FrameLayout.LayoutParams(-1, -1))
+        heading.addView(logoWrap, LinearLayout.LayoutParams(dp(42), dp(42)))
+        heading.addView(txt("إدارة DOOSHAT", 14f, C.white, true).apply {
+            setPadding(dp(9), 0, dp(5), 0)
+        })
+        heading.addView(verificationMark(19), LinearLayout.LayoutParams(dp(19), dp(19)).apply {
+            marginStart = dp(5)
+        })
+        banner.addView(heading)
+        banner.addView(txt("إعلان الإدارة", 11f, C.blue, true).apply {
+            setPadding(0, dp(9), 0, dp(4))
+        })
+        banner.addView(txt(title, 16f, C.white, true).apply {
+            setPadding(0, dp(1), 0, dp(4))
+        })
+        banner.addView(txt(message, 13f, C.silver))
+        return banner
     }
 
     private fun post(postId: String, author: String, message: String, ownerUid: String? = null, imageData: String? = null, visibility: String = "public"): View {
