@@ -1345,6 +1345,7 @@ class StoryActivity : Activity() {
     private fun save() {
         val uid = auth.currentUser?.uid ?: return
         if (mediaUri == null && mediaUrl.isNullOrBlank()) { toast("اختار صورة أو فيديو"); return }
+        if (mediaType == "video" && coverUri == null && coverUrl.isNullOrBlank()) { showVideoCoverPicker(); return }
         val captionText = caption?.text?.toString()?.trim().orEmpty().take(1500)
         val overlayText = overlay?.getText()?.toString()?.trim().orEmpty().take(120)
         val visibility = when (privacy?.selectedItemPosition ?: 0) { 1 -> "friends"; 2 -> "private"; else -> "public" }
@@ -1365,9 +1366,10 @@ class StoryActivity : Activity() {
             }
             return
         }
-        toast("جاري رفع الوسائط…")
+        toast("جاري رفع الوسائط وصورة الغلاف…")
         io.execute {
             try {
+                if (coverUri != null) coverUrl = upload(coverUri!!, "image")
                 val uploadedMedia = if (mediaUri != null) upload(mediaUri!!, mediaType) else mediaUrl!!
                 val finalMedia = applyVideoTrim(uploadedMedia)
                 runOnUiThread { persistStory(finalMedia, mediaType, captionText, overlayText, visibility, false) }
@@ -1468,10 +1470,12 @@ class StoryActivity : Activity() {
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             if (hasMuxedAudio && musicName.isNotBlank()) payload["musicName"] = musicName
+            if (!coverUrl.isNullOrBlank()) payload["thumbnailUrl"] = coverUrl!!
             if (editingId == null) {
                 payload["likesCount"] = 0L; payload["viewsCount"] = 0L
                 db.collection("stories").add(payload).addOnSuccessListener {
-                    toast("تم نشر الستوري كفيديو MP4")
+                    getSharedPreferences("story_studio_draft", MODE_PRIVATE).edit().clear().apply()
+                    toast("تم نشر الستوري")
                     dashboard()
                 }.addOnFailureListener { e ->
                     toast("فشل نشر الستوري: " + (e.message ?: "راجع صلاحيات Firestore"))
@@ -1490,9 +1494,10 @@ class StoryActivity : Activity() {
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
                 if (hasMuxedAudio && musicName.isNotBlank()) changes["musicName"] = musicName
+                if (!coverUrl.isNullOrBlank()) changes["thumbnailUrl"] = coverUrl!!
                 changes["musicUrl"] = FieldValue.delete()
                 db.collection("stories").document(editingId!!).update(changes)
-                    .addOnSuccessListener { toast("تم حفظ الستوري كفيديو MP4"); dashboard() }
+                    .addOnSuccessListener { getSharedPreferences("story_studio_draft", MODE_PRIVATE).edit().clear().apply(); toast("تم حفظ التعديلات"); dashboard() }
                     .addOnFailureListener { e -> toast("تعذر حفظ التعديلات: " + (e.message ?: "راجع صلاحيات Firestore")) }
             }
         }.addOnFailureListener { e ->
