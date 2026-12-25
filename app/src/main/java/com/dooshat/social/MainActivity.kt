@@ -2048,6 +2048,7 @@ class MainActivity : Activity() {
         card.addView(txt("القصص", 16f, C.white, true).apply { setPadding(0, 0, 0, dp(8)) })
         val strip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val horizontal = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(strip) }
+        var ownPlaceholder: FrameLayout? = null
         fun storyBubble(title: String, storyId: String?, own: Boolean, mediaUrl: String? = null) {
             val tile = FrameLayout(this).apply {
                 background = if (own) GradientDrawable().apply {
@@ -2060,6 +2061,7 @@ class MainActivity : Activity() {
                     else startActivity(Intent(this@MainActivity, StoryActivity::class.java).putExtra("openStoryId", storyId))
                 }
             }
+            if (own && storyId == null) ownPlaceholder = tile
             if (!mediaUrl.isNullOrBlank()) {
                 val photo = ImageView(this).apply {
                     scaleType = ImageView.ScaleType.CENTER_CROP
@@ -2112,7 +2114,8 @@ class MainActivity : Activity() {
                     if (expiry <= System.currentTimeMillis()) return@forEach
                     if (owner == uid) {
                         if (seenOwners.add(owner)) {
-                            strip.removeViewAt(0)
+                            ownPlaceholder?.let { strip.removeView(it) }
+                            ownPlaceholder = null
                             storyBubble("قصتك", doc.id, true, doc.getString("mediaUrl"))
                         }
                     } else if (seenOwners.add(owner)) {
