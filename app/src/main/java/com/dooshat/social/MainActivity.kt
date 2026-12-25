@@ -5935,7 +5935,7 @@ class MainActivity : Activity() {
         root.addView(emailLabel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
         val username = EditText(this).apply {
             hint = "اسم المستخدم بالإنجليزية"
-            singleLine = true
+            isSingleLine = true
             textSize = 14f
             setTextColor(C.white); setHintTextColor(C.muted)
             background = shape(C.panel, 0xFFD6EEE0.toInt(), 1)
