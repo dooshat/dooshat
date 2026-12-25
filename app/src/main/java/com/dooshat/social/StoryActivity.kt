@@ -1660,7 +1660,7 @@ class StoryActivity : Activity() {
     private fun save() {
         val uid = auth.currentUser?.uid ?: return
         if (mediaUri == null && mediaUrl.isNullOrBlank()) { toast("اختار صورة أو فيديو"); return }
-        if (mediaType == "video" && coverUri == null && coverUrl.isNullOrBlank()) { showVideoCoverPicker(); return }
+        if (mediaType == "video" && coverUri == null && coverUrl.isNullOrBlank()) { showVideoPublishDialog(); return }
         val captionText = caption?.text?.toString()?.trim().orEmpty().take(1500)
         val overlayText = overlay?.getText()?.toString()?.trim().orEmpty().take(120)
         val visibility = when (privacy?.selectedItemPosition ?: 0) { 1 -> "friends"; 2 -> "private"; else -> "public" }
