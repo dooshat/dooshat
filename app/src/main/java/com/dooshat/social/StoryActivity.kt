@@ -1377,6 +1377,7 @@ class StoryActivity : Activity() {
             exportStoryVideo(sourceMedia, mediaType, sourceAudio) { output ->
                 io.execute {
                     try {
+                        if (coverUri != null) coverUrl = upload(coverUri!!, "image")
                         val uploaded = upload(Uri.fromFile(output), "video")
                         runOnUiThread { persistStory(uploaded, "video", captionText, overlayText, visibility, true) }
                     } catch (e: Exception) {
