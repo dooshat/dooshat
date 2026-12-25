@@ -1188,7 +1188,7 @@ class MainActivity : Activity() {
 
 10- الموافقة: بالضغط على «موافق» ثم إنشاء الحساب، تؤكد أنك قرأت هذه الشروط وفهمتها وتوافق على الالتزام بها. إذا لم توافق، يمكنك الرجوع دون إنشاء الحساب.
                 """.trimIndent()
-                android.app.AlertDialog.Builder(this)
+                android.app.AlertDialog.Builder(this@MainActivity)
                     .setTitle("شروط وأحكام استخدام DOOSHAT")
                     .setMessage(termsText)
                     .setPositiveButton("موافق") { _, _ -> isChecked = true }
