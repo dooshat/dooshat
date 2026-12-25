@@ -141,7 +141,18 @@ class MainActivity : Activity() {
         }
     }
 
+    @Suppress("DEPRECATION")
+    private fun applySystemBarAppearance() {
+        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        window.statusBarColor = C.bg
+        window.navigationBarColor = C.bg
+        window.decorView.systemUiVisibility =
+            if (C.darkMode) View.SYSTEM_UI_FLAG_VISIBLE
+            else View.SYSTEM_UI_FLAG_VISIBLE or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+    }
+
     private fun showScreen(screen: View, rememberCurrent: Boolean = true) {
+        applySystemBarAppearance()
         val content = findViewById<FrameLayout>(android.R.id.content)
         val current = content?.getChildAt(0)
         if (current == null || current === screen) {
@@ -758,15 +769,7 @@ class MainActivity : Activity() {
 
     private fun splash() {
         val sky = 0xFF72BDFF.toInt()
-        window.setFlags(
-            android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN,
-            android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN
-        )
-        window.decorView.systemUiVisibility = (
-            View.SYSTEM_UI_FLAG_FULLSCREEN or
-            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-        )
+        applySystemBarAppearance()
         val screenH = resources.displayMetrics.heightPixels.toFloat()
         val screenW = resources.displayMetrics.widthPixels.toFloat()
         val root = FrameLayout(this).apply { setBackgroundColor(sky) }
@@ -1033,10 +1036,7 @@ class MainActivity : Activity() {
     }
 
     private fun routeAfterSplash() {
-        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
-        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-        window.statusBarColor = C.bg
-        window.navigationBarColor = C.bg
+        applySystemBarAppearance()
         screenStack.clear()
         val current = auth.currentUser
         if (current != null && hasRealSignIn(current)) checkProfile()
