@@ -598,15 +598,17 @@ class StoryActivity : Activity() {
         else if (!mediaUrl.isNullOrBlank()) loadRemotePreview(mediaUrl!!, mediaType == "video")
 
         caption = EditText(this).apply {
-            hint = "اكتب وصف الستوري (اختياري)"
+            hint = "اكتب النص المصاحب للستوري (اختياري)"
             setText(data["caption"] as? String ?: "")
             setTextColor(0xFF163B5A.toInt())
             setHintTextColor(0xFF71879A.toInt())
             setBackground(GradientDrawable().apply {
-                setColor(0xFFEAF3FF.toInt()); cornerRadius = dp(16).toFloat()
+                setColor(0xFFEAF3FF.toInt()); cornerRadius = dp(16).toFloat(); setStroke(dp(1), 0xFFC5DDF2.toInt())
             })
-            setPadding(dp(12), 0, dp(12), 0)
-            setSingleLine(true)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setSingleLine(false)
+            minLines = 2
+            maxLines = 3
             textSize = 13f
         }
         root.addView(caption, LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(6) })
@@ -661,10 +663,11 @@ class StoryActivity : Activity() {
             toolbar.addView(item, LinearLayout.LayoutParams(-2, dp(48)).apply { leftMargin = dp(4); rightMargin = dp(4) })
         }
 
-        tool("الوسائط", "＋") {
+        tool("اختيار صورة/فيديو", "＋") {
             startActivityForResult(Intent(this, DooshatMediaPickerActivity::class.java), 7201)
         }
         tool("النص", "T") { openTextStudio() }
+        tool("قص الصورة", "✂") { openStoryCropper() }
         tool("فلاتر", "🖼") {
             val names = arrayOf("عادي", "أبيض وأسود", "دافئ", "بارد")
             val keys = arrayOf("normal", "mono", "warm", "cool")
@@ -732,6 +735,79 @@ class StoryActivity : Activity() {
         audioBanner.visibility = if (musicUri != null || !musicUrl.isNullOrBlank()) View.VISIBLE else View.GONE
         root.addView(audioBanner, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); bottomMargin = dp(8) })
         // زر الخروج السفلي محذوف؛ زر X في رأس الاستوديو يكفي.
+    }
+
+    private fun openStoryCropper() {
+        if (mediaType != "image") { toast("قص الصور متاح عند اختيار صورة للستوري"); return }
+        val sourceUri = mediaUri ?: run { toast("اختار صورة من الجهاز الأول"); return }
+        io.execute {
+            val bitmap = try { contentResolver.openInputStream(sourceUri)?.use { BitmapFactory.decodeStream(it) } }
+                catch (_: Exception) { null }
+            runOnUiThread {
+                if (bitmap == null || bitmap.isRecycled) { toast("تعذر فتح الصورة للقص"); return@runOnUiThread }
+                val cropView = StoryCropView(this, bitmap, bitmap.width.toFloat() / bitmap.height.coerceAtLeast(1))
+                val wrapper = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutDirection = View.LAYOUT_DIRECTION_RTL
+                    setPadding(dp(14), dp(14), dp(14), dp(12))
+                    background = GradientDrawable().apply { setColor(0xFF172B3B.toInt()); cornerRadius = dp(24).toFloat(); setStroke(dp(1), 0xFF42627A.toInt()) }
+                }
+                wrapper.addView(label("قص صورة الستوري", 18f, Color.WHITE, true))
+                wrapper.addView(label("حرّك الصورة بإصبعك، واستخدم إصبعين للتكبير والتصغير.", 12f, 0xFFB8CBD9.toInt()).apply {
+                    setPadding(0, dp(6), 0, dp(10))
+                })
+                wrapper.addView(cropView, LinearLayout.LayoutParams(-1, (resources.displayMetrics.heightPixels * 0.48f).toInt().coerceAtLeast(dp(230))))
+                val ratios = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(8)) }
+                listOf("طولي 9:16" to (9f / 16f), "مربع 1:1" to 1f, "عريض 16:9" to (16f / 9f), "الأصلي" to (bitmap.width.toFloat() / bitmap.height.coerceAtLeast(1))).forEach { (name, ratio) ->
+                    val button = TextView(this).apply {
+                        text = name; textSize = 10f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+                        setPadding(dp(5), dp(9), dp(5), dp(9))
+                        background = GradientDrawable().apply { setColor(0xFF29465C.toInt()); cornerRadius = dp(12).toFloat() }
+                        setOnClickListener { cropView.setCropAspectRatio(ratio) }
+                    }
+                    ratios.addView(button, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(4) })
+                }
+                wrapper.addView(ratios)
+                val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+                lateinit var dialog: Dialog
+                val cancel = TextView(this).apply {
+                    text = "إلغاء"; gravity = Gravity.CENTER; setTextColor(Color.WHITE); textSize = 13f
+                    background = GradientDrawable().apply { setColor(0xFF35536A.toInt()); cornerRadius = dp(20).toFloat() }
+                    setOnClickListener { dialog.dismiss(); bitmap.recycle() }
+                }
+                val apply = TextView(this).apply {
+                    text = "اعتماد القص"; gravity = Gravity.CENTER; setTextColor(Color.WHITE); textSize = 13f
+                    background = GradientDrawable().apply { setColor(0xFF2386CF.toInt()); cornerRadius = dp(20).toFloat() }
+                    setOnClickListener {
+                        try {
+                            val cropped = cropView.getCroppedBitmap()
+                            val file = File(cacheDir, "story-crop-${System.currentTimeMillis()}.jpg")
+                            FileOutputStream(file).use { out ->
+                                if (!cropped.compress(Bitmap.CompressFormat.JPEG, 92, out)) throw IllegalStateException("تعذر حفظ الصورة")
+                            }
+                            cropped.recycle()
+                            mediaUri = Uri.fromFile(file)
+                            mediaUrl = null
+                            showPreview(mediaUri!!, false)
+                            mediaStatus?.text = "تم قص الصورة — جاهزة للنشر"
+                            dialog.dismiss()
+                            bitmap.recycle()
+                            toast("تم اعتماد قص الصورة")
+                        } catch (e: Exception) { toast(e.localizedMessage ?: "تعذر اعتماد القص") }
+                    }
+                }
+                actions.addView(cancel, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(6) })
+                actions.addView(apply, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginStart = dp(6) })
+                wrapper.addView(actions)
+                dialog = Dialog(this)
+                dialog.setContentView(wrapper)
+                dialog.setCancelable(false)
+                dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+                dialog.show()
+                dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+                dialog.window?.setLayout((resources.displayMetrics.widthPixels - dp(24)), -2)
+            }
+        }
     }
 
     private fun beginInlineOverlayEdit() {
@@ -820,33 +896,53 @@ class StoryActivity : Activity() {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setPadding(dp(16), dp(14), dp(16), dp(14))
             background = GradientDrawable().apply {
                 setColor(0xFF172B3B.toInt())
-                cornerRadii = floatArrayOf(dp(22).toFloat(), dp(22).toFloat(), 0f, 0f, 0f, 0f, dp(22).toFloat(), dp(22).toFloat())
+                cornerRadius = dp(26).toFloat()
+                setStroke(dp(1), 0xFF42627A.toInt())
             }
-            elevation = dp(18).toFloat()
+            elevation = dp(22).toFloat()
         }
-        val drawer = android.widget.PopupWindow(panel, (resources.displayMetrics.widthPixels * 0.88f).toInt().coerceAtMost(dp(360)), resources.displayMetrics.heightPixels - dp(36), true)
+        val drawerWidth = (resources.displayMetrics.widthPixels * 0.90f).toInt().coerceAtMost(dp(390))
+        val drawerHeight = (resources.displayMetrics.heightPixels - dp(28)).coerceAtLeast(dp(420))
+        val drawer = android.widget.PopupWindow(panel, drawerWidth, drawerHeight, true)
+        drawer.isOutsideTouchable = true
+        drawer.setBackgroundDrawable(GradientDrawable().apply { setColor(Color.TRANSPARENT) })
+        drawer.elevation = dp(22).toFloat()
+        drawer.animationStyle = android.R.style.Animation_Dialog
+
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        header.addView(label("خصائص النص", 16f, Color.WHITE, true), LinearLayout.LayoutParams(0, dp(48), 1f))
+        header.addView(label("خصائص النص", 18f, Color.WHITE, true), LinearLayout.LayoutParams(0, dp(48), 1f))
         val close = TextView(this).apply {
-            text = "‹"; textSize = 32f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+            text = "×"; textSize = 28f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFF29465C.toInt()) }
             setOnClickListener { drawer.dismiss() }
         }
         header.addView(close, LinearLayout.LayoutParams(dp(42), dp(42)))
         panel.addView(header)
-        panel.addView(label("اسحب النص بعد ضغطة مطوّلة لتحريكه", 11f, 0xFFB8CBD9.toInt()))
+        panel.addView(label("تحكم في شكل النص ومكانه على الصورة", 12f, 0xFFB8CBD9.toInt()).apply {
+            setPadding(0, 0, 0, dp(10))
+        })
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(4), 0, dp(12))
+        }
+        scroll.addView(controls, ScrollView.LayoutParams(-1, -2))
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         fun chip(title: String, action: () -> Unit) {
             val v = TextView(this).apply {
                 text = title; gravity = Gravity.CENTER; textSize = 12f; setTextColor(Color.WHITE)
                 setPadding(dp(8), dp(8), dp(8), dp(8))
-                background = GradientDrawable().apply { setColor(0xFF29465C.toInt()); cornerRadius = dp(12).toFloat() }
+                background = GradientDrawable().apply { setColor(0xFF29465C.toInt()); cornerRadius = dp(14).toFloat() }
                 setOnClickListener { action() }
             }
-            row.addView(v, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(5) })
+            row.addView(v, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(6) })
         }
         chip(if (overlayBold) "عريض ✓" else "عريض") { overlayBold = !overlayBold; applyOverlayStyle() }
         chip(if (overlayItalic) "مائل ✓" else "مائل") { overlayItalic = !overlayItalic; applyOverlayStyle() }
@@ -854,45 +950,67 @@ class StoryActivity : Activity() {
             overlayTypeface = when (overlayTypeface) { "normal" -> "serif"; "serif" -> "rounded"; "rounded" -> "mono"; else -> "normal" }
             applyOverlayStyle()
         }
-        panel.addView(row)
-        panel.addView(label("اللون", 11f, 0xFFB8CBD9.toInt()))
+        controls.addView(row)
+        controls.addView(label("لون النص", 12f, 0xFFB8CBD9.toInt(), true).apply { setPadding(0, dp(14), 0, dp(4)) })
         val colors = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        listOf(Color.WHITE, 0xFFFFD54F.toInt(), 0xFFFF80AB.toInt(), 0xFF80D8FF.toInt(), 0xFF69F0AE.toInt()).forEach { color ->
+        listOf(Color.WHITE, 0xFFFFD54F.toInt(), 0xFFFF80AB.toInt(), 0xFF80D8FF.toInt(), 0xFF69F0AE.toInt(), 0xFFFF8A65.toInt()).forEach { color ->
             val dot = TextView(this).apply {
-                text = "●"; textSize = 24f; gravity = Gravity.CENTER; setTextColor(color)
+                text = "●"; textSize = 26f; gravity = Gravity.CENTER; setTextColor(color)
                 setOnClickListener { overlayColor = color; applyOverlayStyle() }
             }
-            colors.addView(dot, LinearLayout.LayoutParams(0, dp(42), 1f))
+            colors.addView(dot, LinearLayout.LayoutParams(0, dp(48), 1f))
         }
-        panel.addView(colors)
-        panel.addView(label("حجم النص", 11f, 0xFFB8CBD9.toInt()))
-        panel.addView(SeekBar(this).apply {
-            max = 34; progress = (overlaySize - 14f).toInt().coerceIn(0, 34)
+        controls.addView(colors)
+        controls.addView(label("حجم النص", 12f, 0xFFB8CBD9.toInt(), true).apply { setPadding(0, dp(12), 0, 0) })
+        controls.addView(SeekBar(this).apply {
+            max = 42; progress = (overlaySize - 14f).toInt().coerceIn(0, 42)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) { if (fromUser) { overlaySize = (value + 14).toFloat(); applyOverlayStyle() } }
+                override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {
+                    if (fromUser) { overlaySize = (value + 14).toFloat(); applyOverlayStyle() }
+                }
                 override fun onStartTrackingTouch(bar: SeekBar?) {}
                 override fun onStopTrackingTouch(bar: SeekBar?) {}
             })
         })
-        val bottom = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        chipButton(bottom, "خلفية") { overlayBackground = when (overlayBackground) { "none" -> "dark"; "dark" -> "light"; "light" -> "accent"; else -> "none" }; applyOverlayStyle() }
-        chipButton(bottom, "محاذاة") { overlayAlignment = when (overlayAlignment) { "center" -> "right"; "right" -> "left"; else -> "center" }; applyOverlayStyle() }
-        chipButton(bottom, "اكتب") { drawer.dismiss(); beginInlineOverlayEdit() }
-        panel.addView(bottom)
-        var drawerTouchStartX = 0f
-        panel.setOnTouchListener { _, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { drawerTouchStartX = event.rawX; true }
-                MotionEvent.ACTION_UP -> { if (event.rawX - drawerTouchStartX > dp(90)) drawer.dismiss(); true }
-                MotionEvent.ACTION_CANCEL -> true
-                else -> true
+        controls.addView(label("خلفية النص", 12f, 0xFFB8CBD9.toInt(), true).apply { setPadding(0, dp(12), 0, dp(4)) })
+        val backgrounds = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        listOf("بدون" to "none", "داكنة" to "dark", "فاتحة" to "light", "ملونة" to "accent").forEach { (title, value) ->
+            val item = TextView(this).apply {
+                text = title; textSize = 11f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+                background = GradientDrawable().apply { setColor(0xFF29465C.toInt()); cornerRadius = dp(12).toFloat() }
+                setOnClickListener { overlayBackground = value; applyOverlayStyle() }
             }
+            backgrounds.addView(item, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(5) })
         }
-        drawer.setBackgroundDrawable(GradientDrawable().apply { setColor(0xFF172B3B.toInt()); cornerRadius = dp(22).toFloat() })
-        drawer.isOutsideTouchable = true
-        drawer.elevation = dp(18).toFloat()
-        drawer.animationStyle = android.R.style.Animation_Dialog
-        drawer.showAtLocation(root, Gravity.END or Gravity.CENTER_VERTICAL, 0, 0)
+        controls.addView(backgrounds)
+        controls.addView(label("محاذاة النص", 12f, 0xFFB8CBD9.toInt(), true).apply { setPadding(0, dp(12), 0, dp(4)) })
+        val alignment = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        listOf("يمين" to "right", "وسط" to "center", "يسار" to "left").forEach { (title, value) ->
+            val item = TextView(this).apply {
+                text = title; textSize = 12f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+                background = GradientDrawable().apply { setColor(0xFF29465C.toInt()); cornerRadius = dp(12).toFloat() }
+                setOnClickListener { overlayAlignment = value; applyOverlayStyle() }
+            }
+            alignment.addView(item, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(5) })
+        }
+        controls.addView(alignment)
+        panel.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        val bottomBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(10), 0, 0)
+            background = GradientDrawable().apply { setColor(0xFF172B3B.toInt()) }
+        }
+        chipButton(bottomBar, "اكتب النص") { drawer.dismiss(); beginInlineOverlayEdit() }
+        chipButton(bottomBar, "تم") { drawer.dismiss() }
+        panel.addView(bottomBar, LinearLayout.LayoutParams(-1, dp(54)))
+        drawer.setTouchInterceptor { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_UP && event.rawX > resources.displayMetrics.widthPixels * 0.88f) {
+                drawer.dismiss(); true
+            } else false
+        }
+        drawer.showAtLocation(root, Gravity.END or Gravity.TOP, 0, dp(14))
     }
 
     private fun chipButton(parent: LinearLayout, title: String, action: () -> Unit) {
@@ -2061,4 +2179,85 @@ class StoryActivity : Activity() {
         super.onDestroy()
     }
 
+}
+
+
+private class StoryCropView(
+    context: android.content.Context,
+    private val source: Bitmap,
+    private var cropAspect: Float
+) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private var zoom = 1f
+    private var offsetX = 0f
+    private var offsetY = 0f
+    private var baseScale = 1f
+    private var initialized = false
+    private var lastX = 0f
+    private var lastY = 0f
+    private val cropRect = android.graphics.RectF()
+    private val scaleDetector = android.view.ScaleGestureDetector(context, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+        override fun onScale(detector: android.view.ScaleGestureDetector): Boolean {
+            zoom = (zoom * detector.scaleFactor).coerceIn(1f, 6f)
+            clampOffsets(); invalidate(); return true
+        }
+    })
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+    fun setCropAspectRatio(value: Float) { cropAspect = value.coerceIn(0.45f, 2.6f); initialized = false; invalidate() }
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        canvas.drawColor(0xFF101A25.toInt())
+        val availableWidth = (width - dp(20)).toFloat()
+        val availableHeight = (height - dp(24)).toFloat()
+        val rectWidth = minOf(availableWidth, availableHeight * cropAspect)
+        val rectHeight = rectWidth / cropAspect
+        cropRect.set((width - rectWidth) / 2f, (height - rectHeight) / 2f,
+            (width + rectWidth) / 2f, (height + rectHeight) / 2f)
+        if (!initialized && cropRect.width() > 0 && cropRect.height() > 0) {
+            baseScale = maxOf(cropRect.width() / source.width, cropRect.height() / source.height)
+            offsetX = cropRect.centerX() - source.width * baseScale / 2f
+            offsetY = cropRect.centerY() - source.height * baseScale / 2f
+            initialized = true
+        }
+        val scale = baseScale * zoom
+        val matrix = android.graphics.Matrix().apply { setScale(scale, scale); postTranslate(offsetX, offsetY) }
+        val save = canvas.save()
+        canvas.clipRect(cropRect)
+        canvas.drawBitmap(source, matrix, paint)
+        canvas.restoreToCount(save)
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = dp(2).toFloat(); paint.color = 0xFF72D3A0.toInt()
+        canvas.drawRoundRect(cropRect, dp(14).toFloat(), dp(14).toFloat(), paint)
+        paint.style = Paint.Style.FILL
+    }
+    private fun clampOffsets() {
+        if (!initialized) return
+        val scale = baseScale * zoom
+        val minX = cropRect.right - source.width * scale; val maxX = cropRect.left
+        val minY = cropRect.bottom - source.height * scale; val maxY = cropRect.top
+        offsetX = if (minX > maxX) (minX + maxX) / 2f else offsetX.coerceIn(minX, maxX)
+        offsetY = if (minY > maxY) (minY + maxY) / 2f else offsetY.coerceIn(minY, maxY)
+    }
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        scaleDetector.onTouchEvent(event)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { lastX = event.x; lastY = event.y; return true }
+            MotionEvent.ACTION_MOVE -> {
+                if (event.pointerCount == 1 && !scaleDetector.isInProgress) {
+                    offsetX += event.x - lastX; offsetY += event.y - lastY; clampOffsets(); invalidate()
+                }
+                lastX = event.x; lastY = event.y; return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> return true
+        }
+        return true
+    }
+    fun getCroppedBitmap(): Bitmap {
+        if (!initialized) throw IllegalStateException("الصورة لم تجهز بعد")
+        val scale = baseScale * zoom
+        val left = ((cropRect.left - offsetX) / scale).toInt().coerceIn(0, source.width - 1)
+        val top = ((cropRect.top - offsetY) / scale).toInt().coerceIn(0, source.height - 1)
+        val right = ((cropRect.right - offsetX) / scale).toInt().coerceIn(left + 1, source.width)
+        val bottom = ((cropRect.bottom - offsetY) / scale).toInt().coerceIn(top + 1, source.height)
+        return Bitmap.createBitmap(source, left, top, right - left, bottom - top)
+    }
 }
