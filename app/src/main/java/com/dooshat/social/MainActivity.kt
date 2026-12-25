@@ -728,7 +728,7 @@ class MainActivity : Activity() {
         val halo = View(this).apply {
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0x557FFFFFF, 0x227FFFFFF, 0x007FFFFFF)
+                intArrayOf(0x557FFFFFF.toInt(), 0x227FFFFFF.toInt(), 0x007FFFFFF.toInt())
             ).apply {
                 shape = GradientDrawable.OVAL
             }
