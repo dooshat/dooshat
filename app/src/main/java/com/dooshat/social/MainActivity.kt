@@ -1156,9 +1156,53 @@ class MainActivity : Activity() {
         val pass = field("كلمة المرور (6 أحرف على الأقل)", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
         val confirm = field("تأكيد كلمة المرور", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
         listOf(email, pass, confirm).forEach { root.addView(it, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(10) }) }
+
+        val termsAccepted = android.widget.CheckBox(this).apply {
+            text = "أوافق على الشروط والأحكام وسياسة الاستخدام"
+            textSize = 13f
+            setTextColor(C.white)
+            buttonTintList = android.content.res.ColorStateList.valueOf(C.blue)
+            isChecked = false
+            setOnClickListener {
+                isChecked = false
+                val termsText = """
+مرحبًا بك في DOOSHAT. باستخدامك للمنصة وإنشائك حسابًا، يرجى قراءة القواعد التالية والموافقة عليها:
+
+1- صحة البيانات والحساب: يجب إدخال بيانات صحيحة، والمحافظة على سرية كلمة المرور، وعدم انتحال شخصية أي شخص أو إنشاء حسابات بغرض التضليل أو الإضرار بالآخرين.
+
+2- السلوك والاحترام: يُمنع الإساءة أو التهديد أو التنمر أو التحرش أو نشر خطاب الكراهية أو التشهير أو التحريض على العنف، كما يُمنع إزعاج المستخدمين أو انتهاك خصوصيتهم.
+
+3- المحتوى المنشور: أنت مسؤول عن المنشورات والصور والفيديوهات والرسائل التي تنشرها. يُمنع نشر محتوى غير قانوني أو احتيالي أو مضلل بقصد الضرر، أو محتوى ينتهك حقوق الملكية الفكرية أو خصوصية الآخرين.
+
+4- الأمان والاستخدام المسموح: يُمنع اختراق المنصة أو محاولة تعطيلها أو استغلال الثغرات أو إرسال الرسائل المزعجة أو استخدام أدوات آلية تضر بالخدمة أو بالمستخدمين.
+
+5- الخصوصية والظهور: استخدم إعدادات الخصوصية المتاحة للتحكم في ظهور محتواك. لا تنشر بياناتك الشخصية أو بيانات الآخرين دون ضرورة أو إذن مناسب. وقد تتم معالجة بيانات الحساب والمحتوى اللازم لتشغيل المنصة وحمايتها وفق سياسة الخصوصية.
+
+6- البلاغات والإشراف: يمكنك الإبلاغ عن المحتوى أو الحسابات المخالفة. تحتفظ إدارة DOOSHAT بحق مراجعة البلاغات واتخاذ إجراءات مناسبة، مثل إزالة المحتوى المخالف أو تقييد الحساب أو إيقافه عند مخالفة هذه القواعد.
+
+7- حقوق المحتوى: تظل حقوقك في المحتوى الذي تملكه محفوظة لك. وبنشره على المنصة، تسمح لـ DOOSHAT بعرضه وتخزينه وتوزيعه بالقدر اللازم لتقديم ميزات الخدمة، مع مراعاة إعدادات الخصوصية.
+
+8- توفر الخدمة والتحديثات: قد تتغير ميزات المنصة أو تتوقف مؤقتًا لأعمال الصيانة أو التطوير أو لأسباب أمنية أو تقنية. نعمل على تحسين الخدمة باستمرار ولا نضمن خلوها من الانقطاع أو الأخطاء.
+
+9- الإبلاغ عن المشكلات: عند مواجهة مشكلة أو ملاحظة مخالفة، استخدم وسائل الإبلاغ أو التواصل المتاحة داخل المنصة.
+
+10- الموافقة: بالضغط على «موافق» ثم إنشاء الحساب، تؤكد أنك قرأت هذه الشروط وفهمتها وتوافق على الالتزام بها. إذا لم توافق، يمكنك الرجوع دون إنشاء الحساب.
+                """.trimIndent()
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("شروط وأحكام استخدام DOOSHAT")
+                    .setMessage(termsText)
+                    .setPositiveButton("موافق") { _, _ -> isChecked = true }
+                    .setNegativeButton("رجوع") { _, _ -> isChecked = false }
+                    .setOnCancelListener { isChecked = false }
+                    .show()
+            }
+        }
+        root.addView(termsAccepted, LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(10) })
+
         root.addView(action("متابعة") {
             val mail = email.text.toString().trim(); val p = pass.text.toString()
-            if (!android.util.Patterns.EMAIL_ADDRESS.matcher(mail).matches()) toast("اكتب بريدًا صحيحًا")
+            if (!termsAccepted.isChecked) toast("يجب قراءة الشروط والأحكام والموافقة عليها أولًا")
+            else if (!android.util.Patterns.EMAIL_ADDRESS.matcher(mail).matches()) toast("اكتب بريدًا صحيحًا")
             else if (p.length < 6) toast("كلمة المرور لازم تكون 6 أحرف على الأقل")
             else if (p != confirm.text.toString()) toast("كلمتا المرور غير متطابقتين")
             else {
@@ -1168,7 +1212,7 @@ class MainActivity : Activity() {
                         val user = auth.currentUser!!
                         auth.setLanguageCode("ar")
                         user.sendEmailVerification().addOnCompleteListener(this) { verifyTask ->
-                            db.collection("users").document(user.uid).set(hashMapOf("uid" to user.uid, "email" to mail, "emailVerified" to false, "profileComplete" to false))
+                            db.collection("users").document(user.uid).set(hashMapOf("uid" to user.uid, "email" to mail, "emailVerified" to false, "profileComplete" to false, "termsAccepted" to true, "termsVersion" to "2026-12-25"))
                                 .addOnCompleteListener {
                                     if (verifyTask.isSuccessful) emailVerificationScreen(mail)
                                     else {
