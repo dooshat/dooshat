@@ -4520,7 +4520,7 @@ class MainActivity : Activity() {
         root.addView(createVoiceRecordingBar(), LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
         content.addView(composerRow, LinearLayout.LayoutParams(-1, dp(64)).apply { topMargin = dp(4) })
         root.addView(content, FrameLayout.LayoutParams(-1, -1))
-        showScreen(root)
+        showScreen(root, rememberCurrent)
         val chatRef = db.collection("chats").document(chatId)
         // جهّز مستند المحادثة أولاً، ثم ابدأ الاستماع للرسائل بعد نجاح الكتابة.
         chatRef.set(mapOf(
