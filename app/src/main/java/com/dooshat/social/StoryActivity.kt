@@ -1273,6 +1273,75 @@ class StoryActivity : Activity() {
         audioHandler.post(videoProgressRunnable!!)
     }
 
+    private fun confirmStudioExit() {
+        val options = arrayOf("حفظ التعديلات في المسودات", "خروج بدون حفظ", "متابعة التعديل")
+        AlertDialog.Builder(this).setTitle("الخروج من الاستوديو؟").setMessage("هل تريد حفظ التعديلات قبل الخروج؟")
+            .setItems(options) { dialog, which ->
+                when (which) {
+                    0 -> { saveStudioDraft(); dialog.dismiss(); dashboard(); toast("تم حفظ المسودة على جهازك") }
+                    1 -> { getSharedPreferences("story_studio_draft", MODE_PRIVATE).edit().clear().apply(); dialog.dismiss(); dashboard() }
+                    else -> dialog.dismiss()
+                }
+            }.show()
+    }
+
+    private fun saveStudioDraft() {
+        val draft = org.json.JSONObject()
+        draft.put("mediaUri", mediaUri?.toString().orEmpty()); draft.put("mediaUrl", mediaUrl.orEmpty())
+        draft.put("mediaType", mediaType); draft.put("coverUri", coverUri?.toString().orEmpty())
+        draft.put("coverUrl", coverUrl.orEmpty()); draft.put("caption", caption?.text?.toString().orEmpty())
+        draft.put("overlayText", overlay?.text?.toString().orEmpty())
+        draft.put("videoStartMs", videoStartMs); draft.put("videoDurationMs", videoDurationMs)
+        getSharedPreferences("story_studio_draft", MODE_PRIVATE).edit().putString("draft", draft.toString()).apply()
+    }
+
+    private fun beginPublishFlow() {
+        if (mediaUri == null && mediaUrl.isNullOrBlank()) { toast("اختار صورة أو فيديو أولًا"); return }
+        if (mediaType == "video" && coverUri == null && coverUrl.isNullOrBlank()) { showVideoCoverPicker(); return }
+        val input = EditText(this).apply { hint = "اكتب النص اللي هيظهر مع الستوري (اختياري)"; setText(caption?.text?.toString().orEmpty()); minLines = 2 }
+        AlertDialog.Builder(this).setTitle("نص الستوري").setView(input).setNegativeButton("رجوع", null)
+            .setPositiveButton("متابعة للنشر") { _, _ -> caption?.setText(input.text.toString()); save() }.show()
+    }
+
+    private fun showVideoCoverPicker() {
+        val source = mediaUri ?: run { toast("اختيار صورة الغلاف متاح للفيديو الأصلي من الجهاز"); return }
+        val retriever = MediaMetadataRetriever(); val frames = mutableListOf<Bitmap>()
+        try {
+            retriever.setDataSource(this, source)
+            val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            if (duration <= 0L) { toast("تعذر قراءة مدة الفيديو"); return }
+            val start = videoStartMs.toLong().coerceAtLeast(0L)
+            val end = (start + videoDurationMs).coerceAtMost(duration).coerceAtLeast(start + 1L)
+            for (n in 0 until 10) {
+                val time = start + ((end - start - 1L) * n / 9L)
+                val frame = retriever.getFrameAtTime(time * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                if (frame != null) frames.add(Bitmap.createScaledBitmap(frame, 360, (360f * frame.height / frame.width).toInt().coerceAtLeast(1), true))
+            }
+        } catch (_: Exception) { toast("تعذر استخراج صور من الفيديو") } finally { try { retriever.release() } catch (_: Exception) {} }
+        if (frames.isEmpty()) { toast("لم نتمكن من تجهيز صور الغلاف"); return }
+        val selected = intArrayOf(0)
+        val grid = GridLayout(this).apply { columnCount = 2; setPadding(dp(10), dp(10), dp(10), dp(10)) }
+        val tiles = mutableListOf<FrameLayout>()
+        frames.forEachIndexed { index, bitmap ->
+            val tile = FrameLayout(this).apply {
+                background = GradientDrawable().apply { setColor(Color.BLACK); cornerRadius = dp(18).toFloat(); setStroke(dp(2), if (index == 0) 0xFF2386CF.toInt() else 0xFFE0E8F0.toInt()) }
+                clipToOutline = true
+                setOnClickListener { selected[0] = index; tiles.forEachIndexed { i, v -> (v.background as? GradientDrawable)?.setStroke(dp(2), if (i == index) 0xFF2386CF.toInt() else 0xFFE0E8F0.toInt()) } }
+            }
+            tile.addView(ImageView(this).apply { setImageBitmap(bitmap); scaleType = ImageView.ScaleType.CENTER_CROP }, FrameLayout.LayoutParams(-1, -1))
+            tiles.add(tile)
+            grid.addView(tile, GridLayout.LayoutParams().apply { width = dp(132); height = dp(174); setMargins(dp(5), dp(5), dp(5), dp(5)) })
+        }
+        AlertDialog.Builder(this).setTitle("اختار صورة غلاف الستوري").setMessage("اختار لقطة من الفيديو لتظهر في الصفحة الرئيسية")
+            .setView(ScrollView(this).apply { addView(grid) }).setNegativeButton("رجوع", null)
+            .setPositiveButton("اختيار الصورة") { _, _ ->
+                try { val file = File(cacheDir, "story_cover_" + System.currentTimeMillis() + ".jpg"); FileOutputStream(file).use { frames[selected[0]].compress(Bitmap.CompressFormat.JPEG, 88, it) }; coverUri = Uri.fromFile(file); coverUrl = null; beginPublishFlow() }
+                catch (_: Exception) { toast("تعذر حفظ صورة الغلاف") }
+                frames.forEach { if (!it.isRecycled) it.recycle() }
+            }.show()
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
     private fun save() {
         val uid = auth.currentUser?.uid ?: return
         if (mediaUri == null && mediaUrl.isNullOrBlank()) { toast("اختار صورة أو فيديو"); return }
