@@ -5903,9 +5903,10 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(12), dp(20), dp(20)); setBackgroundColor(C.bg) }
         root.addView(homeShortcut())
         root.addView(txt("الإعدادات والخصوصية", 23f, C.white, true))
-        listOf("تعديل الملف الشخصي", "الخصوصية", "الأمان وتسجيل الدخول", "الإشعارات", "حظر المستخدمين", "المساعدة والإبلاغ", "حول DOOSHAT").forEach { item ->
+        listOf("تعديل الملف الشخصي", "بيانات الحساب وتغيير كلمة المرور", "الخصوصية", "الأمان وتسجيل الدخول", "الإشعارات", "حظر المستخدمين", "المساعدة والإبلاغ", "حول DOOSHAT").forEach { item ->
             root.addView(action(item) {
                 when (item) {
+                    "بيانات الحساب وتغيير كلمة المرور" -> accountCredentialsScreen()
                     "الإشعارات" -> notificationsScreen()
                     "حظر المستخدمين" -> blockedUsersScreen()
                     "تعديل الملف الشخصي" -> auth.currentUser?.uid?.let { editProfileScreen(it) }
@@ -5917,6 +5918,141 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(9) })
         }
         root.addView(action("رجوع") { accountScreen() }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(16) }); showScreen(root)
+    }
+
+    private fun accountCredentialsScreen() {
+        val user = auth.currentUser ?: run { loginScreen(); return }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(24))
+            setBackgroundColor(C.bg)
+        }
+        root.addView(homeShortcut())
+        root.addView(txt("بيانات الحساب", 23f, C.white, true))
+        root.addView(txt("غيّر اسم المستخدم وكلمة المرور بأمان. اسم المستخدم هو اللي تقدر تدخل بيه بدل البريد الإلكتروني.", 13f, C.silver)
+            .apply { setPadding(0, dp(8), 0, dp(16)) })
+        val emailLabel = txt("البريد الإلكتروني: ${user.email ?: "غير مضاف"}", 13f, C.silver)
+        root.addView(emailLabel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+        val username = EditText(this).apply {
+            hint = "اسم المستخدم بالإنجليزية"
+            singleLine = true
+            textSize = 14f
+            setTextColor(C.white); setHintTextColor(C.muted)
+            background = shape(C.panel, 0xFFD6EEE0.toInt(), 1)
+            setPadding(dp(14), 0, dp(14), 0)
+        }
+        root.addView(username, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(10) })
+        val saveUsername = action("حفظ اسم المستخدم الجديد") {
+            val handle = username.text.toString().trim().removePrefix("@").lowercase()
+            if (!handle.matches(Regex("^[a-z0-9_]{3,20}$"))) {
+                toast("اسم المستخدم من 3 إلى 20 حرفًا أو رقمًا أو _"); return@action
+            }
+            val userRef = db.collection("users").document(user.uid)
+            showAuthLoading("جاري تحديث اسم المستخدم...")
+            userRef.get().addOnSuccessListener { profile ->
+                val oldHandle = profile.getString("username").orEmpty().lowercase()
+                val newRef = db.collection("usernames").document(handle)
+                val oldRef = if (oldHandle.isNotBlank()) db.collection("usernames").document(oldHandle) else null
+                db.runTransaction { tx ->
+                    val existing = tx.get(newRef)
+                    if (existing.exists() && existing.getString("uid") != user.uid)
+                        throw IllegalStateException("USERNAME_TAKEN")
+                    if (oldRef != null && oldHandle != handle) {
+                        val oldDoc = tx.get(oldRef)
+                        if (oldDoc.getString("uid") == user.uid) tx.delete(oldRef)
+                    }
+                    tx.set(newRef, mapOf(
+                        "uid" to user.uid,
+                        "username" to handle,
+                        "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                    ))
+                    tx.set(userRef, mapOf(
+                        "username" to handle,
+                        "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                    ), com.google.firebase.firestore.SetOptions.merge())
+                    null
+                }.addOnSuccessListener {
+                    toast("تم تحديث اسم المستخدم")
+                    accountCredentialsScreen()
+                }.addOnFailureListener { error ->
+                    accountCredentialsScreen()
+                    if (error.message?.contains("USERNAME_TAKEN") == true)
+                        toast("اسم المستخدم محجوز، اختار اسمًا تاني")
+                    else toast("تعذر تحديث اسم المستخدم: ${error.localizedMessage ?: "حاول مرة أخرى"}")
+                }
+            }.addOnFailureListener { error ->
+                accountCredentialsScreen()
+                toast("تعذر قراءة بيانات الحساب: ${error.localizedMessage ?: "حاول مرة أخرى"}")
+            }
+        }
+        root.addView(saveUsername, LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(20) })
+        val divider = View(this).apply { setBackgroundColor(if (C.darkMode) 0xFF344B48.toInt() else 0xFFDDE7E2.toInt()) }
+        root.addView(divider, LinearLayout.LayoutParams(-1, dp(1)).apply { bottomMargin = dp(16) })
+        root.addView(txt("تغيير كلمة المرور", 18f, C.white, true))
+        if (user.email.isNullOrBlank()) {
+            root.addView(txt("حسابك مربوط برقم الهاتف فقط. اربط بريدًا إلكترونيًا وكلمة مرور أولًا حتى تقدر تدخل باسم المستخدم.", 13f, C.silver)
+                .apply { setPadding(0, dp(8), 0, dp(12)) })
+            root.addView(action("إضافة بريد وكلمة مرور") { linkPhoneAccountEmail() },
+                LinearLayout.LayoutParams(-1, dp(50)))
+        } else if (!user.providerData.any { it.providerId == "password" }) {
+            root.addView(txt("حساب Google لا يحتوي على كلمة مرور مستقلة حتى الآن. فعّل كلمة مرور للدخول بالبريد واسم المستخدم.", 13f, C.silver)
+                .apply { setPadding(0, dp(8), 0, dp(12)) })
+            root.addView(action("إنشاء كلمة مرور للحساب") {
+                db.collection("users").document(user.uid).get()
+                    .addOnSuccessListener { googleCredentialsSetupScreen(it.getString("username").orEmpty()) }
+                    .addOnFailureListener { googleCredentialsSetupScreen() }
+            }, LinearLayout.LayoutParams(-1, dp(50)))
+        } else {
+            val currentPass = EditText(this).apply {
+                hint = "كلمة المرور الحالية"
+                inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(14), 0, dp(14), 0)
+            }
+            val newPass = EditText(this).apply {
+                hint = "كلمة المرور الجديدة (6 أحرف على الأقل)"
+                inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(14), 0, dp(14), 0)
+            }
+            val confirmPass = EditText(this).apply {
+                hint = "تأكيد كلمة المرور الجديدة"
+                inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(14), 0, dp(14), 0)
+            }
+            listOf(currentPass, newPass, confirmPass).forEach { field ->
+                root.addView(field, LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(9) })
+            }
+            root.addView(action("تحديث كلمة المرور") {
+                val oldValue = currentPass.text.toString()
+                val nextValue = newPass.text.toString()
+                if (oldValue.isBlank()) { toast("اكتب كلمة المرور الحالية"); return@action }
+                if (nextValue.length < 6) { toast("كلمة المرور الجديدة لازم تكون 6 أحرف على الأقل"); return@action }
+                if (nextValue != confirmPass.text.toString()) { toast("تأكيد كلمة المرور غير مطابق"); return@action }
+                val email = user.email ?: run { toast("البريد الإلكتروني غير متاح"); return@action }
+                showAuthLoading("جاري تأمين الحساب وتغيير كلمة المرور...")
+                val credential = com.google.firebase.auth.EmailAuthProvider.getCredential(email, oldValue)
+                user.reauthenticate(credential).addOnSuccessListener {
+                    user.updatePassword(nextValue).addOnSuccessListener {
+                        toast("تم تغيير كلمة المرور بنجاح")
+                        accountCredentialsScreen()
+                    }.addOnFailureListener { error ->
+                        accountCredentialsScreen()
+                        toast(error.localizedMessage ?: "تعذر تغيير كلمة المرور")
+                    }
+                }.addOnFailureListener { error ->
+                    accountCredentialsScreen()
+                    toast("كلمة المرور الحالية غير صحيحة أو يلزم تسجيل الدخول من جديد")
+                }
+            }, LinearLayout.LayoutParams(-1, dp(50)))
+        }
+        root.addView(action("الأمان وتسجيل الدخول") { securitySettingsScreen() },
+            LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+        root.addView(action("رجوع للإعدادات") { settingsScreen() },
+            LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+        db.collection("users").document(user.uid).get().addOnSuccessListener { profile ->
+            if (auth.currentUser?.uid != user.uid) return@addOnSuccessListener
+            username.setText(profile.getString("username").orEmpty())
+        }
+        showScreen(root)
     }
 
     private fun privacySettingsScreen() {
