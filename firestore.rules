@@ -608,7 +608,7 @@ service cloud.firestore {
 
       allow create: if isActiveMember()
         && request.resource.data.keys().hasOnly([
-          'ownerUid', 'authorName', 'mediaUrl', 'mediaType', 'caption',
+          'ownerUid', 'authorName', 'mediaUrl', 'mediaType', 'thumbnailUrl', 'caption',
           'overlayText', 'overlayX', 'overlayY', 'overlayColor', 'overlaySize',
           'overlaySticker', 'overlayTypeface', 'overlayBackground', 'overlayAlignment',
           'overlayRotation', 'overlayBold', 'overlayItalic', 'storyFilter', 'musicVolume',
@@ -620,6 +620,7 @@ service cloud.firestore {
         && request.resource.data.mediaUrl is string
         && request.resource.data.mediaUrl.matches('https://res\\.cloudinary\\.com/.*')
         && request.resource.data.mediaType in ['image', 'video']
+        && (!('thumbnailUrl' in request.resource.data) || (request.resource.data.thumbnailUrl is string && request.resource.data.thumbnailUrl.matches('https://res\\.cloudinary\\.com/.*')))
         && request.resource.data.caption is string
         && request.resource.data.caption.size() <= 1500
         && request.resource.data.overlayText is string
@@ -642,7 +643,7 @@ service cloud.firestore {
         && request.resource.data.ownerUid == resource.data.ownerUid
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'mediaUrl', 'mediaType', 'caption', 'overlayText', 'overlayX', 'overlayY',
+          'mediaUrl', 'mediaType', 'thumbnailUrl', 'caption', 'overlayText', 'overlayX', 'overlayY',
           'overlayColor', 'overlaySize', 'overlaySticker', 'overlayTypeface',
           'overlayBackground', 'overlayAlignment', 'overlayRotation', 'overlayBold',
           'overlayItalic', 'storyFilter', 'musicVolume', 'visibility', 'expiresAt', 'updatedAt',
