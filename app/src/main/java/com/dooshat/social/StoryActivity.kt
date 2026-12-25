@@ -238,8 +238,8 @@ class StoryActivity : Activity() {
         val storyDocs = linkedMapOf<String, com.google.firebase.firestore.DocumentSnapshot>()
         val renderedIds = mutableSetOf<String>()
         var completed = 0
+        val loadErrors = mutableListOf<String>()
         fun renderStories() {
-            completed++
             if (completed < 2) return
             loading.visibility = View.GONE
             val items = storyDocs.values.filter {
@@ -252,9 +252,14 @@ class StoryActivity : Activity() {
                     gravity = Gravity.CENTER
                     setPadding(dp(12), dp(24), dp(12), dp(24))
                 }
-                empty.addView(label("◌", 30f, accent).apply { gravity = Gravity.CENTER })
-                empty.addView(label("لا توجد قصص نشطة حاليًا", 14f, 0xFF163B5A.toInt(), true).apply { gravity = Gravity.CENTER })
-                empty.addView(label("ابدأ بمشاركة أول لحظة مع أصحابك.", 11f, muted).apply { gravity = Gravity.CENTER })
+                if (loadErrors.isNotEmpty()) {
+                    empty.addView(label("تعذر تحميل القصص", 14f, 0xFF163B5A.toInt(), true).apply { gravity = Gravity.CENTER })
+                    empty.addView(label(loadErrors.joinToString(" • "), 11f, muted).apply { gravity = Gravity.CENTER })
+                } else {
+                    empty.addView(label("◌", 30f, accent).apply { gravity = Gravity.CENTER })
+                    empty.addView(label("لا توجد قصص نشطة حاليًا", 14f, 0xFF163B5A.toInt(), true).apply { gravity = Gravity.CENTER })
+                    empty.addView(label("ابدأ بمشاركة أول لحظة مع أصحابك.", 11f, muted).apply { gravity = Gravity.CENTER })
+                }
                 listFrame.addView(empty)
             }
             items.forEach { doc ->
@@ -334,11 +339,11 @@ class StoryActivity : Activity() {
             }
         }
         db.collection("stories").whereEqualTo("visibility", "public").get()
-            .addOnSuccessListener { snap -> snap.documents.forEach { storyDocs[it.id] = it }; renderStories() }
-            .addOnFailureListener { e -> loading.text = "تعذر تحميل القصص العامة: " + (e.message ?: "صلاحيات Firestore"); loading.visibility = View.VISIBLE; completed++; if (completed >= 2 && storyDocs.isEmpty()) loading.text = "تعذر تحميل القصص. تحقق من صلاحيات Firestore والاتصال." }
+            .addOnSuccessListener { snap -> snap.documents.forEach { storyDocs[it.id] = it }; completed++; renderStories() }
+            .addOnFailureListener { e -> loadErrors.add("العامة: " + (e.message ?: "صلاحيات Firestore")); completed++; renderStories() }
         db.collection("stories").whereEqualTo("ownerUid", uid).get()
-            .addOnSuccessListener { snap -> snap.documents.forEach { storyDocs[it.id] = it }; renderStories() }
-            .addOnFailureListener { e -> loading.text = "تعذر تحميل قصصك: " + (e.message ?: "صلاحيات Firestore"); loading.visibility = View.VISIBLE; completed++; if (completed >= 2 && storyDocs.isEmpty()) loading.text = "تعذر تحميل القصص. تحقق من صلاحيات Firestore والاتصال." }
+            .addOnSuccessListener { snap -> snap.documents.forEach { storyDocs[it.id] = it }; completed++; renderStories() }
+            .addOnFailureListener { e -> loadErrors.add("قصصك: " + (e.message ?: "صلاحيات Firestore")); completed++; renderStories() }
         val friendUids = mutableSetOf<String>()
         var friendQueriesDone = 0
         fun loadFriendStories() {
