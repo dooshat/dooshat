@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#eef7ff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="DOOSHAT">
+<meta name="description" content="DOOSHAT — تطبيق التواصل الاجتماعي على iPhone">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="../assets/dooshat-logo-black.png">
+<link rel="icon" href="../assets/dooshat-logo-black.png">
+<link rel="stylesheet" href="./styles.css">
+<title>DOOSHAT | iPhone</title>
+</head>
+<body>
+<header class="topbar"><a class="brand" href="./"><img src="../assets/dooshat-logo-black.png" alt=""><b>DOOSHAT</b></a><button id="signOut" class="ghost hidden">تسجيل الخروج</button></header>
+<main>
+<section id="welcome" class="welcome">
+<div class="logo"><img src="../assets/dooshat-logo-black.png" alt="DOOSHAT"></div>
+<p class="eyebrow">مجتمعك في مكان واحد</p><h1>أهلاً بيك في <span>DOOSHAT</span></h1>
+<p class="muted">نسخة الويب المصممة للآيفون. سجّل الدخول بحسابك الحالي لمتابعة مجتمعك.</p>
+<button id="googleLogin" class="primary"><span class="g">G</span> المتابعة باستخدام Google</button>
+<p id="loginError" class="error"></p>
+<p class="install-hint">لإضافته للشاشة الرئيسية: افتح قائمة المشاركة في Safari ثم اختر «إضافة إلى الشاشة الرئيسية».</p>
+</section>
+<section id="feed" class="feed hidden">
+<div class="feed-head"><div><small>مساحتك الاجتماعية</small><h1>آخر المنشورات</h1></div><button id="refresh" class="ghost">تحديث ↻</button></div>
+<div id="profileNotice" class="notice hidden"></div>
+<div id="posts" class="posts"><div class="loading">جارٍ تحميل المنشورات…</div></div>
+</section>
+</main>
+<nav id="bottomNav" class="bottom-nav hidden"><span class="active">⌂<small>الرئيسية</small></span><span>♡<small>التفاعل</small></span><span>☻<small>حسابي</small></span></nav>
+<script type="module" src="./app.js"></script>
+</body></html>
