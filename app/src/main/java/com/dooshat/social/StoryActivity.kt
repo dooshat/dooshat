@@ -292,7 +292,7 @@ class StoryActivity : Activity() {
                     clipToOutline = true
                 }
                 card.addView(preview, LinearLayout.LayoutParams(dp(76), dp(128)))
-                val previewUrl = doc.getString("mediaUrl").orEmpty()
+                val previewUrl = (doc.getString("thumbnailUrl") ?: doc.getString("mediaUrl")).orEmpty()
                 if (previewUrl.isNotBlank()) io.execute {
                     try {
                         val bitmap = URL(previewUrl).openStream().use { BitmapFactory.decodeStream(it) }
