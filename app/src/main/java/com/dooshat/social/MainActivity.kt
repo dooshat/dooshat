@@ -1306,7 +1306,7 @@ class MainActivity : Activity() {
                                 "displayName" to (user.displayName ?: account.displayName.orEmpty()),
                                 "photoUrl" to (user.photoUrl?.toString() ?: account.photoUrl?.toString().orEmpty()),
                                 "emailVerified" to true, "profileComplete" to false
-                            )).addOnSuccessListener { profileScreen() }
+                            )).addOnSuccessListener { checkProfile() }
                                 .addOnFailureListener { toast("تم تسجيل الدخول لكن تعذر حفظ الملف الشخصي") }
                         }.addOnFailureListener { toast("تعذر تحميل بيانات حسابك") }
                     } else {
@@ -1328,6 +1328,7 @@ class MainActivity : Activity() {
 
     private fun googleCredentialsSetupScreen(existingUsername: String = "") {
         val user = auth.currentUser ?: run { loginScreen(); return }
+        val alreadyHasPassword = user.providerData.any { it.providerId == "password" }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -1369,7 +1370,14 @@ class MainActivity : Activity() {
         username.setText(existingUsername)
         val password = field("كلمة المرور الجديدة (6 أحرف على الأقل)", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
         val confirm = field("تأكيد كلمة المرور", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
-        listOf(username, password, confirm).forEach { root.addView(it, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(10) }) }
+        root.addView(username, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(10) })
+        if (!alreadyHasPassword) {
+            root.addView(password, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(10) })
+            root.addView(confirm, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(10) })
+        } else {
+            root.addView(txt("كلمة المرور مفعّلة بالفعل. سيكفي اختيار اسم مستخدم للدخول به.", 12f, C.muted)
+                .apply { setPadding(dp(4), 0, dp(4), dp(10)) })
+        }
         root.addView(action("حفظ وتفعيل الدخول باسم المستخدم") {
             val handle = username.text.toString().trim().removePrefix("@").lowercase()
             val pass = password.text.toString()
@@ -1377,8 +1385,8 @@ class MainActivity : Activity() {
                 toast("اسم المستخدم من 3 إلى 20 حرفًا أو رقمًا أو _")
                 return@action
             }
-            if (pass.length < 6) { toast("كلمة المرور لازم تكون 6 أحرف على الأقل"); return@action }
-            if (pass != confirm.text.toString()) { toast("كلمتا المرور غير متطابقتين"); return@action }
+            if (!alreadyHasPassword && pass.length < 6) { toast("كلمة المرور لازم تكون 6 أحرف على الأقل"); return@action }
+            if (!alreadyHasPassword && pass != confirm.text.toString()) { toast("كلمتا المرور غير متطابقتين"); return@action }
             val email = user.email
             if (email.isNullOrBlank()) { toast("حساب Google لا يحتوي على بريد متاح"); return@action }
             showAuthLoading("جاري تأمين حسابك...")
@@ -1407,8 +1415,7 @@ class MainActivity : Activity() {
                     else toast("تعذر حفظ اسم المستخدم: ${error.localizedMessage ?: "حاول مرة أخرى"}")
                 }
             }
-            val hasPasswordProvider = user.providerData.any { it.providerId == "password" }
-            if (hasPasswordProvider) {
+            if (alreadyHasPassword) {
                 saveUsernameAndContinue()
             } else {
                 val credential = com.google.firebase.auth.EmailAuthProvider.getCredential(email, pass)
