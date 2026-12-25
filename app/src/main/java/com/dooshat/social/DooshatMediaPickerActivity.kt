@@ -33,19 +33,12 @@ class DooshatMediaPickerActivity : Activity() {
     private val panel = 0xFF1B2936.toInt()
     private val permissions: Array<String>
         get() = when {
-            Build.VERSION.SDK_INT >= 34 && currentKind == "audio" -> arrayOf(Manifest.permission.READ_MEDIA_AUDIO)
             Build.VERSION.SDK_INT >= 33 && currentKind == "audio" -> arrayOf(Manifest.permission.READ_MEDIA_AUDIO)
-            Build.VERSION.SDK_INT >= 34 -> arrayOf(
-                Manifest.permission.READ_MEDIA_IMAGES,
-                Manifest.permission.READ_MEDIA_VIDEO,
-                Manifest.permission.READ_MEDIA_AUDIO,
-                Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
-            )
-            Build.VERSION.SDK_INT >= 33 -> arrayOf(
-                Manifest.permission.READ_MEDIA_IMAGES,
-                Manifest.permission.READ_MEDIA_VIDEO,
-                Manifest.permission.READ_MEDIA_AUDIO
-            )
+            Build.VERSION.SDK_INT >= 33 && currentKind == "video" -> arrayOf(Manifest.permission.READ_MEDIA_VIDEO)
+            Build.VERSION.SDK_INT >= 34 && currentKind == "image" -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+            Build.VERSION.SDK_INT >= 33 && currentKind == "image" -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
+            Build.VERSION.SDK_INT >= 34 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_AUDIO, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+            Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_AUDIO)
             else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
         }
 
@@ -115,7 +108,7 @@ class DooshatMediaPickerActivity : Activity() {
                     setColor(if (selected) 0xFF287A5A.toInt() else panel)
                     cornerRadius = dp(22).toFloat()
                 }
-                setOnClickListener { currentKind = pair.first; renderTabs(); loadItems() }
+                setOnClickListener { currentKind = pair.first; renderTabs(); if (hasAccess()) loadItems() else requestPermissions(permissions, 8010) }
             }
             tabs.addView(b, LinearLayout.LayoutParams(0, dp(40), 1f).apply {
                 marginStart = dp(3); marginEnd = dp(3)
