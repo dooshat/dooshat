@@ -110,6 +110,7 @@ class MainActivity : Activity() {
     private var activeChatId: String? = null
     private var activeChatRecipient: String? = null
     private var activeChatIsGroup: Boolean = false
+    private var pendingGoogleUsername: String? = null
     private var voiceRecorder: android.media.MediaRecorder? = null
     private var voiceRecordingFile: File? = null
     private var activeChatMicButton: TextView? = null
@@ -1061,6 +1062,13 @@ class MainActivity : Activity() {
         db.collection("users").document(user.uid).get()
             .addOnSuccessListener { doc ->
                 if (auth.currentUser?.uid != user.uid) return@addOnSuccessListener
+                val isGoogle = user.providerData.any { it.providerId == "google.com" }
+                val hasPassword = user.providerData.any { it.providerId == "password" }
+                val savedUsername = doc.getString("username").orEmpty()
+                if (isGoogle && (savedUsername.isBlank() || !hasPassword)) {
+                    googleCredentialsSetupScreen(savedUsername)
+                    return@addOnSuccessListener
+                }
                 if (doc.exists() && doc.getBoolean("profileComplete") == true) home() else profileScreen()
             }
             .addOnFailureListener {
@@ -1310,6 +1318,110 @@ class MainActivity : Activity() {
             loginScreen()
             toast(e.localizedMessage ?: "تعذر تسجيل الدخول باستخدام Google")
         }
+    }
+
+    private fun googleCredentialsSetupScreen(existingUsername: String = "") {
+        val user = auth.currentUser ?: run { loginScreen(); return }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(22), dp(26), dp(22), dp(22))
+            setBackgroundColor(C.bg)
+        }
+        root.addView(OrbitLogoView(this), LinearLayout.LayoutParams(dp(94), dp(94)))
+        root.addView(txt("أمّن حسابك في DOOSHAT", 22f, C.white, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(12), 0, dp(8))
+        })
+        root.addView(txt("حساب Google جاهز. اختار اسم مستخدم وكلمة مرور عشان تقدر تدخل بيهم بدل Google كمان.", 13f, C.silver).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(4), 0, dp(4), dp(14))
+        })
+        val warning = TextView(this).apply {
+            text = "⚠ مهم: أضف اسم مستخدم وكلمة مرور لحماية إمكانية الدخول إلى حسابك."
+            textSize = 12f
+            setTextColor(0xFF9B1C1C.toInt())
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = GradientDrawable().apply {
+                setColor(0xFFFFE7E7.toInt())
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), 0xFFE9A0A0.toInt())
+            }
+        }
+        root.addView(warning, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
+        fun field(hintText: String, inputType: Int) = EditText(this).apply {
+            hint = hintText
+            setSingleLine(true)
+            textSize = 14f
+            setTextColor(C.white)
+            setHintTextColor(C.muted)
+            this.inputType = inputType
+            background = shape(C.panel, 0xFFD6EEE0.toInt(), 1)
+            setPadding(dp(14), 0, dp(14), 0)
+        }
+        val username = field("اسم المستخدم بالإنجليزية", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD)
+        username.setText(existingUsername)
+        val password = field("كلمة المرور الجديدة (6 أحرف على الأقل)", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        val confirm = field("تأكيد كلمة المرور", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        listOf(username, password, confirm).forEach { root.addView(it, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(10) }) }
+        root.addView(action("حفظ وتفعيل الدخول باسم المستخدم") {
+            val handle = username.text.toString().trim().removePrefix("@").lowercase()
+            val pass = password.text.toString()
+            if (!handle.matches(Regex("^[a-z0-9_]{3,20}$"))) {
+                toast("اسم المستخدم من 3 إلى 20 حرفًا أو رقمًا أو _")
+                return@action
+            }
+            if (pass.length < 6) { toast("كلمة المرور لازم تكون 6 أحرف على الأقل"); return@action }
+            if (pass != confirm.text.toString()) { toast("كلمتا المرور غير متطابقتين"); return@action }
+            val email = user.email
+            if (email.isNullOrBlank()) { toast("حساب Google لا يحتوي على بريد متاح"); return@action }
+            showAuthLoading("جاري تأمين حسابك...")
+            val handleRef = db.collection("usernames").document(handle)
+            val userRef = db.collection("users").document(user.uid)
+            fun saveUsernameAndContinue() {
+                db.runTransaction { tx ->
+                    val existing = tx.get(handleRef)
+                    val ownerUid = existing.getString("uid")
+                    if (existing.exists() && ownerUid != user.uid) throw IllegalStateException("USERNAME_TAKEN")
+                    tx.set(handleRef, hashMapOf("uid" to user.uid, "username" to handle,
+                        "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+                    tx.set(userRef, mapOf("uid" to user.uid, "email" to email, "username" to handle,
+                        "googlePasswordEnabled" to true, "emailVerified" to true,
+                        "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()), com.google.firebase.firestore.SetOptions.merge())
+                    null
+                }.addOnSuccessListener {
+                    pendingGoogleUsername = handle
+                    toast("تم تفعيل الدخول بالبريد واسم المستخدم")
+                    db.collection("users").document(user.uid).get().addOnSuccessListener { profile ->
+                        if (profile.getBoolean("profileComplete") == true) home() else profileScreen()
+                    }.addOnFailureListener { profileScreen() }
+                }.addOnFailureListener { error ->
+                    loginScreen()
+                    if (error.message?.contains("USERNAME_TAKEN") == true) toast("اسم المستخدم محجوز، اختار اسمًا آخر")
+                    else toast("تعذر حفظ اسم المستخدم: ${error.localizedMessage ?: "حاول مرة أخرى"}")
+                }
+            }
+            val hasPasswordProvider = user.providerData.any { it.providerId == "password" }
+            if (hasPasswordProvider) {
+                saveUsernameAndContinue()
+            } else {
+                val credential = com.google.firebase.auth.EmailAuthProvider.getCredential(email, pass)
+                user.linkWithCredential(credential).addOnSuccessListener { saveUsernameAndContinue() }
+                    .addOnFailureListener { error ->
+                        loginScreen()
+                        val code = (error as? com.google.firebase.auth.FirebaseAuthException)?.errorCode.orEmpty()
+                        if (code.contains("credential-already-in-use") || code.contains("email-already-in-use"))
+                            toast("هذا البريد مرتبط بحساب آخر بالفعل. سجّل الدخول للحساب الأصلي واربط Google من إعداداته.")
+                        else toast("تعذر ربط كلمة المرور بحساب Google: ${error.localizedMessage ?: "راجع إعدادات Firebase"}")
+                    }
+            }
+        }, LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(4) })
+        root.addView(txt("تسجيل الخروج", 13f, C.blue).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(18), 0, 0)
+            setOnClickListener { auth.signOut(); screenStack.clear(); loginScreen() }
+        })
+        showScreen(root, false)
     }
 
     private fun emailVerificationScreen(email: String) {
@@ -1896,6 +2008,10 @@ class MainActivity : Activity() {
         fun field(label: String): EditText = EditText(this).apply { hint = label; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), 0, dp(12), 0); textSize = 14f }
         val name = field("اسمك الظاهر")
         val handle = field("اسم المستخدم بالإنجليزية")
+        pendingGoogleUsername?.let { saved ->
+            handle.setText(saved)
+            handle.isEnabled = false
+        }
         val birthday = field("تاريخ الميلاد اختياري YYYY-MM-DD")
         val bio = field("نبذة عنك اختيارية")
         listOf(name, handle, birthday, bio).forEach { root.addView(it, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(9) }) }
@@ -1922,7 +2038,9 @@ class MainActivity : Activity() {
         val userRef = db.collection("users").document(user.uid)
         val handleRef = db.collection("usernames").document(handle)
         db.runTransaction { tx ->
-            if (tx.get(handleRef).exists()) throw IllegalStateException("USERNAME_TAKEN")
+            val existingHandle = tx.get(handleRef)
+            if (existingHandle.exists() && existingHandle.getString("uid") != user.uid)
+                throw IllegalStateException("USERNAME_TAKEN")
             tx.set(handleRef, hashMapOf("uid" to user.uid, "username" to handle, "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
             val profileData = hashMapOf<String, Any>(
                 "uid" to user.uid, "phoneNumber" to (user.phoneNumber ?: ""),
@@ -2841,34 +2959,127 @@ class MainActivity : Activity() {
 
     private fun openGroupChat(groupId: String, groupName: String, rememberCurrent: Boolean = true) {
         val current = auth.currentUser ?: run { loginScreen(); return }
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12)); setBackgroundColor(chatTheme(groupId).background) }
+        val theme = chatTheme(groupId)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setBackgroundColor(theme.background)
+        }
         root.addView(homeShortcut())
-        val groupHeader = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val groupTitle = txt("👥  $groupName", 19f, C.white, true)
-        groupHeader.addView(groupTitle, LinearLayout.LayoutParams(0, dp(48), 1f))
-        groupHeader.addView(action("⚙") { groupSettingsDialog(groupId) }, LinearLayout.LayoutParams(dp(52), dp(44)))
-        root.addView(groupHeader)
-        val messages = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val scroll = ScrollView(this).apply { addView(messages) }
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(10) })
+        val groupHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(5), dp(8), dp(5))
+            background = GradientDrawable().apply {
+                setColor(if (C.darkMode) 0xFF1B2936.toInt() else 0xFFF1F5F9.toInt())
+                cornerRadius = dp(22).toFloat()
+                setStroke(dp(1), if (C.darkMode) 0xFF38536B.toInt() else 0xFFD8E4EF.toInt())
+            }
+            elevation = dp(2).toFloat()
+        }
+        val groupTitle = txt("👥  $groupName", 18f, C.white, true)
+        groupHeader.addView(groupTitle, LinearLayout.LayoutParams(0, dp(46), 1f))
+        groupHeader.addView(action("⚙") { groupSettingsDialog(groupId) }, LinearLayout.LayoutParams(dp(46), dp(42)))
+        root.addView(groupHeader, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+
+        val messages = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(12), dp(10), dp(12))
+        }
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            setPadding(0, dp(2), 0, dp(2))
+            background = GradientDrawable().apply {
+                setColor(if (C.darkMode) 0xFF14212D.toInt() else 0xFFEAF0F6.toInt())
+                cornerRadius = dp(24).toFloat()
+                setStroke(dp(1), if (C.darkMode) 0xFF31485D.toInt() else 0xFFD4E0EB.toInt())
+            }
+            addView(messages)
+        }
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(9) })
+
+        val ribbonScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            background = GradientDrawable().apply {
+                setColor(if (C.darkMode) 0xFF1B2936.toInt() else 0xFFF1F5F9.toInt())
+                cornerRadius = dp(22).toFloat()
+                setStroke(dp(1), if (C.darkMode) 0xFF38536B.toInt() else 0xFFD8E4EF.toInt())
+            }
+            elevation = dp(2).toFloat()
+        }
+        val ribbon = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(7), dp(6), dp(7), dp(6))
+        }
+        fun ribbonItem(label: String, onClick: () -> Unit) {
+            val chip = TextView(this).apply {
+                text = label
+                textSize = 12f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setTextColor(if (C.darkMode) C.white else 0xFF24415D.toInt())
+                background = GradientDrawable().apply {
+                    setColor(if (C.darkMode) 0xFF263B4E.toInt() else 0xFFE2EBF4.toInt())
+                    cornerRadius = dp(18).toFloat()
+                    setStroke(dp(1), if (C.darkMode) 0xFF49647B.toInt() else 0xFFCBD9E7.toInt())
+                }
+                setPadding(dp(14), 0, dp(14), 0)
+                setOnClickListener { onClick() }
+            }
+            ribbon.addView(chip, LinearLayout.LayoutParams(-2, dp(40)).apply {
+                marginStart = dp(3); marginEnd = dp(3)
+            })
+        }
+        ribbonItem("💬 الشات") { scroll.post { scroll.fullScroll(View.FOCUS_DOWN) } }
+        ribbonItem("👥 الأعضاء") {
+            db.collection("groups").document(groupId).get().addOnSuccessListener { doc ->
+                val members = (doc.get("memberUids") as? List<*>)?.filterIsInstance<String>() ?: emptyList()
+                showGroupMembers(members)
+            }.addOnFailureListener { toast("تعذر تحميل أعضاء المجموعة") }
+        }
+        ribbonItem("☁ السحابة") { showGroupCloudFiles(groupId) }
+        ribbonItem("⚙ الإعدادات") { groupSettingsDialog(groupId) }
+        ribbonScroll.addView(ribbon)
+        root.addView(ribbonScroll, LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(8) })
+
         activeChatId = groupId
         activeChatRecipient = null
         activeChatIsGroup = true
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        row.addView(action("+") { showChatAttachmentMenu(groupId, "") }, LinearLayout.LayoutParams(dp(40), dp(48)).apply { marginEnd = dp(4) })
-        val input = EditText(this).apply {
-            hint = "اكتب رسالة للمجموعة"; setTextColor(C.white); setHintTextColor(C.muted)
-            background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(10), 0, dp(10), 0)
+        val composer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(7), dp(5), dp(7), dp(5))
+            background = GradientDrawable().apply {
+                setColor(if (C.darkMode) 0xFF1B2936.toInt() else 0xFFF7FAFD.toInt())
+                cornerRadius = dp(26).toFloat()
+                setStroke(dp(1), if (C.darkMode) 0xFF38536B.toInt() else 0xFFD8E4EF.toInt())
+            }
+            elevation = dp(2).toFloat()
         }
-        row.addView(input, LinearLayout.LayoutParams(0, dp(48), 1f))
-        row.addView(action("إرسال") {
+        composer.addView(action("+") { showChatAttachmentMenu(groupId, "") },
+            LinearLayout.LayoutParams(dp(42), dp(44)).apply { marginEnd = dp(4) })
+        val input = EditText(this).apply {
+            hint = "اكتب رسالة للمجموعة"
+            setTextColor(theme.text)
+            setHintTextColor(C.muted)
+            textSize = 15f
+            background = null
+            setPadding(dp(9), 0, dp(9), 0)
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
+            setSingleLine(true)
+        }
+        composer.addView(input, LinearLayout.LayoutParams(0, dp(44), 1f))
+        composer.addView(action("إرسال") {
             val value = input.text.toString().trim()
             if (value.isNotEmpty()) db.collection("groups").document(groupId).collection("messages").add(hashMapOf(
                 "senderUid" to current.uid, "text" to value,
                 "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
             )).addOnSuccessListener { input.setText("") }
                 .addOnFailureListener { e -> toast("تعذر إرسال رسالة المجموعة: ${e.localizedMessage ?: "راجع قواعد Firestore"}") }
-        }, LinearLayout.LayoutParams(dp(64), dp(48)).apply { marginStart = dp(4) })
+        }, LinearLayout.LayoutParams(dp(66), dp(42)).apply { marginStart = dp(3) })
         lateinit var groupMicButton: View
         groupMicButton = action("🎙") {
             val label = groupMicButton as TextView
@@ -2876,11 +3087,11 @@ class MainActivity : Activity() {
             else stopChatVoiceRecording(groupId, "", label)
         }
         activeChatMicButton = groupMicButton as TextView
-        row.addView(groupMicButton, LinearLayout.LayoutParams(dp(46), dp(48)).apply { marginStart = dp(4) })
-        root.addView(createVoiceRecordingBar(), LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
-        root.addView(row, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(4) })
-        root.addView(action("العودة إلى الدردشة") { privateMessagesScreen() }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+        composer.addView(groupMicButton, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(3) })
+        root.addView(createVoiceRecordingBar(), LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(7) })
+        root.addView(composer, LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(7) })
         showScreen(root, rememberCurrent)
+
         db.collection("groups").document(groupId).collection("messages")
             .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.ASCENDING).limit(200)
             .addSnapshotListener { snapshot, error ->
@@ -2889,30 +3100,42 @@ class MainActivity : Activity() {
                     messages.addView(txt("تعذر تحميل رسائل المجموعة؛ راجع قواعد Firestore.", 13f, C.muted))
                     return@addSnapshotListener
                 }
-                if (snapshot == null || snapshot.isEmpty) messages.addView(txt("ابدأوا المحادثة برسالة للمجموعة.", 13f, C.muted))
-                else snapshot.documents.forEach { item ->
+                if (snapshot == null || snapshot.isEmpty) {
+                    val empty = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER
+                        setPadding(dp(18), dp(30), dp(18), dp(30))
+                    }
+                    empty.addView(txt("💬", 38f, C.blue, true).apply { gravity = Gravity.CENTER })
+                    empty.addView(txt("مساحة محادثة المجموعة", 16f, C.white, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(5)) })
+                    empty.addView(txt("ابدأوا برسالة، صورة أو ملف. أدوات المجموعة موجودة في الشريط أعلاه.", 12f, C.muted).apply { gravity = Gravity.CENTER })
+                    messages.addView(empty, LinearLayout.LayoutParams(-1, -2))
+                } else snapshot.documents.forEach { item ->
                     val mine = item.getString("senderUid") == current.uid
-                    val theme = chatTheme(groupId)
-                    val bubbleColor = if (mine) theme.mine else theme.theirs
+                    val bubbleTheme = chatTheme(groupId)
+                    val bubbleColor = if (mine) bubbleTheme.mine else bubbleTheme.theirs
                     val bubble = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
                         setPadding(dp(12), dp(9), dp(12), dp(9))
-                        background = GradientDrawable().apply { setColor(bubbleColor); cornerRadius = dp(22).toFloat() }
+                        background = GradientDrawable().apply {
+                            setColor(bubbleColor)
+                            cornerRadii = floatArrayOf(dp(22).toFloat(), dp(22).toFloat(), dp(22).toFloat(), dp(22).toFloat(), dp(22).toFloat(), dp(22).toFloat(), dp(22).toFloat(), dp(22).toFloat())
+                        }
                         when (item.getString("mediaType")) {
                             "image" -> decodeProfileImage(item.getString("imageData"))?.let { bitmap ->
                                 addView(ImageView(this@MainActivity).apply { setImageBitmap(bitmap); adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER },
                                     LinearLayout.LayoutParams(dp(220), dp(220)))
                             }
-                            "audio" -> addChatAudioBubble(this, item.getString("audioData"), theme.text)
+                            "audio" -> addChatAudioBubble(this, item.getString("audioData"), bubbleTheme.text)
                             "file" -> addView(action("📎 ${item.getString("fileName") ?: "ملف مرفق"}") {
                                 openChatFile(item.getString("fileData"), item.getString("fileName"), item.getString("mimeType"))
                             })
-                            "contact" -> addView(txt("👤 ${item.getString("contactName") ?: "جهة اتصال"}\n${item.getString("contactPhone") ?: ""}", 14f, theme.text))
+                            "contact" -> addView(txt("👤 ${item.getString("contactName") ?: "جهة اتصال"}\n${item.getString("contactPhone") ?: ""}", 14f, bubbleTheme.text))
                             "location" -> addView(action("📍 عرض الموقع على الخريطة") {
                                 val lat = item.getDouble("latitude"); val lon = item.getDouble("longitude")
                                 if (lat != null && lon != null) try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lon?q=$lat,$lon"))) } catch (_: Exception) { toast("لا يوجد تطبيق خرائط") }
                             })
-                            else -> addView(txt(item.getString("text") ?: "", 17f, theme.text).apply { maxWidth = (resources.displayMetrics.widthPixels * 0.76f).toInt() })
+                            else -> addView(txt(item.getString("text") ?: "", 16f, bubbleTheme.text).apply { maxWidth = (resources.displayMetrics.widthPixels * 0.76f).toInt() })
                         }
                     }
                     val messageRow = LinearLayout(this).apply {
@@ -2924,9 +3147,33 @@ class MainActivity : Activity() {
                         marginStart = if (mine) dp(34) else 0
                         marginEnd = if (mine) 0 else dp(34)
                     })
-                    messages.addView(messageRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
+                    messages.addView(messageRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
                 }
                 scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+            }
+    }
+
+    private fun showGroupCloudFiles(groupId: String) {
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(10), dp(12), dp(10)) }
+        val scroll = ScrollView(this).apply { addView(list) }
+        val dialog = android.app.AlertDialog.Builder(this).setTitle("ملفات المجموعة").setView(scroll)
+            .setPositiveButton("إغلاق", null).create()
+        list.addView(txt("جاري تحميل الملفات...", 13f, C.muted))
+        dialog.show()
+        db.collection("groups").document(groupId).collection("messages")
+            .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING).limit(200)
+            .get().addOnSuccessListener { snapshot ->
+                list.removeAllViews()
+                val files = snapshot.documents.filter { it.getString("mediaType") == "file" }
+                if (files.isEmpty()) list.addView(txt("لا توجد ملفات مرفقة في المجموعة حتى الآن.", 13f, C.muted))
+                files.forEach { item ->
+                    list.addView(action("📎 ${item.getString("fileName") ?: "ملف مرفق"}") {
+                        openChatFile(item.getString("fileData"), item.getString("fileName"), item.getString("mimeType"))
+                    }, LinearLayout.LayoutParams(-1, dp(46)).apply { bottomMargin = dp(6) })
+                }
+            }.addOnFailureListener {
+                list.removeAllViews()
+                list.addView(txt("تعذر تحميل ملفات المجموعة.", 13f, C.muted))
             }
     }
 
