@@ -1602,13 +1602,20 @@ class StoryActivity : Activity() {
             likeInFlight = true
             val likeRef = db.collection("stories").document(storyId).collection("likes").document(uid)
             likeRef.get().addOnSuccessListener { existing ->
-                val operation = if (existing.exists()) likeRef.delete() else
-                    likeRef.set(mapOf("uid" to uid, "createdAt" to FieldValue.serverTimestamp()))
-                operation.addOnSuccessListener {
-                    setLikedVisual(!existing.exists())
+                if (existing.exists() && doubleTap) {
+                    setLikedVisual(true)
                     likeInFlight = false
                     refreshStats(storyId)
-                    if (doubleTap) {
+                } else {
+                    val operation = if (existing.exists()) likeRef.delete() else
+                        likeRef.set(mapOf("uid" to uid, "createdAt" to FieldValue.serverTimestamp()))
+                    operation.addOnSuccessListener {
+                        setLikedVisual(!existing.exists())
+                        likeInFlight = false
+                        refreshStats(storyId)
+                    }.addOnFailureListener { likeInFlight = false; toast("تعذر تسجيل الإعجاب") }
+                }
+                if (doubleTap) {
                         val heart = TextView(this).apply {
                             text = "♥"; textSize = 76f; setTextColor(0xFFFF5577.toInt())
                             gravity = Gravity.CENTER
