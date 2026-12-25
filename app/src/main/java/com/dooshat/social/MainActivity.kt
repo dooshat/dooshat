@@ -2289,7 +2289,6 @@ class MainActivity : Activity() {
                 val currentUid = auth.currentUser?.uid ?: ""
                 loadFriendUids(currentUid) { friends ->
                     db.collection("adminAnnouncements")
-                        .whereEqualTo("active", true)
                         .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
                         .limit(20)
                         .get()
@@ -2305,7 +2304,9 @@ class MainActivity : Activity() {
                                 val created = doc.getTimestamp("createdAt")?.toDate()?.time ?: Long.MIN_VALUE
                                 feedItems.add(created to item)
                             }
-                            val announcement = announcements.documents.firstOrNull()
+                            val announcement = announcements.documents.firstOrNull {
+                                it.getBoolean("active") == true
+                            }
                             if (announcement != null) {
                                 val ad = adminAnnouncementPost(
                                     announcement.getString("title") ?: "إعلان جديد",
