@@ -1966,14 +1966,23 @@ class MainActivity : Activity() {
                 }
         }
 
-        val scroll = ScrollView(this)
+        val scroll = ScrollView(this).apply {
+            clipChildren = false
+            clipToPadding = false
+        }
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(4), 0, dp(20))
+            clipChildren = false
+            clipToPadding = false
         }
         body.addView(composer())
         body.addView(stories())
-        val feed = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val feed = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
+        }
         body.addView(feed, LinearLayout.LayoutParams(-1, -2))
         loadFeed(feed)
         scroll.addView(body)
@@ -2341,13 +2350,15 @@ class MainActivity : Activity() {
             setBackgroundColor(C.bg)
             layoutParams = LinearLayout.LayoutParams(-1, -2)
             setPadding(dp(14), dp(10), dp(14), dp(8))
-            clipChildren = true
-            clipToPadding = true
+            // Allow the image child to extend beyond the padded text area to the screen edges.
+            clipChildren = false
+            clipToPadding = false
         }
         card.addView(View(this).apply {
             setBackgroundColor(if (C.darkMode) 0xFF344B48.toInt() else 0xFFDCE6E0.toInt())
         }, LinearLayout.LayoutParams(-1, dp(1)).apply { bottomMargin = dp(9) })
-        card.clipToPadding = true
+        card.clipChildren = false
+        card.clipToPadding = false
         val openProfile = { if (!ownerUid.isNullOrBlank()) profileScreen(ownerUid) }
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val avatar = ImageView(this).apply {
