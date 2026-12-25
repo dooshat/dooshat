@@ -386,8 +386,28 @@ class StoryActivity : Activity() {
 
     private fun editor(id: String?) {
         editingId = id; mediaUri = null; musicUri = null; mediaUrl = null; musicUrl = null; musicName = ""; mediaType = "image"
-        if (id == null) drawEditor(emptyMap())
-        else db.collection("stories").document(id).get().addOnSuccessListener { doc ->
+        if (id == null) {
+            val draftText = getSharedPreferences("story_studio_draft", MODE_PRIVATE).getString("draft", null)
+            if (!draftText.isNullOrBlank()) {
+                try {
+                    val draft = org.json.JSONObject(draftText)
+                    AlertDialog.Builder(this).setTitle("مسودة محفوظة").setMessage("وجدنا تعديلات محفوظة. هل تريد استكمالها؟")
+                        .setPositiveButton("استكمال") { _, _ ->
+                            mediaUri = draft.optString("mediaUri").takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
+                            mediaUrl = draft.optString("mediaUrl").takeIf { it.isNotBlank() }
+                            mediaType = draft.optString("mediaType", "image")
+                            coverUri = draft.optString("coverUri").takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
+                            coverUrl = draft.optString("coverUrl").takeIf { it.isNotBlank() }
+                            videoStartMs = draft.optInt("videoStartMs", 0)
+                            videoDurationMs = draft.optInt("videoDurationMs", 15000)
+                            drawEditor(mapOf("caption" to draft.optString("caption"), "overlayText" to draft.optString("overlayText")))
+                        }.setNegativeButton("مسح المسودة") { _, _ ->
+                            getSharedPreferences("story_studio_draft", MODE_PRIVATE).edit().clear().apply()
+                            drawEditor(emptyMap())
+                        }.setNeutralButton("لاحقًا", null).show()
+                } catch (_: Exception) { drawEditor(emptyMap()) }
+            } else drawEditor(emptyMap())
+        } else db.collection("stories").document(id).get().addOnSuccessListener { doc ->
             if (doc.getString("ownerUid") != auth.currentUser?.uid) { toast("مش مسموح بالتعديل"); return@addOnSuccessListener }
             mediaUrl = doc.getString("mediaUrl"); mediaType = doc.getString("mediaType") ?: "image"
             musicUrl = doc.getString("musicUrl"); musicName = doc.getString("musicName").orEmpty(); drawEditor(doc.data ?: emptyMap())
