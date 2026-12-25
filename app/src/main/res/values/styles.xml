@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="DooshatAppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#2386CF</item>
+        <item name="android:alertDialogTheme">@style/DooshatAlertDialog</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+
+    <style name="DooshatAlertDialog" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dooshat_dialog_background</item>
+        <item name="android:colorAccent">#2386CF</item>
+        <item name="android:textColorPrimary">#163B5A</item>
+        <item name="android:textColorSecondary">#647D91</item>
+        <item name="android:fontFamily">sans</item>
+    </style>
+</resources>
