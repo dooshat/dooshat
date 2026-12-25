@@ -86,6 +86,8 @@ class MainActivity : Activity() {
     private var updateProgressHost: LinearLayout? = null
     private var updatePermissionSettingsOpened = false
     private var updateInstallerLaunched = false
+    private var updateEdgeIndicator: TextView? = null
+    private var updateDrawerOpener: (() -> Unit)? = null
     private var presenceRunnable: Runnable? = null
     private var presenceUid: String? = null
     private val screenStack = java.util.ArrayDeque<View>()
@@ -160,8 +162,8 @@ class MainActivity : Activity() {
         (current.parent as? ViewGroup)?.removeView(current)
         (next.parent as? ViewGroup)?.removeView(next)
         val strip = FrameLayout(this).apply {
-            clipChildren = true
-            clipToPadding = true
+            clipChildren = false
+            clipToPadding = false
             setBackgroundColor(C.bg)
             addView(current, FrameLayout.LayoutParams(-1, -1))
             addView(next, FrameLayout.LayoutParams(-1, -1))
@@ -286,6 +288,48 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun showUpdateEdgeIndicator(show: Boolean) {
+        val decor = window.decorView as? ViewGroup ?: return
+        if (!show) {
+            updateEdgeIndicator?.let { indicator -> (indicator.parent as? ViewGroup)?.removeView(indicator) }
+            updateEdgeIndicator = null
+            return
+        }
+        var indicator = updateEdgeIndicator
+        if (indicator == null) {
+            indicator = TextView(this).apply {
+                text = "↓"
+                textSize = 23f
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                background = GradientDrawable().apply {
+                    setColor(0xFF1678C8.toInt())
+                    cornerRadii = floatArrayOf(dp(16).toFloat(), dp(16).toFloat(), 0f, 0f, 0f, 0f, dp(16).toFloat(), dp(16).toFloat())
+                    setStroke(dp(1), 0xFF8CCBFF.toInt())
+                }
+                elevation = dp(10).toFloat()
+                contentDescription = "فتح قائمة تحميل التحديث"
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    updateDrawerOpener?.invoke()
+                    updateProgressHost?.visibility = View.VISIBLE
+                }
+            }
+            updateEdgeIndicator = indicator
+        }
+        if (indicator.parent == null) {
+            decor.addView(indicator, FrameLayout.LayoutParams(dp(38), dp(58), Gravity.RIGHT or Gravity.CENTER_VERTICAL))
+        }
+        indicator.visibility = View.VISIBLE
+        indicator.alpha = 0.96f
+    }
+
+    private fun formatUpdateSize(bytes: Long): String {
+        val mb = bytes.coerceAtLeast(0L) / (1024.0 * 1024.0)
+        return String.format(java.util.Locale.US, "%.1f MB", mb)
+    }
+
     private fun clearUpdateProgressPanel() {
         File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "dooshat-update.apk").delete()
         pendingUpdateFile = null
@@ -297,6 +341,7 @@ class MainActivity : Activity() {
         updateProgressHost?.removeAllViews()
         updateProgressHost?.visibility = View.GONE
         getSharedPreferences("dooshat_update", MODE_PRIVATE).edit().remove("pending_update_version").apply()
+        showUpdateEdgeIndicator(false)
     }
 
     private fun clearUpdatePanelIfInstalled(): Boolean {
@@ -534,7 +579,7 @@ class MainActivity : Activity() {
         return 0
     }
 
-    private fun showUpdateProgressPanel(percent: Int, complete: Boolean) {
+    private fun showUpdateProgressPanel(percent: Int, complete: Boolean, downloadedBytes: Long = 0L, totalBytes: Long = 0L) {
         var panel = updateProgressPanel
         if (panel == null) {
             panel = LinearLayout(this).apply {
@@ -572,7 +617,12 @@ class MainActivity : Activity() {
         }
         updateProgressBar?.isIndeterminate = false
         updateProgressBar?.progress = percent.coerceIn(0, 100)
-        updateProgressLabel?.text = if (complete) "اكتمل التحميل — 100%" else "جاري التحميل — ${percent.coerceIn(1, 99)}%"
+        updateProgressLabel?.text = when {
+            complete -> "اكتمل التحميل — 100% (${formatUpdateSize(downloadedBytes)})"
+            totalBytes > 0L -> "جاري التحميل — ${formatUpdateSize(downloadedBytes)} / ${formatUpdateSize(totalBytes)} • ${percent.coerceIn(1, 99)}%"
+            else -> "جاري التحميل — ${percent.coerceIn(1, 99)}%"
+        }
+        showUpdateEdgeIndicator(true)
         updateInstallButton?.visibility = if (complete) View.VISIBLE else View.GONE
         val host = updateProgressHost
         if (host != null) {
@@ -611,7 +661,7 @@ class MainActivity : Activity() {
                                 val percent = ((downloaded * 100L) / total).toInt().coerceIn(1, 99)
                                 if (percent != lastPercent) {
                                     lastPercent = percent
-                                    runOnUiThread { if (!isFinishing && !isDestroyed) showUpdateProgressPanel(percent, false) }
+                                    runOnUiThread { if (!isFinishing && !isDestroyed) showUpdateProgressPanel(percent, false, downloaded, total) }
                                 }
                             }
                         }
@@ -624,8 +674,8 @@ class MainActivity : Activity() {
                 pendingUpdateFile = target
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
-                    showUpdateProgressPanel(100, true)
-                    updateProgressLabel?.text = "اكتمل التحميل — جاري فتح التثبيت"
+                    showUpdateProgressPanel(100, true, downloaded, total)
+                    updateProgressLabel?.text = "اكتمل التحميل (${formatUpdateSize(downloaded)}) — جاري فتح التثبيت"
                     updatePermissionSettingsOpened = false
                     updateInstallerLaunched = false
                     toast("اكتمل تحميل التحديث، جاري فتح شاشة التثبيت")
@@ -1940,6 +1990,7 @@ class MainActivity : Activity() {
         drawer = settingsDrawer()
         drawer.translationX = dp(310).toFloat()
         root.addView(drawer, FrameLayout.LayoutParams(dp(300), -1, Gravity.RIGHT))
+        updateDrawerOpener = { root.performDrawerSwipe(true) }
         showScreen(root)
         startPresence()
     }
@@ -2341,7 +2392,11 @@ class MainActivity : Activity() {
                 setBackgroundColor(C.panel)
                 setOnClickListener { showImageViewer(bitmap, postId, message) }
             }
+            // تمتد الصورة من حافة الشاشة إلى الحافة المقابلة مع بقاء بيانات المنشور بهوامشها.
             card.addView(image, LinearLayout.LayoutParams(-1, -2).apply {
+                width = ViewGroup.LayoutParams.MATCH_PARENT
+                marginStart = -dp(14)
+                marginEnd = -dp(14)
                 topMargin = dp(8)
                 bottomMargin = dp(8)
             })
