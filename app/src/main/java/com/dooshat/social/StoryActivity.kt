@@ -827,7 +827,7 @@ class StoryActivity : Activity() {
             }
             elevation = dp(18).toFloat()
         }
-        val drawer = android.widget.PopupWindow(panel, (resources.displayMetrics.widthPixels * 0.82f).toInt().coerceAtMost(dp(340)), -1, true)
+        val drawer = android.widget.PopupWindow(panel, (resources.displayMetrics.widthPixels * 0.88f).toInt().coerceAtMost(dp(360)), resources.displayMetrics.heightPixels - dp(36), true)
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         header.addView(label("خصائص النص", 16f, Color.WHITE, true), LinearLayout.LayoutParams(0, dp(48), 1f))
         val close = TextView(this).apply {
@@ -1958,17 +1958,84 @@ class StoryActivity : Activity() {
     }
 
     private fun ownerOptions(id: String) {
-        AlertDialog.Builder(this).setTitle("إدارة الستوري")
-            .setItems(arrayOf("تعديل", "المشاهدات", "حذف")) { _, choice ->
-                when (choice) {
-                    0 -> editor(id)
-                    1 -> db.collection("stories").document(id).collection("views").get().addOnSuccessListener { toast("عدد المشاهدات: " + it.size()) }
-                    2 -> AlertDialog.Builder(this).setMessage("حذف الستوري نهائيًا؟").setNegativeButton("إلغاء", null)
-                        .setPositiveButton("حذف") { _, _ ->
-                            db.collection("stories").document(id).delete().addOnSuccessListener { toast("تم الحذف"); dashboard() }
-                        }.show()
+        val dialog = Dialog(this)
+        val density = resources.displayMetrics.density
+        fun d(value: Int) = (value * density).toInt()
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(d(18), d(16), d(18), d(16))
+            background = GradientDrawable().apply {
+                setColor(0xFF172B3B.toInt())
+                cornerRadius = d(26).toFloat()
+                setStroke(d(1), 0xFF42627A.toInt())
+            }
+            elevation = d(20).toFloat()
+        }
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val mark = TextView(this).apply {
+            text = "⋯"; textSize = 25f; gravity = Gravity.CENTER; setTextColor(0xFFFFD66B.toInt())
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFF29465C.toInt()) }
+        }
+        header.addView(mark, LinearLayout.LayoutParams(d(46), d(46)))
+        val heading = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(d(10), 0, 0, 0) }
+        heading.addView(label("إدارة الستوري", 17f, Color.WHITE, true))
+        heading.addView(label("اختار الإجراء اللي محتاجه", 11f, 0xFFB8CBD9.toInt()))
+        header.addView(heading, LinearLayout.LayoutParams(0, -2, 1f))
+        val close = TextView(this).apply {
+            text = "×"; textSize = 25f; gravity = Gravity.CENTER; setTextColor(0xFFD5E2EC.toInt())
+            setOnClickListener { dialog.dismiss() }
+        }
+        header.addView(close, LinearLayout.LayoutParams(d(36), d(42)))
+        card.addView(header)
+        val divider = View(this).apply { setBackgroundColor(0xFF35536A.toInt()) }
+        card.addView(divider, LinearLayout.LayoutParams(-1, d(1)).apply { topMargin = d(14); bottomMargin = d(10) })
+        fun option(icon: String, title: String, subtitle: String, danger: Boolean = false, action: () -> Unit) {
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setPadding(d(10), d(9), d(10), d(9))
+                background = GradientDrawable().apply {
+                    setColor(if (danger) 0xFF3B2930.toInt() else 0xFF213B4E.toInt())
+                    cornerRadius = d(16).toFloat()
+                    setStroke(d(1), if (danger) 0xFF74434B.toInt() else 0xFF34566E.toInt())
                 }
-            }.show()
+                isClickable = true; isFocusable = true; setOnClickListener { dialog.dismiss(); action() }
+            }
+            val glyph = TextView(this).apply {
+                text = icon; textSize = 20f; gravity = Gravity.CENTER
+                setTextColor(if (danger) 0xFFFF9292.toInt() else 0xFF8CCBFF.toInt())
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (danger) 0xFF57333A.toInt() else 0xFF294D65.toInt()) }
+            }
+            item.addView(glyph, LinearLayout.LayoutParams(d(42), d(42)))
+            val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(d(11), 0, 0, 0) }
+            texts.addView(label(title, 14f, if (danger) 0xFFFFB5B5.toInt() else Color.WHITE, true))
+            texts.addView(label(subtitle, 10f, 0xFFB8CBD9.toInt()))
+            item.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
+            item.addView(label("‹", 22f, 0xFF91AFC3.toInt(), true))
+            card.addView(item, LinearLayout.LayoutParams(-1, d(62)).apply { bottomMargin = d(8) })
+        }
+        option("✎", "تعديل الستوري", "غيّر الصورة أو النص أو الموسيقى") { editor(id) }
+        option("◉", "المشاهدات", "اعرف عدد الأشخاص اللي شافوا الستوري") {
+            db.collection("stories").document(id).collection("views").get()
+                .addOnSuccessListener { toast("عدد المشاهدات: " + it.size()) }
+                .addOnFailureListener { toast("تعذر تحميل المشاهدات") }
+        }
+        option("⌫", "حذف الستوري", "حذف نهائي من حسابك", true) {
+            AlertDialog.Builder(this).setTitle("حذف الستوري")
+                .setMessage("هل أنت متأكد إنك عايز تحذف الستوري نهائيًا؟")
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("حذف") { _, _ ->
+                    db.collection("stories").document(id).delete()
+                        .addOnSuccessListener { toast("تم الحذف"); dashboard() }
+                        .addOnFailureListener { toast("تعذر حذف الستوري") }
+                }.show()
+        }
+        dialog.setContentView(card)
+        dialog.setCancelable(true)
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.show()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.setLayout((resources.displayMetrics.widthPixels - d(36)).coerceAtMost(d(390)), -2)
     }
 
     private fun report(id: String) {
