@@ -137,13 +137,18 @@ class StoryActivity : Activity() {
             } catch (_: Exception) { toast("تعذر تجهيز المنشور كستوري") }
             drawEditor(mapOf("caption" to (sourceCaption ?: "")))
         } else {
-            dashboard()
             val openId = intent.getStringExtra("openStoryId")
             if (!openId.isNullOrBlank()) {
+                // Open the selected story immediately; do not render the archive/dashboard first.
                 db.collection("stories").document(openId).get().addOnSuccessListener { story ->
                     if (story.exists()) viewer(story.id, story.data ?: emptyMap())
-                    else toast("الستوري انتهت أو لم تعد متاحة")
+                    else { toast("الستوري انتهت أو لم تعد متاحة"); finish() }
+                }.addOnFailureListener { error ->
+                    toast("تعذر فتح الستوري: ${error.localizedMessage ?: "خطأ اتصال"}")
+                    finish()
                 }
+            } else {
+                dashboard()
             }
         }
     }
