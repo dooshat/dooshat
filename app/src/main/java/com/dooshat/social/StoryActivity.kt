@@ -55,6 +55,8 @@ class StoryActivity : Activity() {
     private var musicUri: Uri? = null
     private var editingId: String? = null
     private var mediaUrl: String? = null
+    private var coverUri: Uri? = null
+    private var coverUrl: String? = null
     private var musicUrl: String? = null
     private var musicName: String = ""
     private var musicBadge: TextView? = null
@@ -425,9 +427,21 @@ class StoryActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        header.addView(label(if (editingId == null) "إنشاء ستوري" else "تعديل الستوري", 19f, 0xFF163B5A.toInt(), true),
+        val exitButton = TextView(this).apply {
+            text = "×"; textSize = 30f; gravity = Gravity.CENTER; setTextColor(0xFF163B5A.toInt())
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFFE4F1FC.toInt()) }
+            setOnClickListener { confirmStudioExit() }
+        }
+        header.addView(exitButton, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(8) })
+        header.addView(label(if (editingId == null) "إنشاء ستوري" else "تعديل الستوري", 18f, 0xFF163B5A.toInt(), true),
             LinearLayout.LayoutParams(0, dp(46), 1f))
-        header.addView(btn("إغلاق") { dashboard() }, LinearLayout.LayoutParams(dp(82), dp(42)))
+        val publishButton = TextView(this).apply {
+            text = "نشر"; textSize = 14f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+            setPadding(dp(18), 0, dp(18), 0)
+            background = GradientDrawable().apply { setColor(0xFF2386CF.toInt()); cornerRadius = dp(24).toFloat() }
+            setOnClickListener { beginPublishFlow() }
+        }
+        header.addView(publishButton, LinearLayout.LayoutParams(-2, dp(42)))
         root.addView(header)
 
         val previewFrame = FrameLayout(this).apply {
@@ -634,7 +648,6 @@ class StoryActivity : Activity() {
                 dialog.dismiss()
             }.show()
         }
-        tool("نشر", "✓") { save() }
         toolbarScroll.addView(toolbar)
         storyEditorToolbar = toolbarScroll
         root.addView(toolbarScroll, LinearLayout.LayoutParams(-1, dp(70)))
