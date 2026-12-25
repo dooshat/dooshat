@@ -22,9 +22,15 @@ import android.os.Looper
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.view.GestureDetector
+import android.view.MotionEvent
 import android.widget.*
 import com.google.firebase.Timestamp
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.transformer.Composition
@@ -325,7 +331,7 @@ class StoryActivity : Activity() {
                         isFocusable = true
                         setOnClickListener { action() }
                     }
-                buttons.addView(smallAction("فتح الستوري  ◉") { viewer(doc.id, doc.data ?: emptyMap()) },
+                buttons.addView(smallAction("فتح الستوري  ◉") { viewer(doc.id, doc.data ?: emptyMap(), items.map { it.id to (it.data ?: emptyMap()) }) },
                     LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(4) })
                 if (own) {
                     buttons.addView(smallAction("إدارة قصتك  ⋯") { ownerOptions(doc.id) },
@@ -1435,96 +1441,308 @@ class StoryActivity : Activity() {
         return org.json.JSONObject(response).optString("secure_url").takeIf { it.isNotBlank() } ?: throw Exception("لم يرجع رابط الملف")
     }
 
-    private fun viewer(id: String, data: Map<String, Any>) {
+    private fun viewer(
+        id: String,
+        data: Map<String, Any>,
+        queue: List<Pair<String, Map<String, Any>>> = emptyList()
+    ) {
+        val stories = (queue.ifEmpty { listOf(id to data) }).filter { (storyId, story) ->
+            storyId == id || (story["visibility"] != "private")
+        }
+        var currentIndex = stories.indexOfFirst { it.first == id }.coerceAtLeast(0)
         val dialog = Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(12, 20, 12, 14); setBackgroundColor(Color.BLACK) }
-        box.addView(label(data["caption"] as? String ?: "", 15f, Color.WHITE, true))
-        box.addView(label(data["overlayText"] as? String ?: "", 20f, Color.WHITE, true).apply { gravity = Gravity.CENTER })
-        val stats = label("جاري تحميل الإعجابات والمشاهدات…", 12f, 0xFF54718B.toInt())
-        box.addView(stats)
-        fun refreshStats() {
-            val ref = db.collection("stories").document(id)
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
+        val white = Color.WHITE
+        val mutedWhite = 0xBFFFFFFF.toInt()
+        val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        val vertical = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(18), dp(12), dp(18))
+        }
+        root.addView(vertical, FrameLayout.LayoutParams(-1, -1))
+
+        val progressRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val progressBars = mutableListOf<ProgressBar>()
+        repeat(stories.size) { index ->
+            val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 1000
+                progress = if (index < currentIndex) 1000 else 0
+                progressTintList = android.content.res.ColorStateList.valueOf(white)
+                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0x66FFFFFF)
+            }
+            progressBars.add(progress)
+            progressRow.addView(progress, LinearLayout.LayoutParams(0, dp(3), 1f).apply {
+                if (index > 0) marginStart = dp(4)
+            })
+        }
+        vertical.addView(progressRow, LinearLayout.LayoutParams(-1, dp(8)))
+
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(8), 0, dp(10))
+        }
+        val author = TextView(this).apply {
+            setTextColor(white); textSize = 14f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            maxLines = 1
+        }
+        top.addView(author, LinearLayout.LayoutParams(0, dp(40), 1f))
+        val closeTop = TextView(this).apply {
+            text = "×"; textSize = 30f; gravity = Gravity.CENTER; setTextColor(white)
+            setOnClickListener { dialog.dismiss() }
+        }
+        top.addView(closeTop, LinearLayout.LayoutParams(dp(42), dp(42)))
+        vertical.addView(top)
+
+        val stage = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        vertical.addView(stage, LinearLayout.LayoutParams(-1, 0, 1f))
+        val caption = TextView(this).apply {
+            setTextColor(white); textSize = 14f; setShadowLayer(4f, 1f, 2f, Color.BLACK)
+            setPadding(dp(8), dp(8), dp(8), dp(8)); maxLines = 3
+        }
+        val overlayText = TextView(this).apply {
+            setTextColor(white); textSize = 22f; gravity = Gravity.CENTER
+            setShadowLayer(5f, 1f, 2f, Color.BLACK)
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+        }
+        val stats = TextView(this).apply {
+            setTextColor(mutedWhite); textSize = 11f; gravity = Gravity.CENTER
+        }
+        val playerView = PlayerView(this).apply {
+            useController = false
+            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+            setShutterBackgroundColor(Color.BLACK)
+            setBackgroundColor(Color.BLACK)
+        }
+        val imageView = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setBackgroundColor(Color.BLACK)
+        }
+        stage.addView(imageView, FrameLayout.LayoutParams(-1, -1))
+        stage.addView(playerView, FrameLayout.LayoutParams(-1, -1))
+        stage.addView(overlayText, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
+        stage.addView(caption, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(10), 0, 0)
+        }
+        fun outlineButton(text: String, action: () -> Unit): TextView =
+            TextView(this).apply {
+                this.text = text
+                textSize = 14f
+                setTextColor(white)
+                gravity = Gravity.CENTER
+                setPadding(dp(20), 0, dp(20), 0)
+                background = GradientDrawable().apply {
+                    setColor(0x22000000)
+                    cornerRadius = dp(28).toFloat()
+                    setStroke(dp(1), white)
+                }
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { action() }
+            }
+        val likeButton = TextView(this).apply {
+            text = "♡"; textSize = 30f; gravity = Gravity.CENTER; setTextColor(white)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(0x22000000)
+                setStroke(dp(1), white)
+            }
+            contentDescription = "إعجاب بالقلب"
+            isClickable = true; isFocusable = true
+        }
+        controls.addView(likeButton, LinearLayout.LayoutParams(dp(54), dp(54)).apply { marginEnd = dp(12) })
+        val replyButton = outlineButton("تعليق  ·  رد") { reply(stories[currentIndex].first) }
+        controls.addView(replyButton, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(8) })
+        val closeButton = outlineButton("إغلاق") { dialog.dismiss() }
+        controls.addView(closeButton, LinearLayout.LayoutParams(0, dp(46), 1f))
+        vertical.addView(stats, LinearLayout.LayoutParams(-1, dp(22)))
+        vertical.addView(controls)
+
+        var player: ExoPlayer? = null
+        var progressTask: Runnable? = null
+        var imageStartedAt = 0L
+        var holding = false
+        var liked = false
+        var likeInFlight = false
+
+        fun refreshStats(storyId: String) {
+            val ref = db.collection("stories").document(storyId)
             ref.collection("likes").get().addOnSuccessListener { likes ->
                 ref.collection("views").get().addOnSuccessListener { views ->
-                    stats.text = "الإعجابات: " + likes.size() + "   •   المشاهدات: " + views.size()
+                    if (!dialog.isShowing) return@addOnSuccessListener
+                    stats.text = "♥ ${likes.size()}     ◉ ${views.size()}"
                 }
             }
         }
-        refreshStats()
-        val url = data["mediaUrl"] as? String ?: ""
-        var musicPlayer: MediaPlayer? = null
-        val audioUrl = data["musicUrl"] as? String
-        val selectedStartMs = (data["musicStartMs"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 0
-        val selectedLengthMs = (data["musicDurationMs"] as? Number)?.toInt()?.coerceIn(1000, 15000) ?: 15000
-        val selectedVolume = ((data["musicVolume"] as? Number)?.toInt() ?: 100).coerceIn(0, 100) / 100f
-        var segmentLoop: Runnable? = null
-        if (!audioUrl.isNullOrBlank()) {
-            try {
-                musicPlayer = MediaPlayer().apply {
-                    setDataSource(audioUrl)
-                    setOnPreparedListener { player ->
-                        val startAt = selectedStartMs.coerceAtMost((player.duration - 500).coerceAtLeast(0))
-                        val stopAt = (startAt + selectedLengthMs).coerceAtMost(player.duration)
-                        player.setVolume(selectedVolume, selectedVolume)
-                        player.seekTo(startAt)
-                        player.start()
-                        segmentLoop = object : Runnable {
-                            override fun run() {
-                                try {
-                                    if (!player.isPlaying) return
-                                    if (player.currentPosition >= stopAt) {
-                                        player.seekTo(startAt)
-                                        player.start()
-                                    }
-                                    audioHandler.postDelayed(this, 100)
-                                } catch (_: Exception) {}
+
+        fun setLikedVisual(value: Boolean) {
+            liked = value
+            likeButton.text = if (value) "♥" else "♡"
+            likeButton.setTextColor(if (value) 0xFFFF5577.toInt() else white)
+            likeButton.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(if (value) 0x44FF5577 else 0x22000000)
+                setStroke(dp(1), if (value) 0xFFFF8DA5.toInt() else white)
+            }
+        }
+
+        fun toggleLike(doubleTap: Boolean = false) {
+            if (likeInFlight) return
+            val storyId = stories[currentIndex].first
+            val uid = auth.currentUser?.uid ?: return
+            likeInFlight = true
+            val likeRef = db.collection("stories").document(storyId).collection("likes").document(uid)
+            likeRef.get().addOnSuccessListener { existing ->
+                val operation = if (existing.exists()) likeRef.delete() else
+                    likeRef.set(mapOf("uid" to uid, "createdAt" to FieldValue.serverTimestamp()))
+                operation.addOnSuccessListener {
+                    setLikedVisual(!existing.exists())
+                    likeInFlight = false
+                    refreshStats(storyId)
+                    if (doubleTap) {
+                        val heart = TextView(this).apply {
+                            text = "♥"; textSize = 76f; setTextColor(0xFFFF5577.toInt())
+                            gravity = Gravity.CENTER
+                            setShadowLayer(12f, 0f, 0f, Color.BLACK)
+                        }
+                        stage.addView(heart, FrameLayout.LayoutParams(-1, -1))
+                        heart.animate().alpha(0f).scaleX(1.45f).scaleY(1.45f).setDuration(650)
+                            .withEndAction { stage.removeView(heart) }.start()
+                    }
+                }.addOnFailureListener { likeInFlight = false; toast("تعذر تسجيل الإعجاب") }
+            }.addOnFailureListener { likeInFlight = false; toast("تعذر تحميل حالة الإعجاب") }
+        }
+
+        fun showStory(index: Int) {
+            if (index !in stories.indices) return
+            currentIndex = index
+            progressTask?.let { audioHandler.removeCallbacks(it) }
+            player?.release(); player = null
+            val (storyId, story) = stories[index]
+            author.text = story["authorName"] as? String ?: "مستخدم DOOSHAT"
+            caption.text = story["caption"] as? String ?: ""
+            overlayText.text = story["overlayText"] as? String ?: ""
+            setLikedVisual(false)
+            progressBars.forEachIndexed { i, bar -> bar.progress = if (i < index) 1000 else 0 }
+            val uid = auth.currentUser?.uid ?: return
+            val likeRef = db.collection("stories").document(storyId).collection("likes").document(uid)
+            likeRef.get().addOnSuccessListener { if (dialog.isShowing && currentIndex == index) setLikedVisual(it.exists()) }
+            refreshStats(storyId)
+            db.collection("stories").document(storyId).collection("views").document(uid).get()
+                .addOnSuccessListener { viewed ->
+                    if (!viewed.exists()) db.collection("stories").document(storyId).collection("views")
+                        .document(uid).set(mapOf("uid" to uid, "viewedAt" to FieldValue.serverTimestamp()))
+                }
+
+            val mediaUrl = story["mediaUrl"] as? String ?: ""
+            if (story["mediaType"] == "video" && mediaUrl.isNotBlank()) {
+                imageView.visibility = View.GONE
+                playerView.visibility = View.VISIBLE
+                val exo = ExoPlayer.Builder(this).build()
+                player = exo
+                playerView.player = exo
+                exo.setMediaItem(MediaItem.fromUri(Uri.parse(mediaUrl)))
+                exo.repeatMode = Player.REPEAT_MODE_OFF
+                exo.addListener(object : Player.Listener {
+                    override fun onPlaybackStateChanged(state: Int) {
+                        if (state == Player.STATE_READY) exo.playWhenReady = !holding
+                        if (state == Player.STATE_ENDED && currentIndex < stories.lastIndex) showStory(currentIndex + 1)
+                    }
+                })
+                exo.prepare()
+            } else {
+                playerView.player = null
+                playerView.visibility = View.GONE
+                imageView.visibility = View.VISIBLE
+                io.execute {
+                    try {
+                        val bitmap = URL(mediaUrl).openStream().use { BitmapFactory.decodeStream(it) }
+                        runOnUiThread {
+                            if (dialog.isShowing && currentIndex == index) {
+                                imageView.setImageBitmap(bitmap)
+                                imageStartedAt = System.currentTimeMillis()
                             }
                         }
-                        audioHandler.postDelayed(segmentLoop!!, 100)
-                    }
-                    prepareAsync()
+                    } catch (_: Exception) { runOnUiThread { if (dialog.isShowing) toast("تعذر تحميل صورة الستوري") } }
                 }
-            } catch (_: Exception) { musicPlayer?.release(); musicPlayer = null }
-        }
-        if (data["mediaType"] == "video") {
-            val video = VideoView(this).apply { setBackgroundColor(Color.BLACK) }
-            box.addView(video, LinearLayout.LayoutParams(-1, 0, 1f))
-            video.setOnPreparedListener { player -> player.isLooping = true; player.setVolume(1f, 1f); video.start() }
-            video.setOnErrorListener { _, what, extra -> toast("تعذر تشغيل فيديو الستوري"); true }
-            video.setVideoURI(Uri.parse(url))
-        } else {
-            val image = ImageView(this).apply {
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                setColorFilter(storyColorFilter(data["storyFilter"] as? String ?: "normal"))
             }
-            box.addView(image, LinearLayout.LayoutParams(-1, 0, 1f))
-            io.execute {
-                try { val bitmap = URL(url).openStream().use { BitmapFactory.decodeStream(it) }; runOnUiThread { image.setImageBitmap(bitmap) } } catch (_: Exception) {}
+            progressTask = object : Runnable {
+                override fun run() {
+                    if (!dialog.isShowing) return
+                    val duration = if (story["mediaType"] == "video") {
+                        (player?.duration ?: 0L).takeIf { it > 0L } ?: 15000L
+                    } else 5000L
+                    val elapsed = if (story["mediaType"] == "video") player?.currentPosition ?: 0L
+                        else (System.currentTimeMillis() - imageStartedAt).coerceAtLeast(0L)
+                    progressBars.forEachIndexed { i, bar ->
+                        bar.progress = when { i < currentIndex -> 1000; i > currentIndex -> 0; else -> (elapsed * 1000L / duration.coerceAtLeast(1L)).toInt().coerceIn(0, 1000) }
+                    }
+                    if (story["mediaType"] != "video" && imageStartedAt > 0L && elapsed >= duration && currentIndex < stories.lastIndex) showStory(currentIndex + 1)
+                    audioHandler.postDelayed(this, 50)
+                }
             }
+            audioHandler.post(progressTask!!)
         }
-        val row = LinearLayout(this).apply { gravity = Gravity.CENTER }
-        row.addView(btn("👍 إعجاب") {
-            val uid = auth.currentUser?.uid ?: return@btn
-            val likeRef = db.collection("stories").document(id).collection("likes").document(uid)
-            likeRef.get().addOnSuccessListener { liked ->
-                if (liked.exists()) likeRef.delete().addOnSuccessListener { toast("تم إلغاء الإعجاب"); refreshStats() }
-                else likeRef.set(mapOf("uid" to uid, "createdAt" to FieldValue.serverTimestamp()))
-                    .addOnSuccessListener { toast("تم تسجيل الإعجاب"); refreshStats() }
+
+        likeButton.setOnClickListener { toggleLike(false) }
+        val gesture = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(event: MotionEvent): Boolean = true
+            override fun onDoubleTap(event: MotionEvent): Boolean { toggleLike(true); return true }
+            override fun onLongPress(event: MotionEvent) {
+                holding = true
+                player?.playWhenReady = false
+            }
+            override fun onSingleTapConfirmed(event: MotionEvent): Boolean {
+                val width = stage.width.toFloat().coerceAtLeast(1f)
+                if (event.x < width * 0.32f) showStory((currentIndex - 1).coerceAtLeast(0))
+                else if (event.x > width * 0.68f) {
+                    if (currentIndex < stories.lastIndex) showStory(currentIndex + 1)
+                    else dialog.dismiss()
+                } else {
+                    if (player?.isPlaying == true) player?.pause() else player?.play()
+                }
+                return true
+            }
+            override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
+                val delta = (e2.x - (e1?.x ?: e2.x))
+                if (kotlin.math.abs(delta) > dp(60)) {
+                    if (delta < 0 && currentIndex < stories.lastIndex) showStory(currentIndex + 1)
+                    else if (delta > 0 && currentIndex > 0) showStory(currentIndex - 1)
+                    return true
+                }
+                return false
             }
         })
-        row.addView(btn("💬 رد") { reply(id) })
-        row.addView(btn("إغلاق") { dialog.dismiss() })
-        box.addView(row); dialog.setContentView(box); dialog.window?.setLayout(-1, -1); dialog.show()
-        dialog.setOnDismissListener {
-            segmentLoop?.let { audioHandler.removeCallbacks(it) }
-            try { musicPlayer?.stop(); musicPlayer?.release() } catch (_: Exception) {}
+        stage.setOnTouchListener { _, event ->
+            gesture.onTouchEvent(event)
+            when (event.actionMasked) {
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (holding) {
+                        holding = false
+                        player?.playWhenReady = true
+                    }
+                }
+            }
+            true
         }
-        val uid = auth.currentUser?.uid ?: return
-        val viewRef = db.collection("stories").document(id).collection("views").document(uid)
-        viewRef.get().addOnSuccessListener { viewed ->
-            if (!viewed.exists()) viewRef.set(mapOf("uid" to uid, "viewedAt" to FieldValue.serverTimestamp()))
-                .addOnSuccessListener { refreshStats() }
-            else refreshStats()
+
+        dialog.setContentView(root)
+        dialog.window?.setLayout(-1, -1)
+        dialog.show()
+        showStory(currentIndex)
+        dialog.setOnDismissListener {
+            progressTask?.let { audioHandler.removeCallbacks(it) }
+            playerView.player = null
+            player?.release(); player = null
         }
     }
 
