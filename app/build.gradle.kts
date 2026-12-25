@@ -12,8 +12,8 @@ android {
         applicationId = "com.dooshat.social"
         minSdk = 23
         targetSdk = 35
-        versionCode = 111
-        versionName = "1.10.10"
+        versionCode = 112
+        versionName = "1.10.11"
     }
 
     signingConfigs {
@@ -53,6 +53,7 @@ dependencies {
     implementation("com.google.android.gms:play-services-auth:21.3.0")
     implementation("com.google.android.gms:play-services-location:21.3.0")
     implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.exifinterface:exif:1.3.7")
     implementation("androidx.media3:media3-transformer:1.9.0")
     implementation("androidx.media3:media3-exoplayer:1.9.0")
     implementation("androidx.media3:media3-ui:1.9.0")
