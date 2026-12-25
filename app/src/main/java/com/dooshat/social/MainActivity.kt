@@ -2445,7 +2445,7 @@ class MainActivity : Activity() {
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 adjustViewBounds = true
                 setBackgroundColor(C.panel)
-                setOnClickListener { showImageViewer(bitmap, postId, message) }
+                setOnClickListener { showImageViewer(bitmap, postId, message, ownerUid) }
             }
             // تمتد الصورة من حافة الشاشة إلى الحافة المقابلة مع بقاء بيانات المنشور بهوامشها.
             card.addView(image, LinearLayout.LayoutParams(-1, -2).apply {
@@ -5521,6 +5521,41 @@ class MainActivity : Activity() {
             prefs.edit().putString("default_post_visibility", value).apply()
             toast("تم حفظ جمهور المنشورات الافتراضي")
         }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+        val downloadSetting = Switch(this).apply {
+            text = "السماح للآخرين بتحميل صور منشوراتي"
+            textSize = 14f
+            setTextColor(C.white)
+            isEnabled = false
+        }
+        root.addView(downloadSetting, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(14) })
+        root.addView(txt(
+            "عند تفعيل الاختيار، يستطيع الأشخاص المسموح لهم برؤية منشوراتك تحميل صورها. لا يشمل ذلك صورة البروفايل أو الغلاف.",
+            12f, C.silver
+        ).apply { setPadding(0, 0, 0, dp(8)) })
+        val currentUid = auth.currentUser?.uid
+        if (currentUid != null) {
+            db.collection("users").document(currentUid).get()
+                .addOnSuccessListener { userDoc ->
+                    downloadSetting.isChecked = userDoc.getBoolean("allowPostImageDownloads") != false
+                    lateinit var persistDownloadSetting: (Boolean) -> Unit
+                    persistDownloadSetting = { allowed ->
+                        db.collection("users").document(currentUid)
+                            .update("allowPostImageDownloads", allowed)
+                            .addOnSuccessListener {
+                                toast(if (allowed) "تم السماح بتحميل صور منشوراتك" else "تم إيقاف تحميل صور منشوراتك")
+                            }
+                            .addOnFailureListener {
+                                downloadSetting.setOnCheckedChangeListener(null)
+                                downloadSetting.isChecked = !allowed
+                                downloadSetting.setOnCheckedChangeListener { _, checked -> persistDownloadSetting(checked) }
+                                toast("تعذر حفظ إعداد تحميل الصور")
+                            }
+                    }
+                    downloadSetting.setOnCheckedChangeListener { _, checked -> persistDownloadSetting(checked) }
+                    downloadSetting.isEnabled = true
+                }
+                .addOnFailureListener { toast("تعذر تحميل إعدادات الخصوصية") }
+        }
         root.addView(action("إدارة المستخدمين المحظورين") { blockedUsersScreen() }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
         root.addView(action("رجوع للإعدادات") { settingsScreen() }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(16) })
         showScreen(root)
@@ -6224,7 +6259,7 @@ class MainActivity : Activity() {
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
     }
 
-    private fun showImageViewer(bitmap: Bitmap, postId: String = "", caption: String = "") {
+    private fun showImageViewer(bitmap: Bitmap, postId: String = "", caption: String = "", ownerUid: String? = null) {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(10), dp(12), dp(10))
@@ -6232,7 +6267,32 @@ class MainActivity : Activity() {
         }
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         top.addView(txt("عرض الصورة", 18f, C.white, true), LinearLayout.LayoutParams(0, dp(48), 1f))
-        top.addView(action("⬇ تحميل") { savePostImage(bitmap) }, LinearLayout.LayoutParams(dp(100), dp(42)))
+        val downloadButton = action("⬇ تحميل") { savePostImage(bitmap) }.apply {
+            visibility = View.GONE
+        }
+        top.addView(downloadButton, LinearLayout.LayoutParams(dp(100), dp(42)))
+        if (postId.isNotBlank() && !ownerUid.isNullOrBlank()) {
+            val viewerUid = auth.currentUser?.uid.orEmpty()
+            db.collection("posts").document(postId).get().addOnSuccessListener { postDoc ->
+                val actualOwner = postDoc.getString("ownerUid").orEmpty()
+                if (postDoc.exists() && actualOwner == ownerUid) {
+                    loadFriendUids(viewerUid) { friends ->
+                        if (canViewPost(postDoc, viewerUid, friends)) {
+                            if (viewerUid == actualOwner) {
+                                downloadButton.visibility = View.VISIBLE
+                            } else {
+                                db.collection("users").document(actualOwner).get()
+                                    .addOnSuccessListener { ownerProfile ->
+                                        if (ownerProfile.getBoolean("allowPostImageDownloads") != false) {
+                                            downloadButton.visibility = View.VISIBLE
+                                        }
+                                    }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         top.addView(action("✕") { (root.parent as? android.view.View)?.let { } ; (root.getTag() as? android.app.Dialog)?.dismiss() },
             LinearLayout.LayoutParams(dp(48), dp(42)).apply { marginStart = dp(6) })
         root.addView(top)
