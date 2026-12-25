@@ -628,7 +628,6 @@ class StoryActivity : Activity() {
                 dialog.dismiss()
             }.show()
         }
-        tool("استوديو", "✦") { openTextStudio() }
         tool("نشر", "✓") { save() }
         toolbarScroll.addView(toolbar)
         storyEditorToolbar = toolbarScroll
