@@ -1109,6 +1109,12 @@ class StoryActivity : Activity() {
             coverUri = uri
             coverUrl = null
             toast("تم اختيار صورة الغلاف")
+        } else if (requestCode == 7203) {
+            val mime = contentResolver.getType(uri).orEmpty()
+            if (!mime.startsWith("image/")) { toast("اختار صورة للغلاف"); return }
+            coverUri = uri
+            coverUrl = null
+            toast("تم اختيار صورة الغلاف")
         } else if (requestCode == 7202) {
             val mime = contentResolver.getType(uri).orEmpty()
             if (!mime.startsWith("audio/")) { toast("اختار ملف صوتي"); return }
@@ -1877,7 +1883,7 @@ class StoryActivity : Activity() {
         queue: List<Pair<String, Map<String, Any>>> = emptyList()
     ) {
         val stories = (queue.ifEmpty { listOf(id to data) }).filter { (storyId, story) ->
-            storyId == id || (story["visibility"] != "private")
+            storyId == id || story["ownerUid"] == auth.currentUser?.uid || (story["visibility"] != "private")
         }
         var currentIndex = stories.indexOfFirst { it.first == id }.coerceAtLeast(0)
         val dialog = Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
