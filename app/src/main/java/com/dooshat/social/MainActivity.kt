@@ -6725,15 +6725,32 @@ private class OrbitLogoView(activity: Activity) : View(activity) {
 private class DooshatOrbitMarkView(context: android.content.Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private var phase = 0f
-    private val logo: Bitmap? = BitmapFactory.decodeResource(resources,
-        resources.getIdentifier(if (C.darkMode) "dooshat_logo_white" else "dooshat_logo_black", "drawable", context.packageName))
+    private val logo: Bitmap? = run {
+        val name = if (C.darkMode) "dooshat_logo_white" else "dooshat_logo_black"
+        val id = resources.getIdentifier(name, "drawable", context.packageName)
+        if (id == 0) null else {
+            // The source PNGs are large; decode a small display-sized bitmap to avoid an OOM on startup.
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeResource(resources, id, bounds)
+            var sample = 1
+            while (bounds.outWidth / sample > 512 || bounds.outHeight / sample > 512) sample *= 2
+            BitmapFactory.decodeResource(resources, id, BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.RGB_565
+            })
+        }
+    }
     private val animator = ValueAnimator.ofFloat(0f, 360f).apply {
         duration = 4200L
         repeatCount = ValueAnimator.INFINITE
         interpolator = LinearInterpolator()
         addUpdateListener { phase = it.animatedValue as Float; invalidate() }
     }
-    init { setLayerType(View.LAYER_TYPE_SOFTWARE, null); setBackgroundColor(Color.TRANSPARENT); animator.start() }
+    init { setLayerType(View.LAYER_TYPE_SOFTWARE, null); setBackgroundColor(Color.TRANSPARENT) }
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (!animator.isStarted) animator.start() else if (!animator.isRunning) animator.resume()
+    }
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val w=width.toFloat(); val h=height.toFloat()
@@ -6743,7 +6760,7 @@ private class DooshatOrbitMarkView(context: android.content.Context) : View(cont
         paint.style=Paint.Style.STROKE; paint.strokeCap=Paint.Cap.ROUND
         paint.strokeWidth=w*.035f; paint.color=tint; paint.alpha=155
         canvas.save(); canvas.rotate(-27f,cx,cy); canvas.drawOval(cx-rx,cy-ry,cx+rx,cy+ry,paint); canvas.restore()
-        logo?.let { bitmap ->
+        logo?.takeUnless { it.isRecycled }?.let { bitmap ->
             val scale=minOf(w*.61f/bitmap.width,h*.61f/bitmap.height)
             val dw=bitmap.width*scale; val dh=bitmap.height*scale
             paint.style=Paint.Style.FILL; paint.alpha=255
@@ -6762,7 +6779,10 @@ private class DooshatOrbitMarkView(context: android.content.Context) : View(cont
         paint.style=Paint.Style.STROKE; paint.strokeWidth=w*.012f; paint.color=tint; paint.alpha=210
         canvas.drawCircle(px,py,r,paint); paint.alpha=255
     }
-    override fun onDetachedFromWindow() { animator.cancel(); logo?.recycle(); super.onDetachedFromWindow() }
+    override fun onDetachedFromWindow() {
+        if (animator.isRunning) animator.pause()
+        super.onDetachedFromWindow()
+    }
 }
 
 
