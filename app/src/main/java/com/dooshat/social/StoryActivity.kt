@@ -24,6 +24,14 @@ import android.view.Gravity
 import android.view.View
 import android.widget.*
 import com.google.firebase.Timestamp
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.EditedMediaItemSequence
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.Transformer
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -83,6 +91,7 @@ class StoryActivity : Activity() {
     private var previewMusicPlayer: MediaPlayer? = null
     private var storyRecorder: MediaRecorder? = null
     private var storyVoiceFile: File? = null
+    private var storyTransformer: Transformer? = null
     private val audioHandler = Handler(Looper.getMainLooper())
     private var recordLimit: Runnable? = null
     private var musicLoop: Runnable? = null
@@ -652,7 +661,8 @@ class StoryActivity : Activity() {
         }
         audioBanner.addView(musicSeekBar, LinearLayout.LayoutParams(-1, dp(26)))
         musicBanner = audioBanner
-        audioBanner.visibility = View.VISIBLE
+        audioBanner.visibility = if (musicUri != null || !musicUrl.isNullOrBlank()) View.VISIBLE else View.GONE
+        root.addView(audioBanner, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); bottomMargin = dp(8) })
         root.addView(btn("رجوع إلى القصص") { dashboard() }, LinearLayout.LayoutParams(-1, dp(40)))
     }
 
@@ -855,7 +865,7 @@ class StoryActivity : Activity() {
             musicName = queryDisplayName(uri).ifBlank { "أغنية من الجهاز" }
             musicStartMs = 0
             musicSeekBar?.progress = 0
-            musicBanner?.visibility = View.GONE
+            musicBanner?.visibility = View.VISIBLE
             musicBadge?.visibility = View.VISIBLE
             musicInfo?.text = "♫ " + musicName + " — اختار جزء 15 ثانية"
             showMusicTrimDialog(uri)
@@ -906,6 +916,10 @@ class StoryActivity : Activity() {
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { previewMusicSegment(uri,proposedStart,clipLength) }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 musicStartMs=proposedStart;musicDurationMs=clipLength
+                musicBanner?.visibility=View.VISIBLE
+                musicSeekBar?.max=musicDurationMs
+                musicSeekBar?.progress=0
+                musicTimeLabel?.text="00:00 / "+formatDuration(musicDurationMs)
                 try { previewMusicPlayer?.stop();previewMusicPlayer?.release() } catch (_:Exception) {};previewMusicPlayer=null
                 musicInfo?.text="♫ "+musicName+" — "+formatDuration(musicStartMs)+" إلى "+formatDuration(musicStartMs+musicDurationMs)
                 musicBadge?.visibility=View.VISIBLE
@@ -1262,56 +1276,155 @@ class StoryActivity : Activity() {
         val captionText = caption?.text?.toString()?.trim().orEmpty().take(1500)
         val overlayText = overlay?.getText()?.toString()?.trim().orEmpty().take(120)
         val visibility = when (privacy?.selectedItemPosition ?: 0) { 1 -> "friends"; 2 -> "private"; else -> "public" }
+        val hasMusic = musicUri != null || !musicUrl.isNullOrBlank()
+        if (hasMusic) {
+            val sourceMedia = mediaUri ?: Uri.parse(mediaUrl!!)
+            val sourceAudio = musicUri ?: Uri.parse(musicUrl!!)
+            toast("جاري تحويل الصورة والأغنية إلى فيديو MP4…")
+            exportStoryVideo(sourceMedia, mediaType, sourceAudio) { output ->
+                io.execute {
+                    try {
+                        val uploaded = upload(Uri.fromFile(output), "video")
+                        runOnUiThread { persistStory(uploaded, "video", captionText, overlayText, visibility, true) }
+                    } catch (e: Exception) {
+                        runOnUiThread { toast("فشل رفع فيديو الستوري: " + (e.message ?: "خطأ اتصال")) }
+                    }
+                }
+            }
+            return
+        }
         toast("جاري رفع الوسائط…")
         io.execute {
             try {
                 val uploadedMedia = if (mediaUri != null) upload(mediaUri!!, mediaType) else mediaUrl!!
                 val finalMedia = applyVideoTrim(uploadedMedia)
-                val finalMusic = if (musicUri != null) upload(musicUri!!, "audio") else musicUrl
-                db.collection("users").document(uid).get().addOnSuccessListener { profile ->
-                    val now = Timestamp.now()
-                    val payload = hashMapOf<String, Any>(
-                        "ownerUid" to uid, "authorName" to (profile.getString("displayName") ?: "مستخدم DOOSHAT"),
-                        "mediaUrl" to finalMedia, "mediaType" to mediaType, "caption" to captionText,
-                        "overlayText" to overlayText, "overlayX" to overlayX, "overlayY" to overlayY,
-                        "overlayColor" to overlayColor, "overlaySize" to overlaySize, "overlaySticker" to overlaySticker,
-                        "overlayTypeface" to overlayTypeface, "overlayBackground" to overlayBackground,
-                        "overlayAlignment" to overlayAlignment, "overlayRotation" to overlayRotation,
-                        "overlayBold" to overlayBold, "overlayItalic" to overlayItalic,
-                        "storyFilter" to selectedFilter, "musicVolume" to musicVolume,
-                        "musicStartMs" to musicStartMs, "musicDurationMs" to musicDurationMs,
-                        "visibility" to visibility, "createdAt" to FieldValue.serverTimestamp(),
-                        "expiresAt" to Timestamp(Date(now.toDate().time + 12L * 60L * 60L * 1000L)),
-                        "updatedAt" to FieldValue.serverTimestamp()
+                runOnUiThread { persistStory(finalMedia, mediaType, captionText, overlayText, visibility, false) }
+            } catch (e: Exception) {
+                runOnUiThread { toast("فشل الرفع: " + (e.message ?: "خطأ اتصال")) }
+            }
+        }
+    }
+
+    @UnstableApi
+    private fun exportStoryVideo(imageOrVideo: Uri, sourceType: String, audio: Uri, onReady: (File) -> Unit) {
+        try {
+            val durationMs = musicDurationMs.coerceIn(1000, 15000)
+            val videoMediaItem = if (sourceType == "image") {
+                MediaItem.Builder()
+                    .setUri(imageOrVideo)
+                    .setImageDurationMs(durationMs.toLong())
+                    .build()
+            } else {
+                MediaItem.Builder()
+                    .setUri(imageOrVideo)
+                    .setClippingConfiguration(
+                        MediaItem.ClippingConfiguration.Builder()
+                            .setStartPositionMs(videoStartMs.toLong())
+                            .setEndPositionMs((videoStartMs + videoDurationMs).toLong())
+                            .build()
                     )
-                    if (finalMusic != null) { payload["musicUrl"] = finalMusic; payload["musicName"] = musicName }
-                    if (editingId == null) {
-                        payload["likesCount"] = 0L; payload["viewsCount"] = 0L
-                        db.collection("stories").add(payload).addOnSuccessListener { toast("تم حفظ الستوري"); dashboard() }
-                            .addOnFailureListener { e -> toast("فشل نشر الستوري: " + (e.message ?: "راجع صلاحيات Firestore")) }
-                    } else {
-                        val changes = hashMapOf<String, Any>(
-                            "mediaUrl" to finalMedia, "mediaType" to mediaType, "caption" to captionText,
-                            "overlayText" to overlayText, "overlayX" to overlayX, "overlayY" to overlayY,
-                            "overlayColor" to overlayColor, "overlaySize" to overlaySize, "overlaySticker" to overlaySticker,
-                            "storyFilter" to selectedFilter, "musicVolume" to musicVolume,
-                            "musicStartMs" to musicStartMs, "musicDurationMs" to musicDurationMs, "visibility" to visibility,
-                            "expiresAt" to Timestamp(Date(now.toDate().time + 12L * 60L * 60L * 1000L)),
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
-                        if (finalMusic != null) {
-                            changes["musicUrl"] = finalMusic
-                            changes["musicName"] = musicName
-                        } else {
-                            changes["musicUrl"] = FieldValue.delete()
-                            changes["musicName"] = FieldValue.delete()
-                        }
-                        db.collection("stories").document(editingId!!).update(changes)
-                            .addOnSuccessListener { toast("تم حفظ تعديلات الستوري"); dashboard() }
-                            .addOnFailureListener { toast("تعذر حفظ التعديلات") }
+                    .build()
+            }
+            val editedVideo = EditedMediaItem.Builder(videoMediaItem)
+                .apply { if (sourceType == "image") setFrameRate(30) }
+                .build()
+            val videoSequence = if (sourceType == "image") {
+                EditedMediaItemSequence.withVideoFrom(listOf(editedVideo))
+            } else {
+                EditedMediaItemSequence.withAudioAndVideoFrom(listOf(editedVideo))
+            }
+
+            val audioMediaItem = MediaItem.Builder()
+                .setUri(audio)
+                .setClippingConfiguration(
+                    MediaItem.ClippingConfiguration.Builder()
+                        .setStartPositionMs(musicStartMs.toLong())
+                        .setEndPositionMs((musicStartMs + durationMs).toLong())
+                        .build()
+                )
+                .build()
+            val editedAudio = EditedMediaItem.Builder(audioMediaItem).build()
+            val audioSequence = EditedMediaItemSequence.withAudioFrom(listOf(editedAudio))
+            val composition = Composition.Builder(videoSequence, audioSequence).build()
+            val output = File(cacheDir, "dooshat_story_${System.currentTimeMillis()}.mp4")
+            storyTransformer = Transformer.Builder(this)
+                .setAudioMimeType(MimeTypes.AUDIO_AAC)
+                .setVideoMimeType(MimeTypes.VIDEO_H264)
+                .addListener(object : Transformer.Listener {
+                    override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                        storyTransformer = null
+                        if (output.exists() && output.length() > 0L) onReady(output)
+                        else toast("تعذر تجهيز ملف فيديو الستوري")
                     }
-                }.addOnFailureListener { toast("تعذر قراءة بيانات الحساب") }
-            } catch (e: Exception) { runOnUiThread { toast("فشل الرفع: " + (e.message ?: "خطأ اتصال")) } }
+
+                    override fun onError(composition: Composition, exportResult: ExportResult, exportException: androidx.media3.transformer.ExportException) {
+                        storyTransformer = null
+                        toast("فشل تحويل الستوري إلى MP4: " + (exportException.message ?: "صيغة الوسائط غير مدعومة"))
+                    }
+                })
+                .build()
+            storyTransformer?.start(composition, output.absolutePath)
+        } catch (e: Exception) {
+            storyTransformer = null
+            toast("تعذر تجهيز فيديو الستوري: " + (e.message ?: "خطأ في الوسائط"))
+        }
+    }
+
+    private fun persistStory(
+        finalMedia: String,
+        finalMediaType: String,
+        captionText: String,
+        overlayText: String,
+        visibility: String,
+        hasMuxedAudio: Boolean
+    ) {
+        val uid = auth.currentUser?.uid ?: return
+        db.collection("users").document(uid).get().addOnSuccessListener { profile ->
+            val now = Timestamp.now()
+            val payload = hashMapOf<String, Any>(
+                "ownerUid" to uid, "authorName" to (profile.getString("displayName") ?: "مستخدم DOOSHAT"),
+                "mediaUrl" to finalMedia, "mediaType" to finalMediaType, "caption" to captionText,
+                "overlayText" to overlayText, "overlayX" to overlayX, "overlayY" to overlayY,
+                "overlayColor" to overlayColor, "overlaySize" to overlaySize, "overlaySticker" to overlaySticker,
+                "overlayTypeface" to overlayTypeface, "overlayBackground" to overlayBackground,
+                "overlayAlignment" to overlayAlignment, "overlayRotation" to overlayRotation,
+                "overlayBold" to overlayBold, "overlayItalic" to overlayItalic,
+                "storyFilter" to selectedFilter, "musicVolume" to musicVolume,
+                "musicStartMs" to musicStartMs, "musicDurationMs" to musicDurationMs,
+                "visibility" to visibility, "createdAt" to FieldValue.serverTimestamp(),
+                "expiresAt" to Timestamp(Date(now.toDate().time + 12L * 60L * 60L * 1000L)),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (hasMuxedAudio && musicName.isNotBlank()) payload["musicName"] = musicName
+            if (editingId == null) {
+                payload["likesCount"] = 0L; payload["viewsCount"] = 0L
+                db.collection("stories").add(payload).addOnSuccessListener {
+                    toast("تم نشر الستوري كفيديو MP4")
+                    dashboard()
+                }.addOnFailureListener { e ->
+                    toast("فشل نشر الستوري: " + (e.message ?: "راجع صلاحيات Firestore"))
+                }
+            } else {
+                val changes = hashMapOf<String, Any>(
+                    "mediaUrl" to finalMedia, "mediaType" to finalMediaType, "caption" to captionText,
+                    "overlayText" to overlayText, "overlayX" to overlayX, "overlayY" to overlayY,
+                    "overlayColor" to overlayColor, "overlaySize" to overlaySize, "overlaySticker" to overlaySticker,
+                    "overlayTypeface" to overlayTypeface, "overlayBackground" to overlayBackground,
+                    "overlayAlignment" to overlayAlignment, "overlayRotation" to overlayRotation,
+                    "overlayBold" to overlayBold, "overlayItalic" to overlayItalic,
+                    "storyFilter" to selectedFilter, "musicVolume" to musicVolume,
+                    "musicStartMs" to musicStartMs, "musicDurationMs" to musicDurationMs, "visibility" to visibility,
+                    "expiresAt" to Timestamp(Date(now.toDate().time + 12L * 60L * 60L * 1000L)),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                if (hasMuxedAudio && musicName.isNotBlank()) changes["musicName"] = musicName
+                changes["musicUrl"] = FieldValue.delete()
+                db.collection("stories").document(editingId!!).update(changes)
+                    .addOnSuccessListener { toast("تم حفظ الستوري كفيديو MP4"); dashboard() }
+                    .addOnFailureListener { e -> toast("تعذر حفظ التعديلات: " + (e.message ?: "راجع صلاحيات Firestore")) }
+            }
+        }.addOnFailureListener { e ->
+            toast("تعذر قراءة بيانات الحساب: " + (e.message ?: ""))
         }
     }
 
