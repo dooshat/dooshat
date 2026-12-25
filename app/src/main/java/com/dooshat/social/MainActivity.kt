@@ -735,18 +735,18 @@ class MainActivity : Activity() {
             topMargin = (screenH * 0.18f).toInt()
         })
 
-        // The mark stays small throughout the journey, matching the original note-style motion.
+        // Keep the logo full-sized during the hops; only enlarge it further on the final rise.
         val logo = ImageView(this).apply {
             setImageResource(brandLogoResource())
             scaleType = ImageView.ScaleType.FIT_CENTER
             cameraDistance = 9000f * resources.displayMetrics.density
             elevation = dp(8).toFloat()
         }
-        root.addView(logo, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER))
+        root.addView(logo, FrameLayout.LayoutParams(dp(72), dp(72), Gravity.CENTER))
         logo.translationX = -screenW * 0.52f
         logo.translationY = screenH * 0.10f
-        logo.scaleX = 0.78f
-        logo.scaleY = 0.78f
+        logo.scaleX = 1f
+        logo.scaleY = 1f
 
         val brand = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -815,7 +815,7 @@ class MainActivity : Activity() {
         })
         showScreen(root, false)
 
-        // Five clear hops into the center, two full flips, then rise to the brand position.
+        // Five steady, upright hops, two flat 2D flips, then a larger rise to the brand position.
         val journey = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 4800L
             interpolator = LinearInterpolator()
@@ -832,30 +832,33 @@ class MainActivity : Activity() {
                 when {
                     p < hopEnd -> {
                         logo.translationX = startX * (1f - hopProgress)
-                        logo.translationY = screenH * 0.10f - hopHeight * dp(42).toFloat()
-                        val stretch = hopHeight
-                        logo.scaleX = 0.78f - stretch * 0.10f
-                        logo.scaleY = 0.78f + stretch * 0.18f
-                        logo.rotation = hopProgress * 5f * 5f
+                        logo.translationY = screenH * 0.10f - hopHeight * dp(50).toFloat()
+                        logo.scaleX = 1f
+                        logo.scaleY = 1f
+                        logo.rotation = 0f
                         logo.rotationX = 0f
+                        logo.rotationY = 0f
                     }
                     p < flipEnd -> {
                         val flip = ((p - hopEnd) / (flipEnd - hopEnd)).coerceIn(0f, 1f)
                         logo.translationX = centerX
                         logo.translationY = screenH * 0.10f - dp(5).toFloat() * kotlin.math.sin(flip * Math.PI).toFloat()
-                        logo.scaleX = 0.78f
-                        logo.scaleY = 0.78f
+                        val flipAngle = flip * (Math.PI * 4.0)
+                        logo.scaleX = kotlin.math.cos(flipAngle).toFloat()
+                        logo.scaleY = 1f
                         logo.rotation = 0f
-                        logo.rotationY = flip * 720f
+                        logo.rotationX = 0f
+                        logo.rotationY = 0f
                     }
                     else -> {
                         val rise = ((p - flipEnd) / (1f - flipEnd)).coerceIn(0f, 1f)
                         val eased = rise * rise * (3f - 2f * rise)
                         logo.translationX = 0f
                         logo.translationY = screenH * 0.10f + (topY - screenH * 0.10f) * eased
-                        logo.scaleX = 0.78f + 0.62f * eased
-                        logo.scaleY = 0.78f + 0.62f * eased
+                        logo.scaleX = 1f + 0.65f * eased
+                        logo.scaleY = 1f + 0.65f * eased
                         logo.rotation = 0f
+                        logo.rotationX = 0f
                         logo.rotationY = 0f
                     }
                 }
