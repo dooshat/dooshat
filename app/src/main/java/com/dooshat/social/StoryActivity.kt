@@ -167,7 +167,7 @@ class StoryActivity : Activity() {
     }
 
     private fun dashboard() {
-        page("قصص DOOSHAT")
+        page("معرض قصصك")
         val density = resources.displayMetrics.density
         fun dp(v: Int) = (v * density).toInt()
         val muted = 0xFF6B8499.toInt()
@@ -208,8 +208,8 @@ class StoryActivity : Activity() {
             setPadding(dp(16), dp(16), dp(16), dp(16))
             background = framed(0xFFE8E4D9.toInt(), 22)
         }
-        intro.addView(label("مساحتك للحظات اليومية", 19f, 0xFF163B5A.toInt(), true))
-        intro.addView(label("أنشئ ستوري جديدة أو تابع قصصك وقصص الأصدقاء من مكان واحد.", 12f, muted).apply {
+        intro.addView(label("أرشيف ستورياتك", 19f, 0xFF163B5A.toInt(), true))
+        intro.addView(label("هنا تظهر كل القصص التي نشرتها أنت فقط، بما فيها القصص المنتهية.", 12f, muted).apply {
             setPadding(0, dp(6), 0, dp(2))
         })
         root.addView(intro, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
@@ -228,8 +228,8 @@ class StoryActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        listHeader.addView(sectionTitle("القصص النشطة"), LinearLayout.LayoutParams(0, dp(42), 1f))
-        listHeader.addView(label("تختفي القصص بعد 12 ساعة", 10f, muted))
+        listHeader.addView(sectionTitle("كل قصصك"), LinearLayout.LayoutParams(0, dp(42), 1f))
+        listHeader.addView(label("خاص بك فقط", 10f, muted))
         root.addView(listHeader)
 
         val listFrame = LinearLayout(this).apply {
@@ -252,10 +252,8 @@ class StoryActivity : Activity() {
         fun renderStories() {
             if (completed < 2) return
             loading.visibility = View.GONE
-            val items = storyDocs.values.filter {
-                val expiry = it.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
-                expiry > System.currentTimeMillis()
-            }.sortedByDescending { it.getTimestamp("createdAt")?.toDate()?.time ?: 0L }
+                // Private archive: every story created by the signed-in user, including expired stories.
+            val items = storyDocs.values.sortedByDescending { it.getTimestamp("createdAt")?.toDate()?.time ?: 0L }
             if (items.isEmpty() && listFrame.childCount <= 1) {
                 val empty = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
@@ -348,40 +346,18 @@ class StoryActivity : Activity() {
                 })
             }
         }
-        db.collection("stories").whereEqualTo("visibility", "public").get()
-            .addOnSuccessListener { snap -> snap.documents.forEach { storyDocs[it.id] = it }; completed++; renderStories() }
-            .addOnFailureListener { e -> loadErrors.add("العامة: " + (e.message ?: "صلاحيات Firestore")); completed++; renderStories() }
         db.collection("stories").whereEqualTo("ownerUid", uid).get()
-            .addOnSuccessListener { snap -> snap.documents.forEach { storyDocs[it.id] = it }; completed++; renderStories() }
-            .addOnFailureListener { e -> loadErrors.add("قصصك: " + (e.message ?: "صلاحيات Firestore")); completed++; renderStories() }
-        val friendUids = mutableSetOf<String>()
-        var friendQueriesDone = 0
-        fun loadFriendStories() {
-            friendUids.forEach { friendUid ->
-                db.collection("stories").whereEqualTo("ownerUid", friendUid)
-                    .whereEqualTo("visibility", "friends").get()
-                    .addOnSuccessListener { snap ->
-                        snap.documents.forEach { storyDocs[it.id] = it }
-                        renderStories()
-                    }
+            .addOnSuccessListener { snap ->
+                storyDocs.clear()
+                snap.documents.forEach { storyDocs[it.id] = it }
+                completed = 2
+                renderStories()
             }
-        }
-        fun collectAccepted(snapshot: com.google.firebase.firestore.QuerySnapshot, sentByMe: Boolean) {
-            snapshot.documents.forEach { request ->
-                if (request.getString("status") == "accepted") {
-                    val other = if (sentByMe) request.getString("recipientUid") else request.getString("senderUid")
-                    if (!other.isNullOrBlank() && other != uid) friendUids.add(other)
-                }
+            .addOnFailureListener { e ->
+                loadErrors.add("قصصك: " + (e.message ?: "صلاحيات Firestore"))
+                completed = 2
+                renderStories()
             }
-            friendQueriesDone++
-            if (friendQueriesDone == 2) loadFriendStories()
-        }
-        db.collection("friendRequests").whereEqualTo("senderUid", uid).get()
-            .addOnSuccessListener { collectAccepted(it, true) }
-            .addOnFailureListener { friendQueriesDone++; if (friendQueriesDone == 2) loadFriendStories() }
-        db.collection("friendRequests").whereEqualTo("recipientUid", uid).get()
-            .addOnSuccessListener { collectAccepted(it, false) }
-            .addOnFailureListener { friendQueriesDone++; if (friendQueriesDone == 2) loadFriendStories() }
     }
 
     private fun editor(id: String?) {
@@ -1540,14 +1516,13 @@ class StoryActivity : Activity() {
     }
 
     private fun confirmStudioExit() {
-        val options = arrayOf("حفظ التعديلات في المسودات", "خروج بدون حفظ", "متابعة التعديل")
-        AlertDialog.Builder(this).setTitle("الخروج من الاستوديو؟").setMessage("هل تريد حفظ التعديلات قبل الخروج؟")
-            .setItems(options) { dialog, which ->
-                when (which) {
-                    0 -> { saveStudioDraft(); dialog.dismiss(); dashboard(); toast("تم حفظ المسودة على جهازك") }
-                    1 -> { getSharedPreferences("story_studio_draft", MODE_PRIVATE).edit().clear().apply(); dialog.dismiss(); dashboard() }
-                    else -> dialog.dismiss()
-                }
+        AlertDialog.Builder(this).setTitle("الخروج من الاستوديو؟")
+            .setMessage("هل تريد حفظ التعديلات قبل الخروج؟")
+            .setNeutralButton("حفظ المسودة") { _, _ -> saveStudioDraft(); finish(); toast("تم حفظ المسودة على جهازك") }
+            .setNegativeButton("متابعة التعديل", null)
+            .setPositiveButton("خروج بدون حفظ") { _, _ ->
+                getSharedPreferences("story_studio_draft", MODE_PRIVATE).edit().clear().apply()
+                finish()
             }.show()
     }
 
@@ -1803,7 +1778,7 @@ class StoryActivity : Activity() {
                 db.collection("stories").add(payload).addOnSuccessListener {
                     getSharedPreferences("story_studio_draft", MODE_PRIVATE).edit().clear().apply()
                     toast("تم نشر الستوري")
-                    dashboard()
+                    finish()
                 }.addOnFailureListener { e ->
                     val detail = e.message ?: "Missing or insufficient permissions"
                     recoverAfterPublishFailure(
@@ -1829,7 +1804,7 @@ class StoryActivity : Activity() {
                 if (!coverUrl.isNullOrBlank()) changes["thumbnailUrl"] = coverUrl!!
                 changes["musicUrl"] = FieldValue.delete()
                 db.collection("stories").document(editingId!!).update(changes)
-                    .addOnSuccessListener { getSharedPreferences("story_studio_draft", MODE_PRIVATE).edit().clear().apply(); toast("تم حفظ التعديلات"); dashboard() }
+                    .addOnSuccessListener { getSharedPreferences("story_studio_draft", MODE_PRIVATE).edit().clear().apply(); toast("تم حفظ التعديلات"); finish() }
                     .addOnFailureListener { e ->
                         recoverAfterPublishFailure("تعذر حفظ التعديلات بسبب صلاحيات Firestore أو الاتصال: " + (e.message ?: ""))
                     }
