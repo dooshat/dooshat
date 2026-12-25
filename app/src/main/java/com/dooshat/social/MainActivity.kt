@@ -2354,7 +2354,7 @@ class MainActivity : Activity() {
         val heading = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION.RTL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
         val logoWrap = FrameLayout(this).apply {
             background = GradientDrawable().apply {
