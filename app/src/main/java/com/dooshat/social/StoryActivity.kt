@@ -524,32 +524,53 @@ class StoryActivity : Activity() {
         var dragOffsetY = 0f
         var touchStartX = 0f
         var touchStartY = 0f
+        var overlayLongDragging = false
+        val overlayHoldHandler = Handler(Looper.getMainLooper())
+        val overlayStartDrag = Runnable {
+            overlayLongDragging = true
+            previewOverlay?.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        }
         previewOverlay?.setOnTouchListener { view, event ->
             val frame = view.parent as? FrameLayout ?: return@setOnTouchListener false
             when (event.actionMasked) {
-                android.view.MotionEvent.ACTION_DOWN -> {
+                MotionEvent.ACTION_DOWN -> {
+                    overlayLongDragging = false
                     frame.requestDisallowInterceptTouchEvent(true)
-                    view.parent?.requestDisallowInterceptTouchEvent(true)
-                    dragOffsetX = event.rawX - view.x
-                    dragOffsetY = event.rawY - view.y
                     touchStartX = event.rawX
                     touchStartY = event.rawY
-                    view.isPressed = true
+                    val location = IntArray(2)
+                    view.getLocationOnScreen(location)
+                    dragOffsetX = event.rawX - location[0]
+                    dragOffsetY = event.rawY - location[1]
+                    overlayHoldHandler.postDelayed(overlayStartDrag, 700L)
                     true
                 }
-                android.view.MotionEvent.ACTION_MOVE -> {
-                    val maxX = (frame.width - view.width).coerceAtLeast(0).toFloat()
-                    val maxY = (frame.height - view.height).coerceAtLeast(0).toFloat()
-                    view.x = (event.rawX - dragOffsetX).coerceIn(0f, maxX)
-                    view.y = (event.rawY - dragOffsetY).coerceIn(0f, maxY)
+                MotionEvent.ACTION_MOVE -> {
+                    if (!overlayLongDragging &&
+                        kotlin.math.hypot((event.rawX - touchStartX).toDouble(), (event.rawY - touchStartY).toDouble()) > dp(14)) {
+                        overlayHoldHandler.removeCallbacks(overlayStartDrag)
+                    }
+                    if (overlayLongDragging) {
+                        val frameLocation = IntArray(2)
+                        frame.getLocationOnScreen(frameLocation)
+                        val maxX = (frame.width - view.width).coerceAtLeast(0).toFloat()
+                        val maxY = (frame.height - view.height).coerceAtLeast(0).toFloat()
+                        view.x = (event.rawX - frameLocation[0] - dragOffsetX).coerceIn(0f, maxX)
+                        view.y = (event.rawY - frameLocation[1] - dragOffsetY).coerceIn(0f, maxY)
+                    }
                     true
                 }
-                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
-                    view.isPressed = false
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    overlayHoldHandler.removeCallbacks(overlayStartDrag)
                     frame.requestDisallowInterceptTouchEvent(false)
-                    overlayX = ((view.x + view.width / 2f) / frame.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                    overlayY = ((view.y + view.height / 2f) / frame.height.coerceAtLeast(1)).coerceIn(0f, 1f)
-                    if (kotlin.math.abs(event.rawX - touchStartX) < dp(10) && kotlin.math.abs(event.rawY - touchStartY) < dp(10)) beginInlineOverlayEdit()
+                    if (overlayLongDragging) {
+                        overlayX = ((view.x + view.width / 2f) / frame.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        overlayY = ((view.y + view.height / 2f) / frame.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    } else if (event.actionMasked == MotionEvent.ACTION_UP &&
+                        kotlin.math.abs(event.rawX - touchStartX) < dp(14) &&
+                        kotlin.math.abs(event.rawY - touchStartY) < dp(14)) {
+                        beginInlineOverlayEdit()
+                    }
                     true
                 }
                 else -> true
@@ -710,7 +731,7 @@ class StoryActivity : Activity() {
         musicBanner = audioBanner
         audioBanner.visibility = if (musicUri != null || !musicUrl.isNullOrBlank()) View.VISIBLE else View.GONE
         root.addView(audioBanner, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); bottomMargin = dp(8) })
-        root.addView(btn("رجوع إلى القصص") { dashboard() }, LinearLayout.LayoutParams(-1, dp(40)))
+        // زر الخروج السفلي محذوف؛ زر X في رأس الاستوديو يكفي.
     }
 
     private fun beginInlineOverlayEdit() {
@@ -796,24 +817,82 @@ class StoryActivity : Activity() {
     }
 
     private fun openTextStudio() {
-        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(10), dp(14), dp(8)); background = GradientDrawable().apply { setColor(0xFF172B3B.toInt()); cornerRadius = dp(18).toFloat() } }
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = GradientDrawable().apply {
+                setColor(0xFF172B3B.toInt())
+                cornerRadii = floatArrayOf(dp(22).toFloat(), dp(22).toFloat(), 0f, 0f, 0f, 0f, dp(22).toFloat(), dp(22).toFloat())
+            }
+            elevation = dp(18).toFloat()
+        }
+        val drawer = android.widget.PopupWindow(panel, (resources.displayMetrics.widthPixels * 0.82f).toInt().coerceAtMost(dp(340)), -1, true)
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        header.addView(label("خصائص النص", 16f, Color.WHITE, true), LinearLayout.LayoutParams(0, dp(48), 1f))
+        val close = TextView(this).apply {
+            text = "‹"; textSize = 32f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFF29465C.toInt()) }
+            setOnClickListener { drawer.dismiss() }
+        }
+        header.addView(close, LinearLayout.LayoutParams(dp(42), dp(42)))
+        panel.addView(header)
+        panel.addView(label("اسحب النص بعد ضغطة مطوّلة لتحريكه", 11f, 0xFFB8CBD9.toInt()))
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        fun chip(title: String, action: () -> Unit) { val v = TextView(this).apply { text = title; gravity = Gravity.CENTER; textSize = 12f; setTextColor(Color.WHITE); setPadding(dp(8), dp(8), dp(8), dp(8)); background = GradientDrawable().apply { setColor(0xFF29465C.toInt()); cornerRadius = dp(12).toFloat() }; setOnClickListener { action() } }; row.addView(v, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(5) }) }
+        fun chip(title: String, action: () -> Unit) {
+            val v = TextView(this).apply {
+                text = title; gravity = Gravity.CENTER; textSize = 12f; setTextColor(Color.WHITE)
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+                background = GradientDrawable().apply { setColor(0xFF29465C.toInt()); cornerRadius = dp(12).toFloat() }
+                setOnClickListener { action() }
+            }
+            row.addView(v, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(5) })
+        }
         chip(if (overlayBold) "عريض ✓" else "عريض") { overlayBold = !overlayBold; applyOverlayStyle() }
-        chip(if (overlayItalic) "مائل ✓" else "مائل") { overlayItalic = !overlayItalic; applyOverlayStyle(); openTextStudio() }
-        chip("نوع الخط") { overlayTypeface = when (overlayTypeface) { "normal" -> "serif"; "serif" -> "rounded"; "rounded" -> "mono"; else -> "normal" }; applyOverlayStyle(); openTextStudio() }
-        panel.addView(label("خصائص النص", 14f, Color.WHITE, true)); panel.addView(row)
+        chip(if (overlayItalic) "مائل ✓" else "مائل") { overlayItalic = !overlayItalic; applyOverlayStyle() }
+        chip("نوع الخط") {
+            overlayTypeface = when (overlayTypeface) { "normal" -> "serif"; "serif" -> "rounded"; "rounded" -> "mono"; else -> "normal" }
+            applyOverlayStyle()
+        }
+        panel.addView(row)
         panel.addView(label("اللون", 11f, 0xFFB8CBD9.toInt()))
         val colors = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        listOf(Color.WHITE, 0xFFFFD54F.toInt(), 0xFFFF80AB.toInt(), 0xFF80D8FF.toInt(), 0xFF69F0AE.toInt()).forEach { color -> val dot = TextView(this).apply { text = "●"; textSize = 24f; gravity = Gravity.CENTER; setTextColor(color); setOnClickListener { overlayColor = color; applyOverlayStyle() } }; colors.addView(dot, LinearLayout.LayoutParams(0, dp(38), 1f)) }
-        panel.addView(colors); panel.addView(label("حجم النص", 11f, 0xFFB8CBD9.toInt()))
-        panel.addView(SeekBar(this).apply { max = 34; progress = (overlaySize - 14f).toInt().coerceIn(0, 34); setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener { override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) { if (fromUser) { overlaySize = (value + 14).toFloat(); applyOverlayStyle() } }; override fun onStartTrackingTouch(bar: SeekBar?) {}; override fun onStopTrackingTouch(bar: SeekBar?) {} }) })
+        listOf(Color.WHITE, 0xFFFFD54F.toInt(), 0xFFFF80AB.toInt(), 0xFF80D8FF.toInt(), 0xFF69F0AE.toInt()).forEach { color ->
+            val dot = TextView(this).apply {
+                text = "●"; textSize = 24f; gravity = Gravity.CENTER; setTextColor(color)
+                setOnClickListener { overlayColor = color; applyOverlayStyle() }
+            }
+            colors.addView(dot, LinearLayout.LayoutParams(0, dp(42), 1f))
+        }
+        panel.addView(colors)
+        panel.addView(label("حجم النص", 11f, 0xFFB8CBD9.toInt()))
+        panel.addView(SeekBar(this).apply {
+            max = 34; progress = (overlaySize - 14f).toInt().coerceIn(0, 34)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) { if (fromUser) { overlaySize = (value + 14).toFloat(); applyOverlayStyle() } }
+                override fun onStartTrackingTouch(bar: SeekBar?) {}
+                override fun onStopTrackingTouch(bar: SeekBar?) {}
+            })
+        })
         val bottom = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         chipButton(bottom, "خلفية") { overlayBackground = when (overlayBackground) { "none" -> "dark"; "dark" -> "light"; "light" -> "accent"; else -> "none" }; applyOverlayStyle() }
         chipButton(bottom, "محاذاة") { overlayAlignment = when (overlayAlignment) { "center" -> "right"; "right" -> "left"; else -> "center" }; applyOverlayStyle() }
-        chipButton(bottom, "اكتب") { beginInlineOverlayEdit() }
+        chipButton(bottom, "اكتب") { drawer.dismiss(); beginInlineOverlayEdit() }
         panel.addView(bottom)
-        val dialog = Dialog(this); dialog.setContentView(panel); dialog.window?.setBackgroundDrawableResource(android.R.color.transparent); dialog.show(); dialog.window?.setLayout(-1, -2); dialog.window?.setGravity(Gravity.BOTTOM)
+        var drawerTouchStartX = 0f
+        panel.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { drawerTouchStartX = event.rawX; true }
+                MotionEvent.ACTION_UP -> { if (event.rawX - drawerTouchStartX > dp(90)) drawer.dismiss(); true }
+                MotionEvent.ACTION_CANCEL -> true
+                else -> true
+            }
+        }
+        drawer.setBackgroundDrawable(GradientDrawable().apply { setColor(0xFF172B3B.toInt()); cornerRadius = dp(22).toFloat() })
+        drawer.isOutsideTouchable = true
+        drawer.elevation = dp(18).toFloat()
+        drawer.animationStyle = android.R.style.Animation_Dialog
+        drawer.showAtLocation(root, Gravity.END or Gravity.CENTER_VERTICAL, 0, 0)
     }
 
     private fun chipButton(parent: LinearLayout, title: String, action: () -> Unit) {
