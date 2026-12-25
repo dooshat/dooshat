@@ -2268,7 +2268,13 @@ class MainActivity : Activity() {
             clipToOutline = true
             setOnClickListener { openProfile() }
         }
-        head.addView(avatar, LinearLayout.LayoutParams(dp(44), dp(44)))
+        val avatarWrap = FrameLayout(this).apply { clipChildren = false; clipToPadding = false }
+        avatarWrap.addView(avatar, FrameLayout.LayoutParams(-1, -1))
+        if (!ownerUid.isNullOrBlank()) isVerifiedSuperAdmin(ownerUid) { verified ->
+            if (verified && avatarWrap.parent != null) avatarWrap.addView(verificationMark(18),
+                FrameLayout.LayoutParams(dp(18), dp(18), Gravity.BOTTOM or Gravity.END))
+        }
+        head.addView(avatarWrap, LinearLayout.LayoutParams(dp(44), dp(44)))
         val names = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
@@ -4979,32 +4985,68 @@ class MainActivity : Activity() {
         showScreen(root)
     }
 
-    // Adds a blue verification mark only for the active Super Admin account.
+    // Facebook-style blue scalloped verification seal with a centered white check.
+    private fun verificationMark(sizeDp: Int = 18): View {
+        return object : View(this) {
+            private val fill = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0xFF1877F2.toInt()
+                style = android.graphics.Paint.Style.FILL
+            }
+            private val check = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.WHITE
+                style = android.graphics.Paint.Style.STROKE
+                strokeWidth = 2.2f
+                strokeCap = android.graphics.Paint.Cap.ROUND
+                strokeJoin = android.graphics.Paint.Join.ROUND
+            }
+            override fun onDraw(canvas: android.graphics.Canvas) {
+                super.onDraw(canvas)
+                val cx = width / 2f
+                val cy = height / 2f
+                val radius = minOf(width, height) * 0.47f
+                val path = android.graphics.Path()
+                for (i in 0 until 24) {
+                    val angle = Math.PI * 2.0 * i / 24.0 - Math.PI / 2.0
+                    val r = radius * if (i % 2 == 0) 1f else 0.86f
+                    val x = cx + (kotlin.math.cos(angle) * r).toFloat()
+                    val y = cy + (kotlin.math.sin(angle) * r).toFloat()
+                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                path.close()
+                canvas.drawPath(path, fill)
+                val tick = android.graphics.Path().apply {
+                    moveTo(cx - radius * 0.42f, cy + radius * 0.02f)
+                    lineTo(cx - radius * 0.12f, cy + radius * 0.31f)
+                    lineTo(cx + radius * 0.43f, cy - radius * 0.30f)
+                }
+                canvas.drawPath(tick, check)
+            }
+        }.apply {
+            contentDescription = "حساب موثّق"
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            layoutParams = ViewGroup.LayoutParams(dp(sizeDp), dp(sizeDp))
+        }
+    }
+
+    private fun isVerifiedSuperAdmin(uid: String, onResult: (Boolean) -> Unit) {
+        db.collection("admins").document(uid).get().addOnSuccessListener { admin ->
+            onResult(admin.exists() && admin.getBoolean("active") == true &&
+                admin.getString("role") == "super_admin")
+        }.addOnFailureListener { onResult(false) }
+    }
+
     private fun verifiedNameView(name: String, uid: String?, size: Float = 14f, color: Int = C.white): LinearLayout {
         val line = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
         }
         line.addView(txt(name, size, color, true))
-        if (!uid.isNullOrBlank()) {
-            db.collection("admins").document(uid).get().addOnSuccessListener { admin ->
-                if (admin.exists() && admin.getBoolean("active") == true &&
-                    admin.getString("role") == "super_admin") {
-                    val mark = TextView(this).apply {
-                        text = "✓"
-                        textSize = (size * 0.78f).coerceAtLeast(10f)
-                        gravity = Gravity.CENTER
-                        setTextColor(0xFFFFFFFF.toInt())
-                        background = GradientDrawable().apply {
-                            shape = GradientDrawable.OVAL
-                            setColor(0xFF2388F5.toInt())
-                        }
-                        contentDescription = "حساب موثّق"
-                    }
-                    line.addView(mark, LinearLayout.LayoutParams(dp(17), dp(17)).apply {
-                        leftMargin = dp(5)
-                    })
-                }
+        if (!uid.isNullOrBlank()) isVerifiedSuperAdmin(uid) { verified ->
+            if (verified && line.parent != null) {
+                line.addView(verificationMark(if (size >= 22f) 23 else if (size >= 15f) 19 else 17),
+                    LinearLayout.LayoutParams(dp(if (size >= 22f) 23 else if (size >= 15f) 19 else 17),
+                        dp(if (size >= 22f) 23 else if (size >= 15f) 19 else 17)).apply { leftMargin = dp(5) })
             }
         }
         return line
@@ -5094,6 +5136,10 @@ class MainActivity : Activity() {
                 setOnClickListener { decodeProfileImage(doc.getString("photoData"))?.let { showImageViewer(it) } }
             }
             avatarFrame.addView(avatar, FrameLayout.LayoutParams(-1, -1))
+            isVerifiedSuperAdmin(uid) { verified ->
+                if (verified && avatarFrame.parent != null) avatarFrame.addView(verificationMark(24),
+                    FrameLayout.LayoutParams(dp(24), dp(24), Gravity.BOTTOM or Gravity.END))
+            }
             hero.addView(avatarFrame, FrameLayout.LayoutParams(dp(136), dp(136), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
                 bottomMargin = dp(0)
             })
