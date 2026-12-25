@@ -2572,7 +2572,7 @@ class MainActivity : Activity() {
         loadFriendRequests(user.uid, results, "friends")
     }
 
-    private fun openGroupChat(groupId: String, groupName: String) {
+    private fun openGroupChat(groupId: String, groupName: String, rememberCurrent: Boolean = true) {
         val current = auth.currentUser ?: run { loginScreen(); return }
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12)); setBackgroundColor(chatTheme(groupId).background) }
         root.addView(homeShortcut())
@@ -2613,7 +2613,7 @@ class MainActivity : Activity() {
         root.addView(createVoiceRecordingBar(), LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
         root.addView(row, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(4) })
         root.addView(action("العودة إلى الدردشة") { privateMessagesScreen() }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
-        showScreen(root)
+        showScreen(root, rememberCurrent)
         db.collection("groups").document(groupId).collection("messages")
             .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.ASCENDING).limit(200)
             .addSnapshotListener { snapshot, error ->
@@ -2803,7 +2803,7 @@ class MainActivity : Activity() {
 
     private fun reopenPrivateChat(chatId: String) {
         val other = chatId.split("_").firstOrNull { it != auth.currentUser?.uid }
-        if (other != null) openChat(other)
+        if (other != null) openChat(other, rememberCurrent = false)
     }
     private fun chatTheme(chatId: String): ChatTheme {
         val index = getSharedPreferences("dooshat_chat_themes", MODE_PRIVATE).getInt(chatId, 0)
@@ -2863,7 +2863,7 @@ class MainActivity : Activity() {
                         dialog.dismiss()
                         toast("تم تغيير مظهر المجموعة")
                         db.collection("groups").document(chatId).get().addOnSuccessListener { doc ->
-                            openGroupChat(chatId, doc.getString("name") ?: "مجموعة")
+                            openGroupChat(chatId, doc.getString("name") ?: "مجموعة", rememberCurrent = false)
                         }
                     }.setNegativeButton("إلغاء", null).show()
             } else chatWallpaperDialog(chatId)
@@ -4393,7 +4393,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun openChat(otherUid: String) {
+    private fun openChat(otherUid: String, rememberCurrent: Boolean = true) {
         val current = auth.currentUser ?: run { loginScreen(); return }
         if (current.uid == otherUid) { toast("لا يمكنك مراسلة نفسك"); return }
         val chatId = listOf(current.uid, otherUid).sorted().joinToString("_")
