@@ -1362,7 +1362,6 @@ class StoryActivity : Activity() {
             }.show()
     }
 
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
     private fun save() {
         val uid = auth.currentUser?.uid ?: return
         if (mediaUri == null && mediaUrl.isNullOrBlank()) { toast("اختار صورة أو فيديو"); return }
