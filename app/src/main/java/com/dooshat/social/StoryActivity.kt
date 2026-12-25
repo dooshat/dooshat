@@ -55,6 +55,8 @@ class StoryActivity : Activity() {
     private var musicUri: Uri? = null
     private var editingId: String? = null
     private var mediaUrl: String? = null
+    private var coverUri: Uri? = null
+    private var coverUrl: String? = null
     private var musicUrl: String? = null
     private var musicName: String = ""
     private var musicBadge: TextView? = null
@@ -290,7 +292,7 @@ class StoryActivity : Activity() {
                     clipToOutline = true
                 }
                 card.addView(preview, LinearLayout.LayoutParams(dp(76), dp(128)))
-                val previewUrl = doc.getString("mediaUrl").orEmpty()
+                val previewUrl = (doc.getString("thumbnailUrl") ?: doc.getString("mediaUrl")).orEmpty()
                 if (previewUrl.isNotBlank()) io.execute {
                     try {
                         val bitmap = URL(previewUrl).openStream().use { BitmapFactory.decodeStream(it) }
@@ -384,10 +386,31 @@ class StoryActivity : Activity() {
 
     private fun editor(id: String?) {
         editingId = id; mediaUri = null; musicUri = null; mediaUrl = null; musicUrl = null; musicName = ""; mediaType = "image"
-        if (id == null) drawEditor(emptyMap())
-        else db.collection("stories").document(id).get().addOnSuccessListener { doc ->
+        if (id == null) {
+            val draftText = getSharedPreferences("story_studio_draft", MODE_PRIVATE).getString("draft", null)
+            if (!draftText.isNullOrBlank()) {
+                try {
+                    val draft = org.json.JSONObject(draftText)
+                    AlertDialog.Builder(this).setTitle("مسودة محفوظة").setMessage("وجدنا تعديلات محفوظة. هل تريد استكمالها؟")
+                        .setPositiveButton("استكمال") { _, _ ->
+                            mediaUri = draft.optString("mediaUri").takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
+                            mediaUrl = draft.optString("mediaUrl").takeIf { it.isNotBlank() }
+                            mediaType = draft.optString("mediaType", "image")
+                            coverUri = draft.optString("coverUri").takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
+                            coverUrl = draft.optString("coverUrl").takeIf { it.isNotBlank() }
+                            videoStartMs = draft.optInt("videoStartMs", 0)
+                            videoDurationMs = draft.optInt("videoDurationMs", 15000)
+                            drawEditor(mapOf("caption" to draft.optString("caption"), "overlayText" to draft.optString("overlayText")))
+                        }.setNegativeButton("مسح المسودة") { _, _ ->
+                            getSharedPreferences("story_studio_draft", MODE_PRIVATE).edit().clear().apply()
+                            drawEditor(emptyMap())
+                        }.setNeutralButton("لاحقًا", null).show()
+                } catch (_: Exception) { drawEditor(emptyMap()) }
+            } else drawEditor(emptyMap())
+        } else db.collection("stories").document(id).get().addOnSuccessListener { doc ->
             if (doc.getString("ownerUid") != auth.currentUser?.uid) { toast("مش مسموح بالتعديل"); return@addOnSuccessListener }
             mediaUrl = doc.getString("mediaUrl"); mediaType = doc.getString("mediaType") ?: "image"
+            coverUrl = doc.getString("thumbnailUrl")
             musicUrl = doc.getString("musicUrl"); musicName = doc.getString("musicName").orEmpty(); drawEditor(doc.data ?: emptyMap())
         }.addOnFailureListener { toast("تعذر فتح الستوري") }
     }
@@ -425,9 +448,21 @@ class StoryActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        header.addView(label(if (editingId == null) "إنشاء ستوري" else "تعديل الستوري", 19f, 0xFF163B5A.toInt(), true),
+        val exitButton = TextView(this).apply {
+            text = "×"; textSize = 30f; gravity = Gravity.CENTER; setTextColor(0xFF163B5A.toInt())
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFFE4F1FC.toInt()) }
+            setOnClickListener { confirmStudioExit() }
+        }
+        header.addView(exitButton, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(8) })
+        header.addView(label(if (editingId == null) "إنشاء ستوري" else "تعديل الستوري", 18f, 0xFF163B5A.toInt(), true),
             LinearLayout.LayoutParams(0, dp(46), 1f))
-        header.addView(btn("إغلاق") { dashboard() }, LinearLayout.LayoutParams(dp(82), dp(42)))
+        val publishButton = TextView(this).apply {
+            text = "نشر"; textSize = 14f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+            setPadding(dp(18), 0, dp(18), 0)
+            background = GradientDrawable().apply { setColor(0xFF2386CF.toInt()); cornerRadius = dp(24).toFloat() }
+            setOnClickListener { beginPublishFlow() }
+        }
+        header.addView(publishButton, LinearLayout.LayoutParams(-2, dp(42)))
         root.addView(header)
 
         val previewFrame = FrameLayout(this).apply {
@@ -634,7 +669,6 @@ class StoryActivity : Activity() {
                 dialog.dismiss()
             }.show()
         }
-        tool("نشر", "✓") { save() }
         toolbarScroll.addView(toolbar)
         storyEditorToolbar = toolbarScroll
         root.addView(toolbarScroll, LinearLayout.LayoutParams(-1, dp(70)))
@@ -1260,9 +1294,79 @@ class StoryActivity : Activity() {
         audioHandler.post(videoProgressRunnable!!)
     }
 
+    private fun confirmStudioExit() {
+        val options = arrayOf("حفظ التعديلات في المسودات", "خروج بدون حفظ", "متابعة التعديل")
+        AlertDialog.Builder(this).setTitle("الخروج من الاستوديو؟").setMessage("هل تريد حفظ التعديلات قبل الخروج؟")
+            .setItems(options) { dialog, which ->
+                when (which) {
+                    0 -> { saveStudioDraft(); dialog.dismiss(); dashboard(); toast("تم حفظ المسودة على جهازك") }
+                    1 -> { getSharedPreferences("story_studio_draft", MODE_PRIVATE).edit().clear().apply(); dialog.dismiss(); dashboard() }
+                    else -> dialog.dismiss()
+                }
+            }.show()
+    }
+
+    private fun saveStudioDraft() {
+        val draft = org.json.JSONObject()
+        draft.put("mediaUri", mediaUri?.toString().orEmpty()); draft.put("mediaUrl", mediaUrl.orEmpty())
+        draft.put("mediaType", mediaType); draft.put("coverUri", coverUri?.toString().orEmpty())
+        draft.put("coverUrl", coverUrl.orEmpty()); draft.put("caption", caption?.text?.toString().orEmpty())
+        draft.put("overlayText", overlay?.text?.toString().orEmpty())
+        draft.put("videoStartMs", videoStartMs); draft.put("videoDurationMs", videoDurationMs)
+        getSharedPreferences("story_studio_draft", MODE_PRIVATE).edit().putString("draft", draft.toString()).apply()
+    }
+
+    private fun beginPublishFlow() {
+        if (mediaUri == null && mediaUrl.isNullOrBlank()) { toast("اختار صورة أو فيديو أولًا"); return }
+        if (mediaType == "video" && coverUri == null && coverUrl.isNullOrBlank()) { showVideoCoverPicker(); return }
+        val input = EditText(this).apply { hint = "اكتب النص اللي هيظهر مع الستوري (اختياري)"; setText(caption?.text?.toString().orEmpty()); minLines = 2 }
+        AlertDialog.Builder(this).setTitle("نص الستوري").setView(input).setNegativeButton("رجوع", null)
+            .setPositiveButton("متابعة للنشر") { _, _ -> caption?.setText(input.text.toString()); save() }.show()
+    }
+
+    private fun showVideoCoverPicker() {
+        val source = mediaUri ?: run { toast("اختيار صورة الغلاف متاح للفيديو الأصلي من الجهاز"); return }
+        val retriever = MediaMetadataRetriever(); val frames = mutableListOf<Bitmap>()
+        try {
+            retriever.setDataSource(this, source)
+            val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            if (duration <= 0L) { toast("تعذر قراءة مدة الفيديو"); return }
+            val start = videoStartMs.toLong().coerceAtLeast(0L)
+            val end = (start + videoDurationMs).coerceAtMost(duration).coerceAtLeast(start + 1L)
+            for (n in 0 until 10) {
+                val time = start + ((end - start - 1L) * n / 9L)
+                val frame = retriever.getFrameAtTime(time * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                if (frame != null) frames.add(Bitmap.createScaledBitmap(frame, 360, (360f * frame.height / frame.width).toInt().coerceAtLeast(1), true))
+            }
+        } catch (_: Exception) { toast("تعذر استخراج صور من الفيديو") } finally { try { retriever.release() } catch (_: Exception) {} }
+        if (frames.isEmpty()) { toast("لم نتمكن من تجهيز صور الغلاف"); return }
+        val selected = intArrayOf(0)
+        val grid = GridLayout(this).apply { columnCount = 2; setPadding(dp(10), dp(10), dp(10), dp(10)) }
+        val tiles = mutableListOf<FrameLayout>()
+        frames.forEachIndexed { index, bitmap ->
+            val tile = FrameLayout(this).apply {
+                background = GradientDrawable().apply { setColor(Color.BLACK); cornerRadius = dp(18).toFloat(); setStroke(dp(2), if (index == 0) 0xFF2386CF.toInt() else 0xFFE0E8F0.toInt()) }
+                clipToOutline = true
+                setOnClickListener { selected[0] = index; tiles.forEachIndexed { i, v -> (v.background as? GradientDrawable)?.setStroke(dp(2), if (i == index) 0xFF2386CF.toInt() else 0xFFE0E8F0.toInt()) } }
+            }
+            tile.addView(ImageView(this).apply { setImageBitmap(bitmap); scaleType = ImageView.ScaleType.CENTER_CROP }, FrameLayout.LayoutParams(-1, -1))
+            tiles.add(tile)
+            grid.addView(tile, GridLayout.LayoutParams().apply { width = dp(132); height = dp(174); setMargins(dp(5), dp(5), dp(5), dp(5)) })
+        }
+        AlertDialog.Builder(this).setTitle("اختار صورة غلاف الستوري").setMessage("اختار لقطة من الفيديو لتظهر في الصفحة الرئيسية")
+            .setView(ScrollView(this).apply { addView(grid) }).setNegativeButton("رجوع", null)
+            .setPositiveButton("اختيار الصورة") { _, _ ->
+                try { val file = File(cacheDir, "story_cover_" + System.currentTimeMillis() + ".jpg"); FileOutputStream(file).use { frames[selected[0]].compress(Bitmap.CompressFormat.JPEG, 88, it) }; coverUri = Uri.fromFile(file); coverUrl = null; beginPublishFlow() }
+                catch (_: Exception) { toast("تعذر حفظ صورة الغلاف") }
+                frames.forEach { if (!it.isRecycled) it.recycle() }
+            }.show()
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
     private fun save() {
         val uid = auth.currentUser?.uid ?: return
         if (mediaUri == null && mediaUrl.isNullOrBlank()) { toast("اختار صورة أو فيديو"); return }
+        if (mediaType == "video" && coverUri == null && coverUrl.isNullOrBlank()) { showVideoCoverPicker(); return }
         val captionText = caption?.text?.toString()?.trim().orEmpty().take(1500)
         val overlayText = overlay?.getText()?.toString()?.trim().orEmpty().take(120)
         val visibility = when (privacy?.selectedItemPosition ?: 0) { 1 -> "friends"; 2 -> "private"; else -> "public" }
@@ -1274,6 +1378,7 @@ class StoryActivity : Activity() {
             exportStoryVideo(sourceMedia, mediaType, sourceAudio) { output ->
                 io.execute {
                     try {
+                        if (coverUri != null) coverUrl = upload(coverUri!!, "image")
                         val uploaded = upload(Uri.fromFile(output), "video")
                         runOnUiThread { persistStory(uploaded, "video", captionText, overlayText, visibility, true) }
                     } catch (e: Exception) {
@@ -1283,9 +1388,10 @@ class StoryActivity : Activity() {
             }
             return
         }
-        toast("جاري رفع الوسائط…")
+        toast("جاري رفع الوسائط وصورة الغلاف…")
         io.execute {
             try {
+                if (coverUri != null) coverUrl = upload(coverUri!!, "image")
                 val uploadedMedia = if (mediaUri != null) upload(mediaUri!!, mediaType) else mediaUrl!!
                 val finalMedia = applyVideoTrim(uploadedMedia)
                 runOnUiThread { persistStory(finalMedia, mediaType, captionText, overlayText, visibility, false) }
@@ -1386,10 +1492,12 @@ class StoryActivity : Activity() {
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             if (hasMuxedAudio && musicName.isNotBlank()) payload["musicName"] = musicName
+            if (!coverUrl.isNullOrBlank()) payload["thumbnailUrl"] = coverUrl!!
             if (editingId == null) {
                 payload["likesCount"] = 0L; payload["viewsCount"] = 0L
                 db.collection("stories").add(payload).addOnSuccessListener {
-                    toast("تم نشر الستوري كفيديو MP4")
+                    getSharedPreferences("story_studio_draft", MODE_PRIVATE).edit().clear().apply()
+                    toast("تم نشر الستوري")
                     dashboard()
                 }.addOnFailureListener { e ->
                     toast("فشل نشر الستوري: " + (e.message ?: "راجع صلاحيات Firestore"))
@@ -1408,9 +1516,10 @@ class StoryActivity : Activity() {
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
                 if (hasMuxedAudio && musicName.isNotBlank()) changes["musicName"] = musicName
+                if (!coverUrl.isNullOrBlank()) changes["thumbnailUrl"] = coverUrl!!
                 changes["musicUrl"] = FieldValue.delete()
                 db.collection("stories").document(editingId!!).update(changes)
-                    .addOnSuccessListener { toast("تم حفظ الستوري كفيديو MP4"); dashboard() }
+                    .addOnSuccessListener { getSharedPreferences("story_studio_draft", MODE_PRIVATE).edit().clear().apply(); toast("تم حفظ التعديلات"); dashboard() }
                     .addOnFailureListener { e -> toast("تعذر حفظ التعديلات: " + (e.message ?: "راجع صلاحيات Firestore")) }
             }
         }.addOnFailureListener { e ->
