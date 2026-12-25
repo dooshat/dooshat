@@ -72,6 +72,8 @@ class StoryActivity : Activity() {
     private var storyPreviewElapsedMs = 0
     private var storyPreviewTimer: Runnable? = null
     private var musicBanner: View? = null
+    private var storyEditorToolbar: View? = null
+    private var storyEditorCaption: View? = null
     private var previewOverlay: TextView? = null
     private var overlayX = 0.5f
     private var overlayY = 0.5f
@@ -409,6 +411,7 @@ class StoryActivity : Activity() {
             setBackgroundColor(0xFFF3F8FF.toInt())
         }
         setContentView(root)
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         window.statusBarColor = 0xFFEAF3FF.toInt()
         window.navigationBarColor = 0xFFEAF3FF.toInt()
 
@@ -544,6 +547,7 @@ class StoryActivity : Activity() {
             textSize = 13f
         }
         root.addView(caption, LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(6) })
+        storyEditorCaption = caption
 
         overlay = EditText(this).apply {
             setText(data["overlayText"] as? String ?: "")
@@ -597,30 +601,7 @@ class StoryActivity : Activity() {
         tool("الوسائط", "＋") {
             startActivityForResult(Intent(this, DooshatMediaPickerActivity::class.java), 7201)
         }
-        tool("النص", "T") { beginInlineOverlayEdit() }
-        tool("اللون", "🎨") {
-            val names = arrayOf("أبيض", "أصفر", "وردي", "أزرق", "أخضر")
-            val values = intArrayOf(Color.WHITE, 0xFFFFD54F.toInt(), 0xFFFF80AB.toInt(), 0xFF80D8FF.toInt(), 0xFF69F0AE.toInt())
-            AlertDialog.Builder(this).setTitle("لون النص").setItems(names) { _, i ->
-                overlayColor = values[i]
-                previewOverlay?.setTextColor(overlayColor)
-            }.show()
-        }
-        tool("الحجم", "🔠") {
-            val names = arrayOf("صغير", "متوسط", "كبير", "كبير جدًا")
-            val values = floatArrayOf(18f, 26f, 34f, 44f)
-            AlertDialog.Builder(this).setTitle("حجم النص").setItems(names) { _, i ->
-                overlaySize = values[i]
-                previewOverlay?.textSize = overlaySize
-            }.show()
-        }
-        tool("ملصقات", "✨") {
-            val stickers = arrayOf("❤️", "🔥", "😍", "😂", "👏", "⭐", "🎉", "☀️", "🌙", "💚")
-            AlertDialog.Builder(this).setTitle("اختار ملصق").setItems(stickers) { _, i ->
-                overlaySticker = stickers[i]
-                previewOverlay?.text = (overlaySticker + " " + overlay?.getText()?.toString().orEmpty()).trim()
-            }.show()
-        }
+        tool("النص", "T") { openTextStudio() }
         tool("فلاتر", "🖼") {
             val names = arrayOf("عادي", "أبيض وأسود", "دافئ", "بارد")
             val keys = arrayOf("normal", "mono", "warm", "cool")
@@ -650,6 +631,7 @@ class StoryActivity : Activity() {
         tool("استوديو", "✦") { openTextStudio() }
         tool("نشر", "✓") { save() }
         toolbarScroll.addView(toolbar)
+        storyEditorToolbar = toolbarScroll
         root.addView(toolbarScroll, LinearLayout.LayoutParams(-1, dp(70)))
         musicInfo?.let { it.visibility = View.GONE }
         val audioBanner = LinearLayout(this).apply {
@@ -720,6 +702,9 @@ class StoryActivity : Activity() {
         frame.addView(input, FrameLayout.LayoutParams((frame.width * 0.82f).toInt().coerceAtLeast(dp(120)), -2).apply {
             leftMargin = preview.x.toInt().coerceAtLeast(0); topMargin = preview.y.toInt().coerceAtLeast(0)
         })
+        storyEditorToolbar?.visibility = View.GONE
+        storyEditorCaption?.visibility = View.GONE
+        musicBadge?.visibility = View.GONE
         input.requestFocus()
         input.post { (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT) }
     }
@@ -729,6 +714,9 @@ class StoryActivity : Activity() {
         preview.text = (overlaySticker + " " + input.text.toString().take(120)).trim()
         (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(input.windowToken, 0)
         frame.removeView(input); preview.visibility = View.VISIBLE
+        storyEditorToolbar?.visibility = View.VISIBLE
+        storyEditorCaption?.visibility = View.VISIBLE
+        musicBadge?.visibility = View.VISIBLE
         applyOverlayStyle(); placePreviewOverlay()
     }
 
