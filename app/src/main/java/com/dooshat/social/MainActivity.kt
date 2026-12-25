@@ -1909,26 +1909,22 @@ class MainActivity : Activity() {
 
     private fun shareDooshatApp() {
         try {
-            // شعار المشاركة: ثلاث نقاط متصلة، بدون أي روابط تخص GitHub.
+            // استخدم شعار DOOSHAT الأصلي في صورة المشاركة، وليس أيقونة زر المشاركة.
             val logo = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(logo)
-            canvas.drawColor(Color.WHITE)
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = 0xFF3186C8.toInt()
-                style = Paint.Style.STROKE
-                strokeWidth = 34f
-                strokeCap = Paint.Cap.ROUND
-                strokeJoin = Paint.Join.ROUND
+            canvas.drawColor(if (C.darkMode) Color.WHITE else 0xFF102A46.toInt())
+            val originalLogo = BitmapFactory.decodeResource(resources, brandLogoResource())
+            if (originalLogo != null) {
+                val scale = minOf(380f / originalLogo.width, 380f / originalLogo.height)
+                val width = originalLogo.width * scale
+                val height = originalLogo.height * scale
+                val destination = android.graphics.RectF(
+                    (512f - width) / 2f, (512f - height) / 2f,
+                    (512f + width) / 2f, (512f + height) / 2f
+                )
+                canvas.drawBitmap(originalLogo, null, destination, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+                originalLogo.recycle()
             }
-            val leftX = 145f
-            val rightX = 365f
-            val middleY = 256f
-            canvas.drawLine(leftX, middleY, rightX, 135f, paint)
-            canvas.drawLine(leftX, middleY, rightX, 377f, paint)
-            paint.style = Paint.Style.FILL
-            canvas.drawCircle(leftX, middleY, 52f, paint)
-            canvas.drawCircle(rightX, 135f, 52f, paint)
-            canvas.drawCircle(rightX, 377f, 52f, paint)
 
             val shareDir = File(getExternalFilesDir(null), "shared")
             if (!shareDir.exists()) shareDir.mkdirs()
@@ -1974,7 +1970,7 @@ class MainActivity : Activity() {
                 setPadding(dp(14), 0, dp(14), 0)
                 background = shape(C.panel, 0xFFDDEFE4.toInt(), 1)
                 if (label == "مشاركة التطبيق") {
-                    addView(iconImage("ic_share", 23, C.blue), LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginEnd = dp(12) })
+                    addView(iconImage("ic_share_network", 23, C.blue), LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginEnd = dp(12) })
                 }
                 addView(txt(label, 15f, C.white, label == "مشاركة التطبيق"), LinearLayout.LayoutParams(0, -1, 1f))
                 setOnClickListener {
