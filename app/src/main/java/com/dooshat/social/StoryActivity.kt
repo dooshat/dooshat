@@ -759,7 +759,7 @@ class StoryActivity : Activity() {
         val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(10), dp(14), dp(8)); background = GradientDrawable().apply { setColor(0xFF172B3B.toInt()); cornerRadius = dp(18).toFloat() } }
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         fun chip(title: String, action: () -> Unit) { val v = TextView(this).apply { text = title; gravity = Gravity.CENTER; textSize = 12f; setTextColor(Color.WHITE); setPadding(dp(8), dp(8), dp(8), dp(8)); background = GradientDrawable().apply { setColor(0xFF29465C.toInt()); cornerRadius = dp(12).toFloat() }; setOnClickListener { action() } }; row.addView(v, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(5) }) }
-        chip(if (overlayBold) "عريض ✓" else "عريض") { overlayBold = !overlayBold; applyOverlayStyle(); openTextStudio() }
+        chip(if (overlayBold) "عريض ✓" else "عريض") { overlayBold = !overlayBold; applyOverlayStyle() }
         chip(if (overlayItalic) "مائل ✓" else "مائل") { overlayItalic = !overlayItalic; applyOverlayStyle(); openTextStudio() }
         chip("نوع الخط") { overlayTypeface = when (overlayTypeface) { "normal" -> "serif"; "serif" -> "rounded"; "rounded" -> "mono"; else -> "normal" }; applyOverlayStyle(); openTextStudio() }
         panel.addView(label("خصائص النص", 14f, Color.WHITE, true)); panel.addView(row)
@@ -1488,9 +1488,11 @@ class StoryActivity : Activity() {
             } catch (_: Exception) { musicPlayer?.release(); musicPlayer = null }
         }
         if (data["mediaType"] == "video") {
-            val video = VideoView(this)
+            val video = VideoView(this).apply { setBackgroundColor(Color.BLACK) }
             box.addView(video, LinearLayout.LayoutParams(-1, 0, 1f))
-            video.setVideoURI(Uri.parse(url)); video.setOnPreparedListener { it.isLooping = true; video.start() }
+            video.setOnPreparedListener { player -> player.isLooping = true; player.setVolume(1f, 1f); video.start() }
+            video.setOnErrorListener { _, what, extra -> toast("تعذر تشغيل فيديو الستوري"); true }
+            video.setVideoURI(Uri.parse(url))
         } else {
             val image = ImageView(this).apply {
                 scaleType = ImageView.ScaleType.FIT_CENTER
