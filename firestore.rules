@@ -584,22 +584,25 @@ service cloud.firestore {
             )
           );
       }
+      // قصص المستخدم نفسه.
       allow get, list: if isActiveMember()
+        && resource.data.ownerUid == request.auth.uid;
+
+      // القصص العامة فقط، مع بقاء شرط العضوية النشطة.
+      allow get, list: if isActiveMember()
+        && resource.data.visibility == 'public';
+
+      // قصص الأصدقاء المقبولين فقط.
+      allow get, list: if isActiveMember()
+        && resource.data.visibility == 'friends'
         && (
-          resource.data.ownerUid == request.auth.uid
-          || resource.data.visibility == 'public'
+          (
+            exists(/databases/$(database)/documents/friendRequests/$(request.auth.uid + '_' + resource.data.ownerUid))
+            && get(/databases/$(database)/documents/friendRequests/$(request.auth.uid + '_' + resource.data.ownerUid)).data.status == 'accepted'
+          )
           || (
-            resource.data.visibility == 'friends'
-            && (
-              (
-                exists(/databases/$(database)/documents/friendRequests/$(request.auth.uid + '_' + resource.data.ownerUid))
-                && get(/databases/$(database)/documents/friendRequests/$(request.auth.uid + '_' + resource.data.ownerUid)).data.status == 'accepted'
-              )
-              || (
-                exists(/databases/$(database)/documents/friendRequests/$(resource.data.ownerUid + '_' + request.auth.uid))
-                && get(/databases/$(database)/documents/friendRequests/$(resource.data.ownerUid + '_' + request.auth.uid)).data.status == 'accepted'
-              )
-            )
+            exists(/databases/$(database)/documents/friendRequests/$(resource.data.ownerUid + '_' + request.auth.uid))
+            && get(/databases/$(database)/documents/friendRequests/$(resource.data.ownerUid + '_' + request.auth.uid)).data.status == 'accepted'
           )
         );
 
