@@ -5128,10 +5128,14 @@ class MainActivity : Activity() {
                     setColor(if (C.darkMode) 0xFF1B2936.toInt() else 0xFFF5F0E7.toInt())
                     setStroke(dp(5), if (C.darkMode) 0xFF101820.toInt() else 0xFFF5F0E7.toInt())
                 }
-                clipToOutline = true
+                clipToOutline = false
+                clipChildren = false
+                clipToPadding = false
             }
             val avatar = ImageView(this).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL }
+                clipToOutline = true
                 decodeProfileImage(doc.getString("photoData"))?.let { setImageBitmap(it) }
                 setOnClickListener { decodeProfileImage(doc.getString("photoData"))?.let { showImageViewer(it) } }
             }
