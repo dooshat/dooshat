@@ -146,6 +146,7 @@ class MainActivity : Activity() {
         val current = content?.getChildAt(0)
         if (current == null || current === screen) {
             setContentView(screen)
+            screen.post { applyBrandAccent(screen) }
             return
         }
         if (rememberCurrent) screenStack.addLast(current)
@@ -156,6 +157,7 @@ class MainActivity : Activity() {
         val content = findViewById<FrameLayout>(android.R.id.content)
         if (content == null || current === next) {
             setContentView(next)
+            next.post { applyBrandAccent(next) }
             return
         }
         // الشاشتان تظلان متلاصقتين أثناء الانتقال: الحالية إلى اليسار والجديدة تدخل من اليمين.
@@ -183,6 +185,7 @@ class MainActivity : Activity() {
                     strip.removeView(next)
                     next.translationX = 0f
                     setContentView(next)
+                    next.post { applyBrandAccent(next) }
                 }.start()
         }
     }
@@ -751,7 +754,7 @@ class MainActivity : Activity() {
 
 
     private fun brandLogoResource(): Int =
-        if (C.darkMode) R.drawable.dooshat_logo_black else R.drawable.dooshat_logo_white
+        if (C.darkMode) R.drawable.dooshat_logo_white else R.drawable.dooshat_logo_black
 
     private fun splash() {
         val sky = 0xFF72BDFF.toInt()
@@ -1880,7 +1883,9 @@ class MainActivity : Activity() {
             background = shape(C.panel, if (C.darkMode) 0xFF344B48.toInt() else 0xFFDDEFE4.toInt(), 1)
             elevation = dp(3).toFloat()
         }
-        top.addView(DooshatOrbitMarkView(this), LinearLayout.LayoutParams(dp(36), dp(36)))
+        top.background = null
+        top.elevation = 0f
+        top.addView(DooshatOrbitMarkView(this), LinearLayout.LayoutParams(dp(44), dp(44)))
         top.addView(txt("DOOSHAT", 18f, C.white, true).apply { letterSpacing = 0.08f },
             LinearLayout.LayoutParams(0, dp(40), 1f).apply { leftMargin = dp(5) })
         top.addView(topIcon("⌕") { toast("البحث هيتفعل في المرحلة القادمة") })
@@ -6443,10 +6448,27 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun applyBrandAccent(view: View) {
+        if (view is TextView) {
+            val raw = view.text?.toString().orEmpty()
+            if (raw.contains("DOOSHAT", ignoreCase = true)) {
+                val styled = android.text.SpannableString(view.text)
+                Regex("DOOSHAT", RegexOption.IGNORE_CASE).findAll(raw).forEach { match ->
+                    styled.setSpan(android.text.style.ForegroundColorSpan(0xFFE32636.toInt()),
+                        match.range.first, match.range.first + 3, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+                view.text = styled
+            }
+        } else if (view is ViewGroup) {
+            for (i in 0 until view.childCount) applyBrandAccent(view.getChildAt(i))
+        }
+    }
+
     private fun txt(text: String, size: Float, color: Int, bold: Boolean = false): TextView =
         TextView(this).apply {
             this.text = text; textSize = size; setTextColor(color)
             if (bold) typeface = Typeface.DEFAULT_BOLD
+            applyBrandAccent(this)
         }
 
     private fun shape(color: Int, stroke: Int, width: Int): GradientDrawable =
@@ -6701,132 +6723,47 @@ private class OrbitLogoView(activity: Activity) : View(activity) {
 
 
 private class DooshatOrbitMarkView(context: android.content.Context) : View(context) {
-    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private var phase = 0f
+    private val logo: Bitmap? = BitmapFactory.decodeResource(resources,
+        resources.getIdentifier(if (C.darkMode) "dooshat_logo_white" else "dooshat_logo_black", "drawable", context.packageName))
     private val animator = ValueAnimator.ofFloat(0f, 360f).apply {
-        duration = 3400L
+        duration = 4200L
         repeatCount = ValueAnimator.INFINITE
         interpolator = LinearInterpolator()
         addUpdateListener { phase = it.animatedValue as Float; invalidate() }
     }
-
-    init {
-        setLayerType(View.LAYER_TYPE_SOFTWARE, null)
-        animator.start()
-    }
-
+    init { setLayerType(View.LAYER_TYPE_SOFTWARE, null); setBackgroundColor(Color.TRANSPARENT); animator.start() }
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val w = width.toFloat()
-        val h = height.toFloat()
-        if (w <= 0f || h <= 0f) return
-        val cx = w * 0.50f
-        val cy = h * 0.51f
-        val sx = w * 0.43f
-        val sy = h * 0.205f
-        val tilt = -27f
-
-        fun orbitPoint(degrees: Float): Pair<Float, Float> {
-            val a = Math.toRadians(degrees.toDouble())
-            val x = sx * kotlin.math.cos(a).toFloat()
-            val y = sy * kotlin.math.sin(a).toFloat()
-            val t = Math.toRadians(tilt.toDouble())
-            return Pair(cx + x * kotlin.math.cos(t).toFloat() - y * kotlin.math.sin(t).toFloat(),
-                cy + x * kotlin.math.sin(t).toFloat() + y * kotlin.math.cos(t).toFloat())
+        val w=width.toFloat(); val h=height.toFloat()
+        if(w<=0f||h<=0f)return
+        val cx=w*.5f; val cy=h*.5f; val rx=w*.46f; val ry=h*.23f
+        val tint=if(C.darkMode)Color.WHITE else Color.BLACK
+        paint.style=Paint.Style.STROKE; paint.strokeCap=Paint.Cap.ROUND
+        paint.strokeWidth=w*.035f; paint.color=tint; paint.alpha=155
+        canvas.save(); canvas.rotate(-27f,cx,cy); canvas.drawOval(cx-rx,cy-ry,cx+rx,cy+ry,paint); canvas.restore()
+        logo?.let { bitmap ->
+            val scale=minOf(w*.61f/bitmap.width,h*.61f/bitmap.height)
+            val dw=bitmap.width*scale; val dh=bitmap.height*scale
+            paint.style=Paint.Style.FILL; paint.alpha=255
+            canvas.drawBitmap(bitmap,null,android.graphics.RectF(cx-dw/2f,cy-dh/2f,cx+dw/2f,cy+dh/2f),paint)
         }
-
-        // الجزء الخلفي من المدار، خلف حرف D.
-        canvas.save()
-        canvas.rotate(tilt, cx, cy)
-        p.style = Paint.Style.STROKE
-        p.strokeCap = Paint.Cap.ROUND
-        p.strokeWidth = w * 0.075f
-        p.color = if (C.darkMode) 0xFFB9D7CA.toInt() else 0xFF557D69.toInt()
-        canvas.drawArc(cx - sx, cy - sy, cx + sx, cy + sy, 180f, 180f, false, p)
-        p.strokeWidth = w * 0.025f
-        p.color = 0xFFEAF4EF.toInt()
-        canvas.drawArc(cx - sx, cy - sy, cx + sx, cy + sy, 180f, 180f, false, p)
-        canvas.restore()
-
-        // حرف D مجسم بحافة داكنة ولمعة معدنية.
-        val d = android.graphics.Path().apply {
-            moveTo(w * 0.19f, h * 0.17f)
-            lineTo(w * 0.43f, h * 0.17f)
-            cubicTo(w * 0.83f, h * 0.17f, w * 0.88f, h * 0.80f, w * 0.43f, h * 0.84f)
-            lineTo(w * 0.19f, h * 0.84f)
-            close()
-            fillType = android.graphics.Path.FillType.EVEN_ODD
-            moveTo(w * 0.34f, h * 0.31f)
-            lineTo(w * 0.43f, h * 0.31f)
-            cubicTo(w * 0.69f, h * 0.31f, w * 0.72f, h * 0.69f, w * 0.43f, h * 0.70f)
-            lineTo(w * 0.34f, h * 0.70f)
-            close()
-        }
-        p.style = Paint.Style.FILL
-        p.color = 0xFF101820.toInt()
-        canvas.drawPath(d, p)
-        canvas.save()
-        canvas.translate(-w * 0.012f, -h * 0.018f)
-        p.color = if (C.darkMode) 0xFFF4F7F5.toInt() else 0xFFF8FBF9.toInt()
-        canvas.drawPath(d, p)
-        canvas.restore()
-        p.style = Paint.Style.STROKE
-        p.strokeWidth = w * 0.018f
-        p.color = if (C.darkMode) 0xFF9EB9AA.toInt() else 0xFF6C8D7B.toInt()
-        canvas.drawPath(d, p)
-        p.style = Paint.Style.FILL
-
-        // ثلاث شخصيات داخل الفراغ الأوسط للحرف.
-        val people = listOf(
-            Pair(w * 0.405f, h * 0.455f),
-            Pair(w * 0.505f, h * 0.405f),
-            Pair(w * 0.605f, h * 0.455f)
-        )
-        people.forEachIndexed { i, pt ->
-            val head = if (i == 1) w * 0.055f else w * 0.045f
-            p.color = 0xFF365B49.toInt()
-            canvas.drawCircle(pt.first, pt.second, head, p)
-            val body = android.graphics.RectF(pt.first - head * 0.92f, pt.second + head * 0.9f,
-                pt.first + head * 0.92f, h * (if (i == 1) 0.68f else 0.65f))
-            canvas.drawRoundRect(body, head, head, p)
-        }
-
-        // الجزء الأمامي من الحلقة يمر فوق حرف D.
-        canvas.save()
-        canvas.rotate(tilt, cx, cy)
-        p.style = Paint.Style.STROKE
-        p.strokeWidth = w * 0.082f
-        p.color = if (C.darkMode) 0xFFE4ECE8.toInt() else 0xFF6D8D7C.toInt()
-        canvas.drawArc(cx - sx, cy - sy, cx + sx, cy + sy, 0f, 180f, false, p)
-        p.strokeWidth = w * 0.027f
-        p.color = 0xFFFFFFFF.toInt()
-        canvas.drawArc(cx - sx, cy - sy, cx + sx, cy + sy, 0f, 180f, false, p)
-        canvas.restore()
-        p.style = Paint.Style.FILL
-
-        // كوكب صغير يدور على المدار؛ تباين الإضاءة يعطيه مظهرًا كرويًا.
-        val point = orbitPoint(phase)
-        val pr = w * 0.075f
-        p.setShadowLayer(w * 0.035f, 0f, h * 0.018f, 0x99000000.toInt())
-        p.shader = android.graphics.RadialGradient(point.first - pr * 0.32f, point.second - pr * 0.35f,
-            pr * 1.8f, intArrayOf(0xFFFFFFFF.toInt(), 0xFFB8C9C0.toInt(), 0xFF526D60.toInt()),
-            null, android.graphics.Shader.TileMode.CLAMP)
-        canvas.drawCircle(point.first, point.second, pr, p)
-        p.shader = null
-        p.clearShadowLayer()
-        p.style = Paint.Style.STROKE
-        p.strokeWidth = w * 0.012f
-        p.color = 0xFFEAF4EF.toInt()
-        canvas.drawCircle(point.first, point.second, pr, p)
-        p.style = Paint.Style.FILL
+        val angle=Math.toRadians(phase.toDouble()); val tilt=Math.toRadians(-27.0)
+        val x=rx*kotlin.math.cos(angle).toFloat(); val y=ry*kotlin.math.sin(angle).toFloat()
+        val px=cx+x*kotlin.math.cos(tilt).toFloat()-y*kotlin.math.sin(tilt).toFloat()
+        val py=cy+x*kotlin.math.sin(tilt).toFloat()+y*kotlin.math.cos(tilt).toFloat()
+        val r=w*.075f
+        paint.style=Paint.Style.FILL; paint.alpha=255
+        paint.shader=android.graphics.RadialGradient(px-r*.3f,py-r*.34f,r*1.8f,
+            intArrayOf(Color.WHITE,if(C.darkMode)0xFFB9D9F5.toInt() else 0xFF8CC9F4.toInt(),
+                if(C.darkMode)0xFF477DA8.toInt() else 0xFF285A82.toInt()),null,android.graphics.Shader.TileMode.CLAMP)
+        canvas.drawCircle(px,py,r,paint); paint.shader=null
+        paint.style=Paint.Style.STROKE; paint.strokeWidth=w*.012f; paint.color=tint; paint.alpha=210
+        canvas.drawCircle(px,py,r,paint); paint.alpha=255
     }
-
-    override fun onDetachedFromWindow() {
-        animator.cancel()
-        super.onDetachedFromWindow()
-    }
+    override fun onDetachedFromWindow() { animator.cancel(); logo?.recycle(); super.onDetachedFromWindow() }
 }
-
 
 
 private class PullRefreshContainer(
