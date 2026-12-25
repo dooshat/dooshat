@@ -2408,6 +2408,27 @@ class MainActivity : Activity() {
                 }
             }
             if (own && storyId == null) ownPlaceholder = tile
+            if (own && storyId != null) {
+                val addStory = TextView(this).apply {
+                    text = "+"
+                    textSize = 25f
+                    gravity = Gravity.CENTER
+                    setTextColor(Color.WHITE)
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(0xFF2386CF.toInt())
+                        setStroke(dp(2), Color.WHITE)
+                    }
+                    elevation = dp(5).toFloat()
+                    contentDescription = "إضافة ستوري جديدة"
+                    setOnClickListener {
+                        startActivity(Intent(this@MainActivity, StoryActivity::class.java))
+                    }
+                }
+                tile.addView(addStory, FrameLayout.LayoutParams(dp(42), dp(42), Gravity.BOTTOM or Gravity.START).apply {
+                    marginStart = dp(10); bottomMargin = dp(10)
+                })
+            }
             if (!mediaUrl.isNullOrBlank()) {
                 val photo = ImageView(this).apply {
                     scaleType = ImageView.ScaleType.CENTER_CROP
@@ -2462,10 +2483,10 @@ class MainActivity : Activity() {
                         if (seenOwners.add(owner)) {
                             ownPlaceholder?.let { strip.removeView(it) }
                             ownPlaceholder = null
-                            storyBubble("قصتك", doc.id, true, doc.getString("thumbnailUrl") ?: if (doc.getString("mediaType") == "image") doc.getString("mediaUrl") else null)
+                            storyBubble("قصتك", doc.id, true, doc.getString("thumbnailUrl") ?: doc.getString("coverUrl") ?: doc.getString("coverImageUrl") ?: if (doc.getString("mediaType") == "image") doc.getString("mediaUrl") else null)
                         }
                     } else if (seenOwners.add(owner)) {
-                        storyBubble(doc.getString("authorName") ?: "صديق", doc.id, false, doc.getString("thumbnailUrl") ?: if (doc.getString("mediaType") == "image") doc.getString("mediaUrl") else null)
+                        storyBubble(doc.getString("authorName") ?: "صديق", doc.id, false, doc.getString("thumbnailUrl") ?: doc.getString("coverUrl") ?: doc.getString("coverImageUrl") ?: if (doc.getString("mediaType") == "image") doc.getString("mediaUrl") else null)
                     }
                 }
             }
