@@ -1613,20 +1613,25 @@ class StoryActivity : Activity() {
                         setLikedVisual(!existing.exists())
                         likeInFlight = false
                         refreshStats(storyId)
-                    }.addOnFailureListener { likeInFlight = false; toast("تعذر تسجيل الإعجاب") }
+                    }.addOnFailureListener {
+                        likeInFlight = false
+                        toast("تعذر تسجيل الإعجاب")
+                    }
                 }
                 if (doubleTap) {
-                        val heart = TextView(this).apply {
-                            text = "♥"; textSize = 76f; setTextColor(0xFFFF5577.toInt())
-                            gravity = Gravity.CENTER
-                            setShadowLayer(12f, 0f, 0f, Color.BLACK)
-                        }
-                        stage.addView(heart, FrameLayout.LayoutParams(-1, -1))
-                        heart.animate().alpha(0f).scaleX(1.45f).scaleY(1.45f).setDuration(650)
-                            .withEndAction { stage.removeView(heart) }.start()
+                    val heart = TextView(this).apply {
+                        text = "♥"; textSize = 76f; setTextColor(0xFFFF5577.toInt())
+                        gravity = Gravity.CENTER
+                        setShadowLayer(12f, 0f, 0f, Color.BLACK)
                     }
-                }.addOnFailureListener { likeInFlight = false; toast("تعذر تسجيل الإعجاب") }
-            }.addOnFailureListener { likeInFlight = false; toast("تعذر تحميل حالة الإعجاب") }
+                    stage.addView(heart, FrameLayout.LayoutParams(-1, -1))
+                    heart.animate().alpha(0f).scaleX(1.45f).scaleY(1.45f).setDuration(650)
+                        .withEndAction { stage.removeView(heart) }.start()
+                }
+            }.addOnFailureListener {
+                likeInFlight = false
+                toast("تعذر تحميل حالة الإعجاب")
+            }
         }
 
         fun showStory(index: Int) {
