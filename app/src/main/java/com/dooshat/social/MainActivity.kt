@@ -2060,7 +2060,7 @@ class MainActivity : Activity() {
                     else startActivity(Intent(this@MainActivity, StoryActivity::class.java).putExtra("openStoryId", storyId))
                 }
             }
-            if (!own && !mediaUrl.isNullOrBlank()) {
+            if (!mediaUrl.isNullOrBlank()) {
                 val photo = ImageView(this).apply {
                     scaleType = ImageView.ScaleType.CENTER_CROP
                     setBackgroundColor(if (C.darkMode) 0xFF26352F.toInt() else 0xFFE4E0D6.toInt())
@@ -2075,7 +2075,7 @@ class MainActivity : Activity() {
                 tile.addView(View(this).apply { setBackgroundColor(0x66000000) },
                     FrameLayout.LayoutParams(-1, dp(48), Gravity.BOTTOM))
                 tile.addView(TextView(this).apply {
-                    text = title
+                    text = if (own) "＋ قصتك" else title
                     textSize = 12f
                     gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
                     setTextColor(Color.WHITE)
@@ -2109,11 +2109,18 @@ class MainActivity : Activity() {
                 snapshot.documents.sortedByDescending { it.getTimestamp("createdAt")?.toDate()?.time ?: 0L }.forEach { doc ->
                     val expiry = doc.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
                     val owner = doc.getString("ownerUid") ?: return@forEach
-                    if (expiry > System.currentTimeMillis() && owner != uid && seenOwners.add(owner)) {
+                    if (expiry <= System.currentTimeMillis()) return@forEach
+                    if (owner == uid) {
+                        if (seenOwners.add(owner)) {
+                            strip.removeViewAt(0)
+                            storyBubble("قصتك", doc.id, true, doc.getString("mediaUrl"))
+                        }
+                    } else if (seenOwners.add(owner)) {
                         storyBubble(doc.getString("authorName") ?: "صديق", doc.id, false, doc.getString("mediaUrl"))
                     }
                 }
             }
+            db.collection("stories").whereEqualTo("ownerUid", uid).get().addOnSuccessListener { addStories(it) }
             db.collection("stories").whereEqualTo("visibility", "public").get().addOnSuccessListener { addStories(it) }
             fun addAcceptedFriends(snapshot: com.google.firebase.firestore.QuerySnapshot, sentByMe: Boolean) {
                 snapshot.documents.forEach { request ->
