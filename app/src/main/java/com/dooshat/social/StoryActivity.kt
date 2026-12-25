@@ -261,10 +261,30 @@ class StoryActivity : Activity() {
                 if (!renderedIds.add(doc.id)) return@forEach
                 val own = doc.getString("ownerUid") == uid
                 val card = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(dp(12), dp(12), dp(12), dp(12))
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(10), dp(10), dp(10), dp(10))
                     background = framed(panel, 16)
                 }
+                val details = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(10), 0, 0, 0)
+                    layoutDirection = View.LAYOUT_DIRECTION_RTL
+                }
+                val preview = ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    background = framed(0xFFDCE8DD.toInt(), 10)
+                    clipToOutline = true
+                }
+                card.addView(preview, LinearLayout.LayoutParams(dp(76), dp(128)))
+                val previewUrl = doc.getString("mediaUrl").orEmpty()
+                if (previewUrl.isNotBlank()) io.execute {
+                    try {
+                        val bitmap = URL(previewUrl).openStream().use { BitmapFactory.decodeStream(it) }
+                        if (bitmap != null) runOnUiThread { if (preview.parent != null) preview.setImageBitmap(bitmap) }
+                    } catch (_: Exception) {}
+                }
+                card.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
                 val nameRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
                 val avatarMark = label("◉", 18f, accent, true).apply {
                     gravity = Gravity.CENTER
@@ -279,10 +299,10 @@ class StoryActivity : Activity() {
                 nameColumn.addView(label(if (own) "قصتك" else "من مجتمع DOOSHAT", 10f, accent))
                 nameRow.addView(nameColumn, LinearLayout.LayoutParams(0, -2, 1f))
                 nameRow.addView(label(if (doc.getString("mediaType") == "video") "▶ فيديو" else "▧ صورة", 10f, muted))
-                card.addView(nameRow)
+                details.addView(nameRow)
 
                 val captionText = doc.getString("caption").orEmpty().ifBlank { "ستوري بدون وصف" }
-                card.addView(label(captionText, 12f, muted).apply {
+                details.addView(label(captionText, 12f, muted).apply {
                     setPadding(dp(2), dp(10), dp(2), dp(10))
                 })
                 val buttons = LinearLayout(this).apply {
@@ -307,7 +327,7 @@ class StoryActivity : Activity() {
                     buttons.addView(smallAction("إبلاغ  ⚑") { report(doc.id) },
                         LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(4) })
                 }
-                card.addView(buttons)
+                details.addView(buttons)
                 listFrame.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
                     if (listFrame.childCount > 1) topMargin = dp(10)
                 })
@@ -315,10 +335,10 @@ class StoryActivity : Activity() {
         }
         db.collection("stories").whereEqualTo("visibility", "public").get()
             .addOnSuccessListener { snap -> snap.documents.forEach { storyDocs[it.id] = it }; renderStories() }
-            .addOnFailureListener { e -> loading.text = "تعذر تحميل القصص العامة: " + (e.message ?: "صلاحيات Firestore"); loading.visibility = View.VISIBLE; completed++ }
+            .addOnFailureListener { e -> loading.text = "تعذر تحميل القصص العامة: " + (e.message ?: "صلاحيات Firestore"); loading.visibility = View.VISIBLE; completed++; if (completed >= 2 && storyDocs.isEmpty()) loading.text = "تعذر تحميل القصص. تحقق من صلاحيات Firestore والاتصال." }
         db.collection("stories").whereEqualTo("ownerUid", uid).get()
             .addOnSuccessListener { snap -> snap.documents.forEach { storyDocs[it.id] = it }; renderStories() }
-            .addOnFailureListener { e -> loading.text = "تعذر تحميل قصصك: " + (e.message ?: "صلاحيات Firestore"); loading.visibility = View.VISIBLE; completed++ }
+            .addOnFailureListener { e -> loading.text = "تعذر تحميل قصصك: " + (e.message ?: "صلاحيات Firestore"); loading.visibility = View.VISIBLE; completed++; if (completed >= 2 && storyDocs.isEmpty()) loading.text = "تعذر تحميل القصص. تحقق من صلاحيات Firestore والاتصال." }
         val friendUids = mutableSetOf<String>()
         var friendQueriesDone = 0
         fun loadFriendStories() {
