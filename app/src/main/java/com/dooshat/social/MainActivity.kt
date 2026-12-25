@@ -93,6 +93,7 @@ class MainActivity : Activity() {
     private val screenStack = java.util.ArrayDeque<View>()
     private var pendingProfileImageField: String? = null
     private var pendingSignupPhotoData: String? = null
+    private var pendingSignupFullPhotoData: String? = null
     private var signupAvatarView: ImageView? = null
     private var signupAvatarPlaceholder: TextView? = null
     private var pendingPostImageData: String? = null
@@ -1609,13 +1610,58 @@ class MainActivity : Activity() {
         if (requestCode != profileImageRequest) return
         val field = pendingProfileImageField ?: return
         try {
-            val original = contentResolver.openInputStream(uri).use { stream ->
-                BitmapFactory.decodeStream(stream) ?: throw IllegalStateException("الصورة غير صالحة")
-            }
+            val original = decodeOrientedProfileBitmap(uri)
             openProfileCropper(original, field)
         } catch (e: Exception) {
             toast(e.localizedMessage ?: "تعذر قراءة الصورة")
             pendingProfileImageField = null
+        }
+    }
+
+    private fun decodeOrientedProfileBitmap(uri: Uri): Bitmap {
+        val source = contentResolver.openInputStream(uri).use { stream ->
+            BitmapFactory.decodeStream(stream) ?: throw IllegalStateException("الصورة غير صالحة")
+        }
+        return try {
+            val orientation = contentResolver.openInputStream(uri).use { stream ->
+                if (stream == null) androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL
+                else androidx.exifinterface.media.ExifInterface(stream).getAttributeInt(
+                    androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION,
+                    androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL
+                )
+            }
+            val matrix = android.graphics.Matrix()
+            when (orientation) {
+                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+                androidx.exifinterface.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.preScale(-1f, 1f)
+                androidx.exifinterface.media.ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.preScale(1f, -1f)
+                androidx.exifinterface.media.ExifInterface.ORIENTATION_TRANSPOSE -> { matrix.postRotate(90f); matrix.postScale(-1f, 1f) }
+                androidx.exifinterface.media.ExifInterface.ORIENTATION_TRANSVERSE -> { matrix.postRotate(270f); matrix.postScale(-1f, 1f) }
+            }
+            if (matrix.isIdentity) source
+            else Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true).also { if (it !== source) source.recycle() }
+        } catch (_: Exception) { source }
+    }
+
+    private fun encodeFullProfilePhoto(source: Bitmap): String {
+        val scale = minOf(1f, 900f / maxOf(source.width, source.height))
+        val w = (source.width * scale).toInt().coerceAtLeast(1)
+        val h = (source.height * scale).toInt().coerceAtLeast(1)
+        val resized = if (w == source.width && h == source.height) source else Bitmap.createScaledBitmap(source, w, h, true)
+        try {
+            val output = ByteArrayOutputStream()
+            var quality = 82
+            do {
+                output.reset()
+                resized.compress(Bitmap.CompressFormat.JPEG, quality, output)
+                quality -= 6
+            } while (output.size() > 220_000 && quality >= 40)
+            if (output.size() > 240_000) throw IllegalStateException("الصورة كبيرة؛ اختار صورة أصغر")
+            return Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+        } finally {
+            if (resized !== source) resized.recycle()
         }
     }
 
@@ -1645,6 +1691,7 @@ class MainActivity : Activity() {
             addView(logoChip, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(4) })
             addView(action("حفظ الصورة") {
                 try {
+                    val fullPhoto = if (field == "photoData" || field == "signupPhotoData") encodeFullProfilePhoto(original) else null
                     val cropped = cropView.getCroppedBitmap()
                     val decorated = if (addLogo) addBrandLogo(cropped) else cropped
                     val scaled = Bitmap.createScaledBitmap(decorated, minOf(900, decorated.width), (decorated.height.toFloat() * minOf(900f / decorated.width, 900f / decorated.height)).toInt().coerceAtLeast(1), true)
@@ -1659,12 +1706,18 @@ class MainActivity : Activity() {
                     val encoded = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
                     if (field == "signupPhotoData") {
                         pendingSignupPhotoData = encoded
+                        pendingSignupFullPhotoData = fullPhoto
                         signupAvatarView?.setImageBitmap(decodeProfileImage(encoded))
                         signupAvatarPlaceholder?.visibility = View.GONE
                         toast("تم تجهيز صورتك الشخصية")
                     } else {
                         val user = auth.currentUser ?: return@action
-                        db.collection("users").document(user.uid).update(field, encoded, "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
+                        val updates = hashMapOf<String, Any>(
+                            field to encoded,
+                            "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                        )
+                        if (field == "photoData" && fullPhoto != null) updates["photoFullData"] = fullPhoto
+                        db.collection("users").document(user.uid).update(updates)
                             .addOnSuccessListener { toast("تم حفظ الصورة بعد تعديلها"); profileScreen(user.uid) }
                             .addOnFailureListener { toast("تعذر حفظ الصورة. راجع قواعد Firestore") }
                     }
@@ -1876,6 +1929,7 @@ class MainActivity : Activity() {
                 "email" to (user.email ?: ""), "displayName" to name, "username" to handle,
                 "birthDate" to birthday, "bio" to about, "photoUrl" to "",
                 "photoData" to (pendingSignupPhotoData ?: ""),
+                "photoFullData" to (pendingSignupFullPhotoData ?: pendingSignupPhotoData ?: ""),
                 "profileComplete" to true,
                 "privateAccount" to privateAccount,
                 "defaultPostVisibility" to if (privateAccount) "friends" else "public",
@@ -1886,6 +1940,7 @@ class MainActivity : Activity() {
             null
         }.addOnSuccessListener {
             pendingSignupPhotoData = null
+            pendingSignupFullPhotoData = null
             signupAvatarView = null
             signupAvatarPlaceholder = null
             toast("تم إنشاء حسابك بنجاح")
@@ -5333,7 +5388,9 @@ class MainActivity : Activity() {
                 background = GradientDrawable().apply { shape = GradientDrawable.OVAL }
                 clipToOutline = true
                 decodeProfileImage(doc.getString("photoData"))?.let { setImageBitmap(it) }
-                setOnClickListener { decodeProfileImage(doc.getString("photoData"))?.let { showImageViewer(it) } }
+                setOnClickListener {
+                    decodeProfileImage(doc.getString("photoFullData") ?: doc.getString("photoData"))?.let { showImageViewer(it) }
+                }
             }
             avatarFrame.addView(avatar, FrameLayout.LayoutParams(-1, -1))
             isVerifiedSuperAdmin(uid) { verified ->
