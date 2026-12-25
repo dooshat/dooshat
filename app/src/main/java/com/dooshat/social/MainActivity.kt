@@ -724,14 +724,28 @@ class MainActivity : Activity() {
             bottomMargin = (screenH * 0.13f).toInt()
         })
 
+        // Soft radial aura behind the mark gives the entrance a subtle studio-lit feel.
+        val halo = View(this).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0x557FFFFFF, 0x227FFFFFF, 0x007FFFFFF)
+            ).apply {
+                shape = GradientDrawable.OVAL
+            }
+            alpha = 0.30f
+            scaleX = 0.82f
+            scaleY = 0.82f
+        }
+        root.addView(halo, FrameLayout.LayoutParams(dp(150), dp(150), Gravity.CENTER))
+
         val shadow = View(this).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(0x33203355)
+                setColor(0x44203355)
             }
-            alpha = 0.42f
+            alpha = 0.48f
         }
-        root.addView(shadow, FrameLayout.LayoutParams(dp(42), dp(8), Gravity.CENTER).apply {
+        root.addView(shadow, FrameLayout.LayoutParams(dp(54), dp(9), Gravity.CENTER).apply {
             topMargin = (screenH * 0.18f).toInt()
         })
 
@@ -752,6 +766,8 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             alpha = 0f
+            scaleX = 0.94f
+            scaleY = 0.94f
         }
         brand.addView(txt("DOOSHAT", 38f, 0xFF101820.toInt(), true).apply {
             gravity = Gravity.CENTER
@@ -829,9 +845,21 @@ class MainActivity : Activity() {
                 val startX = -screenW * 0.52f
                 val centerX = 0f
                 val topY = -screenH * 0.31f
+                // Track the ground shadow beneath the moving mark and soften it while airborne.
+                shadow.translationX = if (p < hopEnd) startX * (1f - hopProgress) else 0f
+                shadow.translationY = dp(8).toFloat()
+                shadow.alpha = 0.48f - hopHeight * 0.25f
+                shadow.scaleX = 0.78f + hopHeight * 0.42f
+                halo.translationX = if (p < hopEnd) startX * (1f - hopProgress) else 0f
+                halo.translationY = if (p < hopEnd) screenH * 0.10f - hopHeight * dp(50).toFloat() else 0f
+                val aura = if (p < hopEnd) 0.24f + hopHeight * 0.13f else 0.34f
+                halo.alpha = aura
+                halo.scaleX = 0.82f + hopHeight * 0.12f
+                halo.scaleY = 0.82f + hopHeight * 0.12f
                 when {
                     p < hopEnd -> {
-                        logo.translationX = startX * (1f - hopProgress)
+                        val travelEase = hopProgress * hopProgress * (3f - 2f * hopProgress)
+                        logo.translationX = startX * (1f - travelEase)
                         logo.translationY = screenH * 0.10f - hopHeight * dp(50).toFloat()
                         logo.scaleX = 1f
                         logo.scaleY = 1f
@@ -846,6 +874,10 @@ class MainActivity : Activity() {
                         val flipAngle = flip * (Math.PI * 4.0)
                         logo.scaleX = kotlin.math.cos(flipAngle).toFloat()
                         logo.scaleY = 1f
+                        // A brief highlight at each half-turn makes the flat flip feel crisp.
+                        halo.alpha = if (kotlin.math.abs(kotlin.math.cos(flipAngle)) < 0.16) 0.58f else 0.30f
+                        halo.scaleX = 0.90f
+                        halo.scaleY = 0.90f
                         logo.rotation = 0f
                         logo.rotationX = 0f
                         logo.rotationY = 0f
@@ -857,19 +889,21 @@ class MainActivity : Activity() {
                         logo.translationY = screenH * 0.10f + (topY - screenH * 0.10f) * eased
                         logo.scaleX = 1f + 0.65f * eased
                         logo.scaleY = 1f + 0.65f * eased
+                        halo.alpha = 0.34f + 0.20f * eased
+                        halo.scaleX = 0.90f + 0.28f * eased
+                        halo.scaleY = 0.90f + 0.28f * eased
+                        shadow.alpha = 0.28f * (1f - eased)
                         logo.rotation = 0f
                         logo.rotationX = 0f
                         logo.rotationY = 0f
                     }
                 }
-                shadow.alpha = 0.42f - hopHeight * 0.20f
-                shadow.scaleX = 0.82f + hopHeight * 0.32f
             }
         }
         journey.start()
         handler.postDelayed({
             brand.translationY = -dp(24).toFloat()
-            brand.animate().alpha(1f).translationY(0f).setDuration(650)
+            brand.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(760)
                 .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
             pen.animate().alpha(1f).rotation(0f).setDuration(420).start()
         }, 4850)
