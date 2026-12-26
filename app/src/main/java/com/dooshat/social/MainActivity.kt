@@ -2147,7 +2147,7 @@ class MainActivity : Activity() {
         }
         top.background = null
         top.elevation = 0f
-        top.addView(DooshatOrbitMarkView(this), LinearLayout.LayoutParams(dp(44), dp(44)))
+        top.addView(DooshatOrbitMarkView(this), LinearLayout.LayoutParams(dp(38), dp(38)))
         top.addView(txt("DOOSHAT", 18f, C.white, true).apply { letterSpacing = 0.08f },
             LinearLayout.LayoutParams(0, dp(40), 1f).apply { leftMargin = dp(5) })
         top.addView(topIcon("⌕") { toast("البحث هيتفعل في المرحلة القادمة") })
@@ -7426,13 +7426,13 @@ private class DooshatOrbitMarkView(context: android.content.Context) : View(cont
         super.onDraw(canvas)
         val w=width.toFloat(); val h=height.toFloat()
         if(w<=0f||h<=0f)return
-        val cx=w*.5f; val cy=h*.5f; val rx=w*.46f; val ry=h*.23f
+        val cx=w*.5f; val cy=h*.5f; val rx=w*.44f; val ry=h*.28f
         val tint=if(C.darkMode)Color.WHITE else Color.BLACK
         paint.style=Paint.Style.STROKE; paint.strokeCap=Paint.Cap.ROUND
-        paint.strokeWidth=w*.035f; paint.color=tint; paint.alpha=155
+        paint.strokeWidth=w*.03f; paint.color=tint; paint.alpha=155
         canvas.save(); canvas.rotate(-27f,cx,cy); canvas.drawOval(cx-rx,cy-ry,cx+rx,cy+ry,paint); canvas.restore()
         logo?.takeUnless { it.isRecycled }?.let { bitmap ->
-            val scale=minOf(w*.61f/bitmap.width,h*.61f/bitmap.height)
+            val scale=minOf(w*.58f/bitmap.width,h*.58f/bitmap.height)
             val dw=bitmap.width*scale; val dh=bitmap.height*scale
             paint.style=Paint.Style.FILL; paint.alpha=255
             canvas.drawBitmap(bitmap,null,android.graphics.RectF(cx-dw/2f,cy-dh/2f,cx+dw/2f,cy+dh/2f),paint)
@@ -7441,7 +7441,7 @@ private class DooshatOrbitMarkView(context: android.content.Context) : View(cont
         val x=rx*kotlin.math.cos(angle).toFloat(); val y=ry*kotlin.math.sin(angle).toFloat()
         val px=cx+x*kotlin.math.cos(tilt).toFloat()-y*kotlin.math.sin(tilt).toFloat()
         val py=cy+x*kotlin.math.sin(tilt).toFloat()+y*kotlin.math.cos(tilt).toFloat()
-        val r=w*.075f
+        val r=w*.065f
         paint.style=Paint.Style.FILL; paint.alpha=255
         paint.shader=android.graphics.RadialGradient(px-r*.3f,py-r*.34f,r*1.8f,
             intArrayOf(Color.WHITE,if(C.darkMode)0xFFB9D9F5.toInt() else 0xFF8CC9F4.toInt(),
