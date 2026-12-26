@@ -2058,7 +2058,14 @@ class StoryActivity : Activity() {
             val audioSequence = EditedMediaItemSequence.withAudioFrom(listOf(editedAudio))
             val composition = Composition.Builder(videoSequence, audioSequence).build()
             val output = File(cacheDir, "dooshat_story_${System.currentTimeMillis()}.mp4")
+            val encoderFactory = androidx.media3.transformer.DefaultEncoderFactory.Builder(this)
+                .setRequestedVideoEncoderSettings(
+                    androidx.media3.transformer.VideoEncoderSettings.Builder()
+                        .setBitrate(2_500_000)
+                        .build()
+                ).build()
             storyTransformer = Transformer.Builder(this)
+                .setEncoderFactory(encoderFactory)
                 .setAudioMimeType(MimeTypes.AUDIO_AAC)
                 .setVideoMimeType(MimeTypes.VIDEO_H264)
                 .addListener(object : Transformer.Listener {
