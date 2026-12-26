@@ -590,6 +590,11 @@ class StoryActivity : Activity() {
                             mediaType = draft.optString("mediaType", "image")
                             coverUri = draft.optString("coverUri").takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
                             coverUrl = draft.optString("coverUrl").takeIf { it.isNotBlank() }
+                            musicUri = draft.optString("musicUri").takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
+                            musicUrl = draft.optString("musicUrl").takeIf { it.isNotBlank() }
+                            musicName = draft.optString("musicName", "")
+                            musicStartMs = draft.optInt("musicStartMs", 0)
+                            musicDurationMs = draft.optInt("musicDurationMs", 15000).coerceIn(1000, 15000)
                             videoStartMs = draft.optInt("videoStartMs", 0)
                             videoDurationMs = draft.optInt("videoDurationMs", 15000)
                 selectedStoryDurationMs = draft.optInt("selectedStoryDurationMs", videoDurationMs).coerceIn(15000, 30000)
@@ -1823,6 +1828,8 @@ class StoryActivity : Activity() {
         draft.put("mediaUri", mediaUri?.toString().orEmpty()); draft.put("mediaUrl", mediaUrl.orEmpty())
         draft.put("mediaType", mediaType); draft.put("coverUri", coverUri?.toString().orEmpty())
         draft.put("coverUrl", coverUrl.orEmpty()); draft.put("caption", caption?.text?.toString().orEmpty())
+        draft.put("musicUri", musicUri?.toString().orEmpty()); draft.put("musicUrl", musicUrl.orEmpty())
+        draft.put("musicName", musicName); draft.put("musicStartMs", musicStartMs); draft.put("musicDurationMs", musicDurationMs)
         draft.put("overlayText", overlay?.text?.toString().orEmpty())
         draft.put("videoStartMs", videoStartMs); draft.put("videoDurationMs", videoDurationMs); draft.put("selectedStoryDurationMs", selectedStoryDurationMs)
         getSharedPreferences("story_studio_draft", MODE_PRIVATE).edit().putString("draft", draft.toString()).apply()
@@ -2258,7 +2265,7 @@ class StoryActivity : Activity() {
                 if (!coverUrl.isNullOrBlank()) changes["thumbnailUrl"] = coverUrl!!
                 changes["musicUrl"] = FieldValue.delete()
                 db.collection("stories").document(editingId!!).update(changes)
-                    .addOnSuccessListener { playUiSound("send"); getSharedPreferences("story_studio_draft", MODE_PRIVATE).edit().clear().apply(); toast("تم حفظ التعديلات"); finish() }
+                    .addOnSuccessListener { hidePublishLoading(); playUiSound("send"); getSharedPreferences("story_studio_draft", MODE_PRIVATE).edit().clear().apply(); toast("تم حفظ التعديلات"); finish() }
                     .addOnFailureListener { e ->
                         recoverAfterPublishFailure("تعذر حفظ التعديلات بسبب صلاحيات Firestore أو الاتصال: " + (e.message ?: ""))
                     }
