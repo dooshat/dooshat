@@ -157,3 +157,130 @@ function dNameForToken_(uid, token) {
 function output(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
+
+
+/**
+ * Removes stories whose 12-hour lifetime has ended.
+ * Install the hourly trigger once by running installStoryExpiryCleanupTrigger()
+ * from the Apps Script editor.
+ *
+ * Optional Script Properties for deleting the matching Cloudinary assets:
+ * CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET, CLOUDINARY_CLOUD_NAME
+ */
+function installStoryExpiryCleanupTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function(trigger) {
+    if (trigger.getHandlerFunction() === "cleanupExpiredStories") ScriptApp.deleteTrigger(trigger);
+  });
+  ScriptApp.newTrigger("cleanupExpiredStories").timeBased().everyHours(1).create();
+  return "تم تفعيل فحص انتهاء الستوري كل ساعة.";
+}
+
+function cleanupExpiredStories() {
+  const nowIso = new Date().toISOString();
+  let deleted = 0;
+  let failed = 0;
+  // Keep requesting the first page: successful deletions remove those records from the next result.
+  for (let page = 0; page < 20; page++) {
+    const response = UrlFetchApp.fetch(FIRESTORE + ":runQuery", {
+      method: "post",
+      contentType: "application/json",
+      headers: {Authorization: "Bearer " + ScriptApp.getOAuthToken()},
+      payload: JSON.stringify({
+        structuredQuery: {
+          from: [{collectionId: "stories"}],
+          where: {
+            fieldFilter: {
+              field: {fieldPath: "expiresAt"},
+              op: "LESS_THAN_OR_EQUAL",
+              value: {timestampValue: nowIso}
+            }
+          },
+          limit: 100
+        }
+      }),
+      muteHttpExceptions: true
+    });
+    if (response.getResponseCode() < 200 || response.getResponseCode() >= 300) {
+      throw new Error("Expired story query failed (" + response.getResponseCode() + "): " + response.getContentText());
+    }
+    const rows = JSON.parse(response.getContentText()) || [];
+    const docs = rows.map(function(row) { return row.document; }).filter(Boolean);
+    if (!docs.length) break;
+    docs.forEach(function(doc) {
+      try {
+        const fields = doc.fields || {};
+        const mediaUrl = fields.mediaUrl && fields.mediaUrl.stringValue || "";
+        const mediaType = fields.mediaType && fields.mediaType.stringValue || "image";
+        const thumbnailUrl = fields.thumbnailUrl && fields.thumbnailUrl.stringValue || "";
+        const assets = [];
+        if (mediaUrl) assets.push({url: mediaUrl, type: mediaType === "video" ? "video" : "image"});
+        if (thumbnailUrl && thumbnailUrl !== mediaUrl) assets.push({url: thumbnailUrl, type: "image"});
+        // If Cloudinary credentials are configured, delete media before removing its story record.
+        const cloudinaryConfigured =
+          PropertiesService.getScriptProperties().getProperty("CLOUDINARY_API_KEY") &&
+          PropertiesService.getScriptProperties().getProperty("CLOUDINARY_API_SECRET");
+        if (cloudinaryConfigured) {
+          assets.forEach(function(asset) {
+            if (!deleteCloudinaryAsset_(asset.url, asset.type)) {
+              throw new Error("تعذر حذف ملف Cloudinary: " + asset.url);
+            }
+          });
+        } else if (assets.length) {
+          console.warn("Cloudinary API credentials are not configured; expired story media was not deleted: " + doc.name);
+        }
+        firestoreDelete_(doc.name);
+        deleted++;
+      } catch (error) {
+        failed++;
+        console.error("Expired story cleanup failed for " + doc.name + ": " + error);
+      }
+    });
+    if (docs.length < 100) break;
+  }
+  console.log("Expired story cleanup complete. Deleted: " + deleted + ", failed: " + failed);
+  return {deleted: deleted, failed: failed};
+}
+
+function deleteCloudinaryAsset_(secureUrl, resourceType) {
+  const props = PropertiesService.getScriptProperties();
+  const apiKey = props.getProperty("CLOUDINARY_API_KEY");
+  const apiSecret = props.getProperty("CLOUDINARY_API_SECRET");
+  const cloudName = props.getProperty("CLOUDINARY_CLOUD_NAME") || "udivymfz";
+  if (!apiKey || !apiSecret || !secureUrl) return false;
+  const marker = "/upload/";
+  const markerAt = secureUrl.indexOf(marker);
+  if (markerAt < 0) return false;
+  let path = secureUrl.substring(markerAt + marker.length).split("?")[0];
+  const parts = path.split("/");
+  const versionIndex = parts.findIndex(function(part) { return /^v\\d+$/.test(part); });
+  if (versionIndex >= 0) path = parts.slice(versionIndex + 1).join("/");
+  path = path.replace(/\\.[^/.]+$/, "");
+  if (!path) return false;
+  const timestamp = Math.floor(Date.now() / 1000);
+  const invalidate = "true";
+  const signatureSource = "invalidate=" + invalidate + "&public_id=" + path + "&timestamp=" + timestamp + apiSecret;
+  const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_1, signatureSource, Utilities.Charset.UTF_8);
+  const signature = digest.map(function(byte) {
+    const value = (byte < 0 ? byte + 256 : byte).toString(16);
+    return value.length === 1 ? "0" + value : value;
+  }).join("");
+  const endpoint = "https://api.cloudinary.com/v1_1/" + encodeURIComponent(cloudName) +
+    "/" + (resourceType === "video" ? "video" : "image") + "/destroy";
+  const response = UrlFetchApp.fetch(endpoint, {
+    method: "post",
+    payload: {
+      public_id: path,
+      timestamp: String(timestamp),
+      invalidate: invalidate,
+      api_key: apiKey,
+      signature: signature
+    },
+    muteHttpExceptions: true
+  });
+  if (response.getResponseCode() < 200 || response.getResponseCode() >= 300) {
+    console.error("Cloudinary deletion failed: " + response.getResponseCode() + " " + response.getContentText());
+    return false;
+  }
+  const result = JSON.parse(response.getContentText()).result;
+  return result === "ok" || result === "not found";
+}
