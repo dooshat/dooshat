@@ -3080,7 +3080,7 @@ class MainActivity : Activity() {
             animationStyle = android.R.style.Animation_Dialog
         }
         val emojiViews = mutableListOf<TextView>()
-        emojis.forEach { emoji ->
+        emojis.forEachIndexed { emojiIndex, emoji ->
             val emojiView = TextView(this).apply {
                 text = emoji
                 textSize = 29f
@@ -3091,7 +3091,7 @@ class MainActivity : Activity() {
                 isFocusable = true
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
                 setOnClickListener {
-                    applyPostReaction(postId, button, values[emojiViews.indexOf(this)])
+                    applyPostReaction(postId, button, values[emojiIndex])
                     popup.dismiss()
                 }
                 setOnTouchListener { v, event ->
