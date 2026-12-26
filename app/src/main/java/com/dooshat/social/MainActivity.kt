@@ -7579,7 +7579,7 @@ class MainActivity : Activity() {
         }
         val search = EditText(this).apply {
             hint = "ابحث عن فيديو أو موضوع..."
-            textSize = 13f; singleLine = true; setTextColor(C.white); setHintTextColor(C.muted)
+            textSize = 13f; setSingleLine(true); setTextColor(C.white); setHintTextColor(C.muted)
             setPadding(dp(14), 0, dp(14), 0)
             background = GradientDrawable().apply {
                 setColor(C.panel); cornerRadius = dp(22).toFloat()
