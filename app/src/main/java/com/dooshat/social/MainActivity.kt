@@ -2658,7 +2658,7 @@ class MainActivity : Activity() {
             val safeVisibility = if (profile.getBoolean("privateAccount") == true && visibility == "public") "friends" else visibility
             val data = hashMapOf<String, Any>("ownerUid" to user.uid, "authorName" to author, "content" to message, "visibility" to safeVisibility, "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())
             if (!imageData.isNullOrBlank()) data["imageData"] = imageData
-            db.collection("posts").add(data).addOnSuccessListener { toast("تم نشر منشورك"); onPublished() }
+            db.collection("posts").add(data).addOnSuccessListener { playUiSound("send"); toast("تم نشر منشورك"); onPublished() }
                 .addOnFailureListener { toast("تعذر نشر المنشور. راجع قواعد Firestore وحجم الصورة") }
         }.addOnFailureListener { toast("تعذر قراءة بيانات حسابك") }
     }
@@ -3075,7 +3075,7 @@ class MainActivity : Activity() {
                 if (message.isBlank()) { toast("اكتب التعليق الأول"); return@setOnClickListener }
                 db.collection("users").document(user.uid).get().addOnSuccessListener { profile ->
                     val data = hashMapOf<String, Any>("uid" to user.uid, "authorName" to (profile.getString("displayName") ?: "مستخدم DOOSHAT"), "photoData" to (profile.getString("photoData") ?: ""), "content" to message, "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())
-                    db.collection("posts").document(postId).collection("comments").add(data).addOnSuccessListener { input.setText(""); loadComments(); toast("تم إضافة تعليقك") }.addOnFailureListener { toast("تعذر إضافة التعليق. راجع قواعد Firestore") }
+                    db.collection("posts").document(postId).collection("comments").add(data).addOnSuccessListener { playUiSound("comment"); input.setText(""); loadComments(); toast("تم إضافة تعليقك") }.addOnFailureListener { toast("تعذر إضافة التعليق. راجع قواعد Firestore") }
                 }.addOnFailureListener { toast("تعذر قراءة ملفك الشخصي") }
             }
         }

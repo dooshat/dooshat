@@ -107,6 +107,19 @@ class StoryActivity : Activity() {
     private var storyTransformer: Transformer? = null
     private val audioHandler = Handler(Looper.getMainLooper())
     private var recordLimit: Runnable? = null
+    private var closeAfterStoryViewer = false
+    private fun playUiSound(kind: String) {
+        if (!getSharedPreferences("dooshat_sound_settings", MODE_PRIVATE).getBoolean("enabled", true)) return
+        val tone = android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, 70)
+        val type = when (kind) {
+            "like" -> android.media.ToneGenerator.TONE_PROP_ACK
+            "comment" -> android.media.ToneGenerator.TONE_PROP_BEEP2
+            "send" -> android.media.ToneGenerator.TONE_PROP_BEEP
+            else -> android.media.ToneGenerator.TONE_PROP_ACK
+        }
+        tone.startTone(type, 115)
+        audioHandler.postDelayed({ tone.release() }, 250)
+    }
     private var musicLoop: Runnable? = null
     private val bg = 0xFFF3F8FF.toInt()
     private val panel = 0xFFEAF3FF.toInt()
@@ -146,27 +159,11 @@ class StoryActivity : Activity() {
         } else {
             val openId = intent.getStringExtra("openStoryId")
             if (!openId.isNullOrBlank()) {
-                // Open the selected story immediately; do not render the archive/dashboard first.
+                // Start with the selected story, then allow swiping through every active story visible to this account.
+                closeAfterStoryViewer = true
                 db.collection("stories").document(openId).get().addOnSuccessListener { selected ->
-                    if (selected.exists()) {
-                        val selectedData = selected.data ?: emptyMap()
-                        val ownerUid = selected.getString("ownerUid").orEmpty()
-                        if (ownerUid.isBlank()) {
-                            viewer(selected.id, selectedData)
-                        } else {
-                            // Load every active story for this author so the viewer can continue through the sequence.
-                            db.collection("stories").whereEqualTo("ownerUid", ownerUid).get()
-                                .addOnSuccessListener { snapshot ->
-                                    val now = System.currentTimeMillis()
-                                    val queue = snapshot.documents
-                                        .filter { (it.getTimestamp("expiresAt")?.toDate()?.time ?: 0L) > now }
-                                        .sortedBy { it.getTimestamp("createdAt")?.toDate()?.time ?: 0L }
-                                        .map { doc -> doc.id to (doc.data ?: emptyMap<String, Any>()) }
-                                    viewer(selected.id, selectedData, queue)
-                                }
-                                .addOnFailureListener { viewer(selected.id, selectedData) }
-                        }
-                    } else { toast("الستوري انتهت أو لم تعد متاحة"); finish() }
+                    if (selected.exists()) loadStorySequence(selected.id, selected.data ?: emptyMap())
+                    else { toast("الستوري انتهت أو لم تعد متاحة"); finish() }
                 }.addOnFailureListener { error ->
                     toast("تعذر فتح الستوري: ${error.localizedMessage ?: "خطأ اتصال"}")
                     finish()
@@ -193,6 +190,62 @@ class StoryActivity : Activity() {
         }
         root.addView(label(title, 22f, 0xFF163B5A.toInt(), true), LinearLayout.LayoutParams(-1, 52))
         setContentView(ScrollView(this).apply { addView(root) })
+    }
+
+    private fun loadStorySequence(selectedId: String, selectedData: Map<String, Any>) {
+        val uid = auth.currentUser?.uid ?: return
+        val requestTasks = listOf(
+            db.collection("friendRequests").whereEqualTo("senderUid", uid).whereEqualTo("status", "accepted").get(),
+            db.collection("friendRequests").whereEqualTo("recipientUid", uid).whereEqualTo("status", "accepted").get()
+        )
+        com.google.android.gms.tasks.Tasks.whenAllSuccess<com.google.firebase.firestore.QuerySnapshot>(requestTasks)
+            .addOnSuccessListener { requestSnapshots ->
+                val friendIds = requestSnapshots.flatMap { snapshot ->
+                    snapshot.documents.mapNotNull { request ->
+                        (if (request.getString("senderUid") == uid) request.getString("recipientUid") else request.getString("senderUid"))
+                    }
+                }.filter { it.isNotBlank() && it != uid }.toSet()
+                val storyTasks = mutableListOf<com.google.android.gms.tasks.Task<com.google.firebase.firestore.QuerySnapshot>>()
+                storyTasks.add(db.collection("stories").whereEqualTo("ownerUid", uid).get())
+                storyTasks.add(db.collection("stories").whereEqualTo("visibility", "public").get())
+                friendIds.forEach { friend ->
+                    storyTasks.add(db.collection("stories").whereEqualTo("ownerUid", friend)
+                        .whereEqualTo("visibility", "friends").get())
+                }
+                com.google.android.gms.tasks.Tasks.whenAllSuccess<com.google.firebase.firestore.QuerySnapshot>(storyTasks)
+                    .addOnSuccessListener { snapshots ->
+                        val now = System.currentTimeMillis()
+                        val all = linkedMapOf<String, Map<String, Any>>()
+                        all[selectedId] = selectedData
+                        snapshots.flatMap { it.documents }.forEach { doc ->
+                            val data = doc.data ?: return@forEach
+                            val owner = doc.getString("ownerUid").orEmpty()
+                            val visibility = doc.getString("visibility") ?: "public"
+                            val expires = doc.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
+                            val visible = owner == uid || visibility == "public" || (visibility == "friends" && owner in friendIds)
+                            if (expires > now && visible) all[doc.id] = data
+                        }
+                        val remaining = all.entries.filter { it.key != selectedId }
+                            .sortedBy { (it.value["createdAt"] as? Timestamp)?.toDate()?.time ?: 0L }
+                            .map { it.key to it.value }
+                        val queue = listOf(selectedId to selectedData) + remaining
+                        viewer(selectedId, selectedData, queue)
+                    }
+                    .addOnFailureListener {
+                        viewer(selectedId, selectedData, listOf(selectedId to selectedData))
+                    }
+            }
+            .addOnFailureListener {
+                db.collection("stories").whereEqualTo("visibility", "public").get()
+                    .addOnSuccessListener { snapshot ->
+                        val now = System.currentTimeMillis()
+                        val queue = (listOf(selectedId to selectedData) + snapshot.documents
+                            .filter { it.id != selectedId && (it.getTimestamp("expiresAt")?.toDate()?.time ?: 0L) > now }
+                            .map { it.id to (it.data ?: emptyMap<String, Any>()) })
+                        viewer(selectedId, selectedData, queue)
+                    }
+                    .addOnFailureListener { viewer(selectedId, selectedData, listOf(selectedId to selectedData)) }
+            }
     }
 
     private fun dashboard() {
@@ -1611,6 +1664,8 @@ class StoryActivity : Activity() {
         saveStudioDraft()
         if (mediaUri == null && mediaUrl.isNullOrBlank()) { toast("اختار صورة أو فيديو أولًا"); return }
         if (mediaType == "video") { showVideoPublishDialog(); return }
+        save()
+        return
         val input = EditText(this).apply {
             typeface = dooshatSymbolTypeface
             hint = "اكتب النص المصاحب للستوري (اختياري)"
@@ -1876,10 +1931,13 @@ class StoryActivity : Activity() {
             if (!coverUrl.isNullOrBlank()) payload["thumbnailUrl"] = coverUrl!!
             if (editingId == null) {
                 payload["likesCount"] = 0L; payload["viewsCount"] = 0L
-                db.collection("stories").add(payload).addOnSuccessListener {
+                db.collection("stories").add(payload).addOnSuccessListener { created ->
                     getSharedPreferences("story_studio_draft", MODE_PRIVATE).edit().clear().apply()
+                    closeAfterStoryViewer = true
+                    playUiSound("send")
                     toast("تم نشر الستوري")
-                    finish()
+                    val publishedData = payload.toMutableMap().apply { put("createdAt", Timestamp.now()) }
+                    loadStorySequence(created.id, publishedData)
                 }.addOnFailureListener { e ->
                     val detail = e.message ?: "Missing or insufficient permissions"
                     recoverAfterPublishFailure(
@@ -1905,7 +1963,7 @@ class StoryActivity : Activity() {
                 if (!coverUrl.isNullOrBlank()) changes["thumbnailUrl"] = coverUrl!!
                 changes["musicUrl"] = FieldValue.delete()
                 db.collection("stories").document(editingId!!).update(changes)
-                    .addOnSuccessListener { getSharedPreferences("story_studio_draft", MODE_PRIVATE).edit().clear().apply(); toast("تم حفظ التعديلات"); finish() }
+                    .addOnSuccessListener { playUiSound("send"); getSharedPreferences("story_studio_draft", MODE_PRIVATE).edit().clear().apply(); toast("تم حفظ التعديلات"); finish() }
                     .addOnFailureListener { e ->
                         recoverAfterPublishFailure("تعذر حفظ التعديلات بسبب صلاحيات Firestore أو الاتصال: " + (e.message ?: ""))
                     }
@@ -1950,6 +2008,7 @@ class StoryActivity : Activity() {
         }
         var currentIndex = stories.indexOfFirst { it.first == id }.coerceAtLeast(0)
         val dialog = Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        dialog.setOnDismissListener { if (closeAfterStoryViewer) finish() }
         val density = resources.displayMetrics.density
         fun dp(value: Int) = (value * density).toInt()
         val white = Color.WHITE
@@ -2113,6 +2172,7 @@ class StoryActivity : Activity() {
                     operation.addOnSuccessListener {
                         setLikedVisual(!existing.exists())
                         likeInFlight = false
+                        if (!existing.exists()) playUiSound("like")
                         refreshStats(storyId)
                     }.addOnFailureListener {
                         likeInFlight = false
@@ -2446,7 +2506,7 @@ class StoryActivity : Activity() {
                 val message = input.text.toString().trim()
                 if (message.isNotBlank()) db.collection("stories").document(id).collection("replies")
                     .add(mapOf("uid" to auth.currentUser!!.uid, "text" to message.take(500), "createdAt" to FieldValue.serverTimestamp()))
-                    .addOnSuccessListener { toast("تم إرسال الرد") }
+                    .addOnSuccessListener { playUiSound("comment"); toast("تم إرسال الرد") }
             }.show()
     }
 
