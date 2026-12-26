@@ -18,6 +18,11 @@ function doPost(e) {
       if (!callerUid) return output({ok:false,error:"unauthorized"},401);
       return sendAdminTestUpdate_(callerUid);
     }
+    if (action === "post_event") {
+      const callerUid = verifyFirebaseUser_(idToken);
+      if (!callerUid) return output({ok:false,error:"unauthorized"},401);
+      return sendPostEvent_(body, callerUid);
+    }
 
     const chatId = String(body.chatId || "");
     const messageId = String(body.messageId || "");
@@ -42,9 +47,14 @@ function doPost(e) {
 
     const sender = firestoreGet_("users/" + encodeURIComponent(callerUid));
     const senderName = fieldString_(sender, "name") || fieldString_(sender, "username") || "رسالة جديدة";
+    const notificationBody = (text || "أرسل لك رسالة").substring(0, 180);
+    firestoreCreateNotification_(recipientUid, "message_" + messageId, {
+      type: "message", title: senderName, body: notificationBody,
+      senderUid: callerUid, targetId: chatId, read: false
+    });
     const tokenDocs = firestoreList_("userDevices/" + encodeURIComponent(recipientUid) + "/tokens");
     const tokens = tokenDocs.map(d => fieldString_(d, "token")).filter(Boolean);
-    if (!tokens.length) return output({ok:true,sent:0,reason:"no_registered_devices"});
+    if (!tokens.length) return output({ok:true,sent:0,reason:"no_registered_devices",saved:true});
 
     let sent = 0, failed = 0;
     tokens.forEach(token => {
@@ -54,7 +64,7 @@ function doPost(e) {
           data: {
             type: "message",
             title: senderName,
-            body: (text || "أرسل لك رسالة").substring(0, 180),
+            body: notificationBody,
             targetId: chatId,
             senderUid: callerUid
           },
@@ -81,6 +91,94 @@ function doPost(e) {
   } catch (err) {
     console.error(err && err.stack ? err.stack : err);
     return output({ok:false,error:String(err && err.message || err)},500);
+  }
+}
+
+/**
+ * Validate a committed post comment/reaction, persist it in the recipient's
+ * private notification feed, and send the matching FCM data message.
+ */
+function sendPostEvent_(body, callerUid) {
+  const postId = String(body.postId || "");
+  const eventType = String(body.eventType || "");
+  const itemId = String(body.itemId || "");
+  if (!postId || !itemId || ["post_comment", "post_reaction"].indexOf(eventType) < 0) {
+    return output({ok:false,error:"invalid_post_event"},400);
+  }
+  const post = firestoreGet_("posts/" + encodeURIComponent(postId));
+  const recipientUid = fieldString_(post, "ownerUid");
+  if (!recipientUid || recipientUid === callerUid) return output({ok:true,sent:0,reason:"self_event"});
+
+  const itemPath = "posts/" + encodeURIComponent(postId) + "/" +
+    (eventType === "post_comment" ? "comments/" : "likes/") + encodeURIComponent(itemId);
+  const item = firestoreGet_(itemPath);
+  const actorUid = fieldString_(item, "uid") || (eventType === "post_reaction" ? itemId : "");
+  if (actorUid !== callerUid) return output({ok:false,error:"event_actor_mismatch"},403);
+
+  const sender = firestoreGet_("users/" + encodeURIComponent(callerUid));
+  const senderName = fieldString_(sender, "displayName") || fieldString_(sender, "username") || "مستخدم DOOSHAT";
+  let bodyText = "تفاعل مع منشورك";
+  if (eventType === "post_comment") {
+    bodyText = fieldString_(item, "content") || "كتب تعليقًا على منشورك";
+  } else {
+    const reaction = fieldString_(item, "reaction") || "love";
+    const emojis = {like:"👍", love:"❤️", haha:"😂", wow:"😮", sad:"😢", angry:"😡"};
+    bodyText = "تفاعل " + (emojis[reaction] || "❤️") + " مع منشورك";
+  }
+  bodyText = bodyText.substring(0, 180);
+  const notificationId = eventType + "_" + itemId;
+  firestoreCreateNotification_(recipientUid, notificationId, {
+    type: eventType, title: senderName, body: bodyText,
+    senderUid: callerUid, targetId: postId, read: false
+  });
+
+  const tokenDocs = firestoreList_("userDevices/" + encodeURIComponent(recipientUid) + "/tokens");
+  const tokens = tokenDocs.map(d => fieldString_(d, "token")).filter(Boolean);
+  let sent = 0, failed = 0;
+  tokens.forEach(token => {
+    const payload = {message:{
+      token:token,
+      data:{type:eventType,title:senderName,body:bodyText,targetId:postId,senderUid:callerUid},
+      android:{priority:"HIGH"}
+    }};
+    const res = UrlFetchApp.fetch(FCM_SEND, {
+      method:"post", contentType:"application/json",
+      headers:{Authorization:"Bearer " + ScriptApp.getOAuthToken()},
+      payload:JSON.stringify(payload), muteHttpExceptions:true
+    });
+    const status = res.getResponseCode();
+    if (status >= 200 && status < 300) sent++;
+    else {
+      failed++;
+      if (status === 404 || (status === 400 && /UNREGISTERED|registration-token-not-registered/i.test(res.getContentText()))) {
+        const name = dNameForToken_(recipientUid, token);
+        if (name) firestoreDelete_(name);
+      }
+    }
+  });
+  return output({ok:true,sent:sent,failed:failed,saved:true});
+}
+
+function firestoreCreateNotification_(uid, notificationId, data) {
+  const fields = {
+    type:{stringValue:String(data.type || "general")},
+    title:{stringValue:String(data.title || "إشعار جديد")},
+    body:{stringValue:String(data.body || "")},
+    senderUid:{stringValue:String(data.senderUid || "")},
+    targetId:{stringValue:String(data.targetId || "")},
+    read:{booleanValue:data.read === true},
+    createdAt:{timestampValue:new Date().toISOString()}
+  };
+  const url = FIRESTORE + "/users/" + encodeURIComponent(uid) +
+    "/notifications?documentId=" + encodeURIComponent(notificationId);
+  const response = UrlFetchApp.fetch(url, {
+    method:"post", contentType:"application/json",
+    headers:{Authorization:"Bearer " + ScriptApp.getOAuthToken()},
+    payload:JSON.stringify({fields:fields}), muteHttpExceptions:true
+  });
+  const status = response.getResponseCode();
+  if (status < 200 || status >= 300) {
+    if (status !== 409) throw new Error("Notification write failed (" + status + "): " + response.getContentText());
   }
 }
 
