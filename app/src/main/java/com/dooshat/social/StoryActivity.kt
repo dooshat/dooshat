@@ -413,9 +413,10 @@ class StoryActivity : Activity() {
                             val options = BitmapFactory.Options().apply { inSampleSize = 4 }
                             bitmap = connection.inputStream.use { BitmapFactory.decodeStream(it, null, options) }
                         }
-                        if (bitmap != null) runOnUiThread {
-                            if (!isFinishing && preview.parent != null) preview.setImageBitmap(bitmap)
-                            else if (bitmap?.isRecycled == false) bitmap?.recycle()
+                        val loadedPreview = bitmap
+                        if (loadedPreview != null) runOnUiThread {
+                            if (!isFinishing && preview.parent != null) preview.setImageBitmap(loadedPreview)
+                            else if (!loadedPreview.isRecycled) loadedPreview.recycle()
                         }
                     } catch (_: Exception) {
                     } finally { connection?.disconnect() }
