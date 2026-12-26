@@ -935,8 +935,10 @@ class StoryActivity : Activity() {
             .setSingleChoiceItems(labels, current) { dialog, which ->
                 selectedStoryDurationMs = if (which == 0) 15000 else 30000
                 if (mediaType == "video" && mediaUri != null) {
-                    videoDurationMs = minOf(selectedStoryDurationMs, videoDurationMs.coerceAtLeast(1000))
-                    showVideoTrimDialog(readVideoDuration(mediaUri!!))
+                    val fullDuration = readVideoDuration(mediaUri!!)
+                    videoDurationMs = minOf(selectedStoryDurationMs, fullDuration).coerceAtLeast(1000)
+                    videoStartMs = videoStartMs.coerceAtMost((fullDuration - videoDurationMs).coerceAtLeast(0))
+                    showVideoTrimDialog(fullDuration)
                 }
                 mediaStatus?.text = "مدة الستوري المحددة: ${selectedStoryDurationMs / 1000} ثانية"
                 dialog.dismiss()
