@@ -56,6 +56,7 @@ private object C {
 }
 
 class MainActivity : Activity() {
+    private val dooshatSymbolTypeface: Typeface by lazy { Typeface.createFromAsset(assets, "fonts/DOOSHAT-Symbol.ttf") }
     private val handler = Handler(Looper.getMainLooper())
     private fun playUiSound(kind: String) {
         if (!getSharedPreferences("dooshat_sound_settings", MODE_PRIVATE).getBoolean("enabled", true)) return
@@ -1089,8 +1090,10 @@ class MainActivity : Activity() {
         root.addView(OrbitLogoView(this), LinearLayout.LayoutParams(dp(116), dp(116)))
         root.addView(txt("أهلاً بيك في DOOSHAT", 23f, C.white, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(8)) })
         root.addView(txt("سجّل دخولك للمتابعة", 14f, C.silver).apply { gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(22)) })
-        val identity = EditText(this).apply { hint = "اسم المستخدم أو البريد الإلكتروني"; textSize = 14f; setSingleLine(true); inputType = android.text.InputType.TYPE_CLASS_TEXT; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(14), 0, dp(14), 0) }
-        val password = EditText(this).apply { hint = "كلمة المرور"; textSize = 14f; setSingleLine(true); inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(14), 0, dp(14), 0) }
+        val identity = EditText(this).apply {
+            typeface = dooshatSymbolTypeface hint = "اسم المستخدم أو البريد الإلكتروني"; textSize = 14f; setSingleLine(true); inputType = android.text.InputType.TYPE_CLASS_TEXT; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(14), 0, dp(14), 0) }
+        val password = EditText(this).apply {
+            typeface = dooshatSymbolTypeface hint = "كلمة المرور"; textSize = 14f; setSingleLine(true); inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(14), 0, dp(14), 0) }
         root.addView(identity, LinearLayout.LayoutParams(-1, dp(54)))
         root.addView(password, LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(10) })
         val rememberMe = CheckBox(this).apply {
@@ -1166,7 +1169,8 @@ class MainActivity : Activity() {
     private fun emailRegistrationScreen() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(22), dp(28), dp(22), dp(22)); setBackgroundColor(C.bg) }
         root.addView(txt("إنشاء حساب بالبريد", 23f, C.white, true))
-        fun field(h: String, type: Int) = EditText(this).apply { hint = h; inputType = type; setSingleLine(true); textSize = 14f; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), 0, dp(12), 0) }
+        fun field(h: String, type: Int) = EditText(this).apply {
+            typeface = dooshatSymbolTypeface hint = h; inputType = type; setSingleLine(true); textSize = 14f; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), 0, dp(12), 0) }
         val email = field("البريد الإلكتروني", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
         val pass = field("كلمة المرور (6 أحرف على الأقل)", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
         val confirm = field("تأكيد كلمة المرور", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
@@ -1357,6 +1361,7 @@ class MainActivity : Activity() {
         }
         root.addView(warning, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
         fun field(hintText: String, inputType: Int) = EditText(this).apply {
+            typeface = dooshatSymbolTypeface
             hint = hintText
             setSingleLine(true)
             textSize = 14f
@@ -1496,6 +1501,7 @@ class MainActivity : Activity() {
         root.addView(txt("الدخول أو التسجيل برقم الهاتف", 21f, C.white, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(20)) })
 
         val countryCode = EditText(this).apply {
+            typeface = dooshatSymbolTypeface
             setText("+20"); hint = "+20"; textSize = 16f; setSingleLine(true)
             inputType = android.text.InputType.TYPE_CLASS_PHONE
             setTextColor(C.white); setHintTextColor(C.muted)
@@ -1504,6 +1510,7 @@ class MainActivity : Activity() {
         countryCode.isFocusable = false
         countryCode.isClickable = true
         val phone = EditText(this).apply {
+            typeface = dooshatSymbolTypeface
             hint = "رقم الهاتف بدون كود الدولة"; textSize = 16f; setSingleLine(true)
             inputType = android.text.InputType.TYPE_CLASS_PHONE
             setTextColor(C.white); setHintTextColor(C.muted)
@@ -1622,6 +1629,7 @@ class MainActivity : Activity() {
             setPadding(0, 0, 0, dp(24))
         })
         val code = EditText(this).apply {
+            typeface = dooshatSymbolTypeface
             hint = "كود التحقق"
             textSize = 20f
             gravity = Gravity.CENTER
@@ -2018,7 +2026,8 @@ class MainActivity : Activity() {
             setOnClickListener { chooseProfileImage("signupPhotoData") }
         })
         root.addView(txt("إنشاء ملفك الشخصي", 23f, C.white, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(16), 0, dp(18)) })
-        fun field(label: String): EditText = EditText(this).apply { hint = label; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), 0, dp(12), 0); textSize = 14f }
+        fun field(label: String): EditText = EditText(this).apply {
+            typeface = dooshatSymbolTypeface hint = label; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), 0, dp(12), 0); textSize = 14f }
         val name = field("اسمك الظاهر")
         val handle = field("اسم المستخدم بالإنجليزية")
         pendingGoogleUsername?.let { saved ->
@@ -2534,6 +2543,7 @@ class MainActivity : Activity() {
         }
         mainRow.addView(avatar, LinearLayout.LayoutParams(dp(54), dp(54)).apply { marginEnd = dp(10) })
         val input = EditText(this).apply {
+            typeface = dooshatSymbolTypeface
             hint = "اكتب منشورًا..."
             textSize = 15f
             setTextColor(C.white)
@@ -2816,6 +2826,7 @@ class MainActivity : Activity() {
         commentsPanel.addView(commentScroll, LinearLayout.LayoutParams(-1, 0))
         val commentRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val commentInput = EditText(this).apply {
+            typeface = dooshatSymbolTypeface
             hint = "اكتب تعليقك..."
             setTextColor(C.white); setHintTextColor(C.muted)
             background = shape(C.bg, C.silver, 1)
@@ -2972,7 +2983,8 @@ class MainActivity : Activity() {
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this); scroll.addView(list)
         content.addView(scroll, LinearLayout.LayoutParams(-1, dp(220)))
-        val input = EditText(this).apply { hint = "اكتب تعليقك..."; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFCBD5E1.toInt(), 1); setPadding(dp(12), dp(8), dp(12), dp(8)) }
+        val input = EditText(this).apply {
+            typeface = dooshatSymbolTypeface hint = "اكتب تعليقك..."; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFCBD5E1.toInt(), 1); setPadding(dp(12), dp(8), dp(12), dp(8)) }
         val commentComposer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         commentComposer.addView(input, LinearLayout.LayoutParams(0, dp(48), 1f))
         commentComposer.addView(dooshatCharacterKey(input), LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginStart = dp(6) })
@@ -3013,6 +3025,7 @@ class MainActivity : Activity() {
         val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val searchRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val search = EditText(this).apply {
+            typeface = dooshatSymbolTypeface
             hint = "ابحث باسم المستخدم"
             setSingleLine(true)
             textSize = 14f
@@ -3149,6 +3162,7 @@ class MainActivity : Activity() {
         composer.addView(action("+") { showChatAttachmentMenu(groupId, "") },
             LinearLayout.LayoutParams(dp(42), dp(44)).apply { marginEnd = dp(4) })
         val input = EditText(this).apply {
+            typeface = dooshatSymbolTypeface
             hint = "اكتب رسالة للمجموعة"
             setTextColor(theme.text)
             setHintTextColor(C.muted)
@@ -3564,7 +3578,8 @@ class MainActivity : Activity() {
     }
 
     private fun renameGroup(groupId: String, oldName: String) {
-        val input = EditText(this).apply { setText(oldName); setSingleLine(true); setTextColor(C.white); setHintTextColor(C.muted) }
+        val input = EditText(this).apply {
+            typeface = dooshatSymbolTypeface setText(oldName); setSingleLine(true); setTextColor(C.white); setHintTextColor(C.muted) }
         android.app.AlertDialog.Builder(this).setTitle("اسم المجموعة").setView(input)
             .setNegativeButton("إلغاء", null)
             .setPositiveButton("حفظ") { _, _ ->
@@ -3614,6 +3629,7 @@ class MainActivity : Activity() {
         root.addView(homeShortcut())
         root.addView(txt("إنشاء مجموعة", 22f, C.white, true))
         val groupName = EditText(this).apply {
+            typeface = dooshatSymbolTypeface
             hint = "اسم المجموعة"; setSingleLine(true); setTextColor(C.white); setHintTextColor(C.muted)
             background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), 0, dp(12), 0)
         }
@@ -3931,6 +3947,7 @@ class MainActivity : Activity() {
         root.addView(topBar, LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(3) })
 
         val chatSearch = EditText(this).apply {
+            typeface = dooshatSymbolTypeface
             hint = "ابحث عن محادثة أو رسالة..."
             textSize = 13f
             setSingleLine(true)
@@ -5070,6 +5087,7 @@ class MainActivity : Activity() {
         }
         composer.addView(emojiButton, LinearLayout.LayoutParams(dp(42), dp(46)))
         val input = EditText(this).apply {
+            typeface = dooshatSymbolTypeface
             hint = "اكتب رسالة..."
             setTextColor(0xFF18365F.toInt()); setHintTextColor(0xFF8998B1.toInt()); textSize = 16f
             background = null
@@ -5854,8 +5872,10 @@ class MainActivity : Activity() {
             root.addView(homeShortcut())
             root.addView(txt("إعدادات الملف الشخصي", 23f, C.white, true))
             root.addView(txt("حدّث بياناتك وصورك بالشكل اللي يناسبك", 13f, C.silver).apply { setPadding(0, dp(5), 0, dp(8)) })
-            val name = EditText(this).apply { setText(doc.getString("displayName") ?: ""); hint = "الاسم الظاهر"; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), 0, dp(12), 0) }
-            val bio = EditText(this).apply { setText(doc.getString("bio") ?: ""); hint = "نبذة عنك"; minLines = 3; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), dp(10), dp(12), dp(10)) }
+            val name = EditText(this).apply {
+            typeface = dooshatSymbolTypeface setText(doc.getString("displayName") ?: ""); hint = "الاسم الظاهر"; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), 0, dp(12), 0) }
+            val bio = EditText(this).apply {
+            typeface = dooshatSymbolTypeface setText(doc.getString("bio") ?: ""); hint = "نبذة عنك"; minLines = 3; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), dp(10), dp(12), dp(10)) }
             root.addView(name, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(16) })
             root.addView(bio, LinearLayout.LayoutParams(-1, dp(100)).apply { topMargin = dp(10) })
             val photoPreview = ImageView(this).apply {
@@ -5960,6 +5980,7 @@ class MainActivity : Activity() {
         val emailLabel = txt("البريد الإلكتروني: ${user.email ?: "غير مضاف"}", 13f, C.silver)
         root.addView(emailLabel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
         val username = EditText(this).apply {
+            typeface = dooshatSymbolTypeface
             hint = "اسم المستخدم بالإنجليزية"
             isSingleLine = true
             textSize = 14f
@@ -6030,16 +6051,19 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(-1, dp(50)))
         } else {
             val currentPass = EditText(this).apply {
+            typeface = dooshatSymbolTypeface
                 hint = "كلمة المرور الحالية"
                 inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
                 setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(14), 0, dp(14), 0)
             }
             val newPass = EditText(this).apply {
+            typeface = dooshatSymbolTypeface
                 hint = "كلمة المرور الجديدة (6 أحرف على الأقل)"
                 inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
                 setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(14), 0, dp(14), 0)
             }
             val confirmPass = EditText(this).apply {
+            typeface = dooshatSymbolTypeface
                 hint = "تأكيد كلمة المرور الجديدة"
                 inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
                 setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(14), 0, dp(14), 0)
@@ -6149,6 +6173,7 @@ class MainActivity : Activity() {
             setPadding(dp(8), dp(8), dp(8), dp(4))
         }
         fun field(hintText: String, type: Int) = EditText(this).apply {
+            typeface = dooshatSymbolTypeface
             hint = hintText
             inputType = type
             setSingleLine(true)
@@ -6279,6 +6304,7 @@ class MainActivity : Activity() {
         root.addView(txt("اكتب مشكلتك، وهيتم تسجيل طلب دعم تقدر الإدارة تتابعه من مركز DOOSHAT.", 13f, C.silver)
             .apply { setPadding(0, dp(8), 0, dp(14)) })
         val subject = EditText(this).apply {
+            typeface = dooshatSymbolTypeface
             hint = "عنوان المشكلة"
             setSingleLine(true)
             setTextColor(C.white); setHintTextColor(C.muted)
@@ -6286,6 +6312,7 @@ class MainActivity : Activity() {
             setPadding(dp(12), 0, dp(12), 0)
         }
         val message = EditText(this).apply {
+            typeface = dooshatSymbolTypeface
             hint = "اشرح المشكلة بالتفصيل..."
             minLines = 5
             gravity = Gravity.TOP
@@ -6455,6 +6482,7 @@ class MainActivity : Activity() {
         root.addView(homeShortcut())
         root.addView(txt("إنشاء منشور", 23f, C.white, true))
         val input = EditText(this).apply {
+            typeface = dooshatSymbolTypeface
             hint = "بتفكر في إيه؟"
             minLines = 4
             gravity = Gravity.TOP
@@ -6900,6 +6928,7 @@ class MainActivity : Activity() {
         root.addView(commentScroll, LinearLayout.LayoutParams(-1, dp(118)))
         val commentRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val commentInput = EditText(this).apply {
+            typeface = dooshatSymbolTypeface
             hint = "اكتب تعليقك على الصورة..."
             setTextColor(C.white); setHintTextColor(C.muted)
             background = shape(C.bg, C.silver, 1)
@@ -7062,7 +7091,7 @@ class MainActivity : Activity() {
     private fun txt(text: String, size: Float, color: Int, bold: Boolean = false): TextView =
         TextView(this).apply {
             this.text = text; textSize = size; setTextColor(color)
-            typeface = try { Typeface.createFromAsset(assets, "fonts/DOOSHAT-Symbol.ttf") } catch (_: Exception) { Typeface.DEFAULT }
+            typeface = dooshatSymbolTypeface
             if (bold) typeface = Typeface.create(typeface, Typeface.BOLD)
             applyBrandAccent(this)
         }

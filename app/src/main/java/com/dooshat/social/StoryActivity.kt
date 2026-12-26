@@ -47,6 +47,7 @@ import java.util.Date
 import java.util.concurrent.Executors
 
 class StoryActivity : Activity() {
+    private val dooshatSymbolTypeface: Typeface by lazy { Typeface.createFromAsset(assets, "fonts/DOOSHAT-Symbol.ttf") }
     private val auth by lazy { FirebaseAuth.getInstance() }
     private val db by lazy { FirebaseFirestore.getInstance() }
     private val io = Executors.newSingleThreadExecutor()
@@ -579,6 +580,7 @@ class StoryActivity : Activity() {
         else if (!mediaUrl.isNullOrBlank()) loadRemotePreview(mediaUrl!!, mediaType == "video")
 
         caption = EditText(this).apply {
+            typeface = dooshatSymbolTypeface
             hint = "اكتب النص المصاحب للستوري (اختياري)"
             setText(data["caption"] as? String ?: "")
             setTextColor(0xFF163B5A.toInt())
@@ -596,6 +598,7 @@ class StoryActivity : Activity() {
         storyEditorCaption = caption
 
         overlay = EditText(this).apply {
+            typeface = dooshatSymbolTypeface
             setText(data["overlayText"] as? String ?: "")
             visibility = View.GONE
             addTextChangedListener(object : android.text.TextWatcher {
@@ -811,6 +814,7 @@ class StoryActivity : Activity() {
             input.bringToFront()
         }
         input = EditText(this).apply {
+            typeface = dooshatSymbolTypeface
             tag = "dooshat_inline_story_text"
             setText(this@StoryActivity.overlay?.getText()?.toString().orEmpty())
             setTextColor(overlayColor); textSize = overlaySize; setSingleLine(false)
@@ -1559,6 +1563,7 @@ class StoryActivity : Activity() {
         if (mediaUri == null && mediaUrl.isNullOrBlank()) { toast("اختار صورة أو فيديو أولًا"); return }
         if (mediaType == "video") { showVideoPublishDialog(); return }
         val input = EditText(this).apply {
+            typeface = dooshatSymbolTypeface
             hint = "اكتب النص المصاحب للستوري (اختياري)"
             setText(caption?.text?.toString().orEmpty())
             minLines = 2
@@ -1606,6 +1611,7 @@ class StoryActivity : Activity() {
             val timeLabel = TextView(this).apply { setTextColor(0xFF31516B.toInt()); textSize = 12f; gravity = Gravity.CENTER }
             val seek = SeekBar(this).apply { max = 1000; progress = 0 }
             val captionInput = EditText(this).apply {
+            typeface = dooshatSymbolTypeface
                 hint = "اكتب كلامًا مصاحبًا للستوري (اختياري)"
                 setText(caption?.text?.toString().orEmpty())
                 minLines = 2
@@ -2219,7 +2225,8 @@ class StoryActivity : Activity() {
     }
 
     private fun reply(id: String) {
-        val input = EditText(this).apply { hint = "اكتب ردك" }
+        val input = EditText(this).apply {
+            typeface = dooshatSymbolTypeface hint = "اكتب ردك" }
         AlertDialog.Builder(this).setTitle("رد على الستوري").setView(input)
             .setNegativeButton("إلغاء", null).setPositiveButton("إرسال") { _, _ ->
                 val message = input.text.toString().trim()
