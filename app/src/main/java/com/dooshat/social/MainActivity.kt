@@ -4094,6 +4094,7 @@ class MainActivity : Activity() {
                                 "status", "accepted",
                                 "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp()
                             ).addOnSuccessListener {
+                                auth.currentUser?.let { sendFriendPushNotificationViaAppsScript(it, incoming.id, "friend_accepted") }
                                 toast("تم قبول طلب الصداقة")
                                 refreshFriendButton(targetUid, container)
                             }.addOnFailureListener { e ->
@@ -5946,7 +5947,10 @@ class MainActivity : Activity() {
                                 when (mode) {
                                     "incoming" -> results.addView(friendUserRow(name, username, "قبول الطلب", {
                                         request.reference.update("status", "accepted", "updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
-                                            .addOnSuccessListener { toast("تم قبول طلب الصداقة"); loadFriendRequests(uid, results, mode) }
+                                            .addOnSuccessListener {
+                                                auth.currentUser?.let { sendFriendPushNotificationViaAppsScript(it, request.id, "friend_accepted") }
+                                                toast("تم قبول طلب الصداقة"); loadFriendRequests(uid, results, mode)
+                                            }
                                             .addOnFailureListener { toast("تعذر قبول الطلب. راجع قواعد Firestore") }
                                     }, otherUid))
                                     "outgoing" -> results.addView(friendUserRow(name, username, "طلب مُرسل", null, otherUid))
