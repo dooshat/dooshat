@@ -70,7 +70,8 @@ class StoryActivity : Activity() {
     private var musicInfo: TextView? = null
     private var mediaStatus: TextView? = null
     private var mediaPreview: ImageView? = null
-    private var videoPreview: VideoView? = null
+    private var videoPreview: PlayerView? = null
+    private var studioVideoPlayer: ExoPlayer? = null
     private var videoSeekBar: SeekBar? = null
     private var videoTimeLabel: TextView? = null
     private var videoProgressRunnable: Runnable? = null
@@ -536,7 +537,14 @@ class StoryActivity : Activity() {
             setColorFilter(storyColorFilter(selectedFilter))
         }
         previewFrame.addView(mediaPreview, FrameLayout.LayoutParams(-1, -1))
-        videoPreview = VideoView(this).apply { visibility = View.GONE; setBackgroundColor(Color.BLACK) }
+        videoPreview = PlayerView(this).apply {
+            visibility = View.GONE
+            useController = false
+            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+            setShutterBackgroundColor(Color.TRANSPARENT)
+            setBackgroundColor(Color.TRANSPARENT)
+            setSurfaceType(PlayerView.SURFACE_TYPE_TEXTURE_VIEW)
+        }
         previewFrame.addView(videoPreview, FrameLayout.LayoutParams(-1, -1))
         val videoControls = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -547,7 +555,11 @@ class StoryActivity : Activity() {
         val videoRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         val videoPlay = TextView(this).apply {
             text = "▶"; textSize = 18f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
-            setOnClickListener { val player = videoPreview ?: return@setOnClickListener; if (player.isPlaying) { player.pause(); text = "▶" } else { player.start(); text = "Ⅱ" } }
+            setOnClickListener {
+                val player = studioVideoPlayer ?: return@setOnClickListener
+                if (player.isPlaying) { player.pause(); text = "▶" }
+                else { player.play(); text = "Ⅱ" }
+            }
         }
         videoRow.addView(videoPlay, LinearLayout.LayoutParams(dp(34), dp(30)))
         videoTimeLabel = TextView(this).apply { text = "00:00 / 00:00"; textSize = 11f; setTextColor(Color.WHITE); gravity = Gravity.CENTER_VERTICAL }
@@ -559,7 +571,9 @@ class StoryActivity : Activity() {
             thumbTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {
-                    if (fromUser) videoPreview?.let { player -> if (player.duration > 0) player.seekTo(videoStartMs + (videoDurationMs * value) / 1000) }
+                    if (fromUser) studioVideoPlayer?.let { player ->
+                        if (player.duration > 0) player.seekTo((videoStartMs + (videoDurationMs * value) / 1000).toLong())
+                    }
                 }
                 override fun onStartTrackingTouch(bar: SeekBar?) {}
                 override fun onStopTrackingTouch(bar: SeekBar?) {}
@@ -1508,6 +1522,44 @@ class StoryActivity : Activity() {
     }
 
 
+    private fun prepareStudioVideo(uri: Uri, loop: Boolean, startAtMs: Int) {
+        releaseStudioVideo()
+        val view = videoPreview ?: return
+        val player = ExoPlayer.Builder(this).build()
+        studioVideoPlayer = player
+        view.player = player
+        player.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        player.setMediaItem(MediaItem.fromUri(uri))
+        player.prepare()
+        player.seekTo(startAtMs.coerceAtLeast(0).toLong())
+        player.playWhenReady = true
+        player.addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY) {
+                    val duration = player.duration.coerceAtLeast(0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                    videoTimeLabel?.text = "00:00 / " + formatDuration(if (loop) duration else videoDurationMs)
+                    mediaStatus?.text = if (loop) "معاينة الفيديو المحفوظ" else "الفيديو جاهز للمعاينة — شغّله واسحب الشريط للتنقل بالثواني"
+                    startVideoProgress()
+                } else if (playbackState == Player.STATE_ENDED && !loop) {
+                    player.seekTo(startAtMs.toLong())
+                    player.play()
+                }
+            }
+
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                mediaStatus?.text = "تعذر عرض الفيديو — جرّب اختيار الملف مرة أخرى"
+            }
+        })
+    }
+
+    private fun releaseStudioVideo() {
+        videoProgressRunnable?.let { audioHandler.removeCallbacks(it) }
+        videoProgressRunnable = null
+        try { videoPreview?.player = null } catch (_: Exception) {}
+        try { studioVideoPlayer?.release() } catch (_: Exception) {}
+        studioVideoPlayer = null
+    }
+
     private fun showPreview(uri: Uri, isVideo: Boolean) {
         if (isVideo) {
             mediaPreview?.visibility = View.GONE
@@ -1516,18 +1568,9 @@ class StoryActivity : Activity() {
                 for (i in 0 until frame.childCount) if (frame.getChildAt(i) is LinearLayout) frame.getChildAt(i).visibility = View.VISIBLE
             }
             mediaStatus?.text = "الفيديو جاهز للمعاينة — شغّله واسحب الشريط للتنقل بالثواني"
-            videoPreview?.setVideoURI(uri)
-            videoPreview?.setOnPreparedListener { player ->
-                player.isLooping = false
-                player.seekTo(videoStartMs)
-                videoTimeLabel?.text = "00:00 / " + formatDuration(videoDurationMs)
-                player.start()
-                startVideoProgress()
-            }
-            videoPreview?.setOnCompletionListener { videoPreview?.seekTo(0); videoPreview?.start() }
-            videoPreview?.setOnErrorListener { _, _, _ -> mediaStatus?.text = "تعذر تشغيل الفيديو"; true }
+            prepareStudioVideo(uri, loop = false, startAtMs = videoStartMs)
         } else {
-            try { videoPreview?.stopPlayback() } catch (_: Exception) {}
+            releaseStudioVideo()
             videoPreview?.visibility = View.GONE
             mediaPreview?.visibility = View.VISIBLE
             (videoPreview?.parent as? FrameLayout)?.let { frame ->
@@ -1551,13 +1594,7 @@ class StoryActivity : Activity() {
                 for (i in 0 until frame.childCount) if (frame.getChildAt(i) is LinearLayout) frame.getChildAt(i).visibility = View.VISIBLE
             }
             mediaStatus?.text = "معاينة الفيديو المحفوظ"
-            videoPreview?.setVideoURI(Uri.parse(url))
-            videoPreview?.setOnPreparedListener { player ->
-                player.isLooping = true
-                videoTimeLabel?.text = "00:00 / " + formatDuration(player.duration)
-                player.start()
-                startVideoProgress()
-            }
+            prepareStudioVideo(Uri.parse(url), loop = true, startAtMs = 0)
             return
         }
         mediaPreview?.visibility = View.VISIBLE
@@ -1598,7 +1635,12 @@ class StoryActivity : Activity() {
         AlertDialog.Builder(this).setTitle("قص الفيديو")
             .setView(content)
             .setNegativeButton("إلغاء", null)
-            .setPositiveButton("اعتماد الجزء") { _, _ -> update(); videoPreview?.seekTo(videoStartMs); videoPreview?.start(); mediaStatus?.text = "تم تحديد الجزء: " + formatDuration(videoStartMs) + " — " + formatDuration(videoStartMs + videoDurationMs) }
+            .setPositiveButton("اعتماد الجزء") { _, _ ->
+                update()
+                studioVideoPlayer?.seekTo(videoStartMs.toLong())
+                studioVideoPlayer?.play()
+                mediaStatus?.text = "تم تحديد الجزء: " + formatDuration(videoStartMs) + " — " + formatDuration(videoStartMs + videoDurationMs)
+            }
             .show()
     }
 
@@ -1618,13 +1660,13 @@ class StoryActivity : Activity() {
         videoProgressRunnable?.let { audioHandler.removeCallbacks(it) }
         videoProgressRunnable = object : Runnable {
             override fun run() {
-                val player = videoPreview ?: return
+                val player = studioVideoPlayer ?: return
                 if (player.duration > 0) {
-                    if (player.currentPosition >= videoStartMs + videoDurationMs) {
-                        player.seekTo(videoStartMs)
-                        player.start()
+                    if (player.currentPosition >= (videoStartMs + videoDurationMs).toLong()) {
+                        player.seekTo(videoStartMs.toLong())
+                        player.play()
                     }
-                    val elapsed = (player.currentPosition - videoStartMs).coerceAtLeast(0)
+                    val elapsed = (player.currentPosition.toInt() - videoStartMs).coerceAtLeast(0)
                     videoSeekBar?.progress = (elapsed * 1000 / videoDurationMs.coerceAtLeast(1)).coerceIn(0, 1000)
                     videoTimeLabel?.text = formatDuration(elapsed) + " / " + formatDuration(videoDurationMs)
                 }
@@ -2683,7 +2725,7 @@ class StoryActivity : Activity() {
 
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
     override fun onDestroy() {
-        try { videoPreview?.stopPlayback() } catch (_: Exception) {}
+        releaseStudioVideo()
         try { previewMusicPlayer?.release() } catch (_: Exception) {}
         previewMusicPlayer = null
         try { storyRecorder?.stop(); storyRecorder?.release() } catch (_: Exception) {}
