@@ -91,7 +91,16 @@ class MainActivity : Activity() {
     private fun playUiSound(kind: String) {
         if (!getSharedPreferences("dooshat_sound_settings", MODE_PRIVATE).getBoolean("enabled", true)) return
         val resourceName = when (kind) {
-            "like" -> "like_pop"
+            "like" -> {
+                try {
+                    val tone = android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, 58)
+                    tone.startTone(android.media.ToneGenerator.TONE_PROP_ACK, 125)
+                    handler.postDelayed({ tone.release() }, 220L)
+                } catch (e: Exception) {
+                    android.util.Log.w("DOOSHAT_SOUND", "Could not play reaction chime", e)
+                }
+                return
+            }
             "comment" -> "notification"
             "send" -> "message_sent"
             "receive" -> "message_received"
@@ -2838,12 +2847,14 @@ class MainActivity : Activity() {
         likeButton.setOnTouchListener { view, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    view.parent?.requestDisallowInterceptTouchEvent(true)
                     longPressStarted = false
                     selectedReactionIndex = -1
                     reactionHandler.postDelayed(openReactionPicker, 430L)
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
+                    view.parent?.requestDisallowInterceptTouchEvent(true)
                     if (longPressStarted && reactionViews.isNotEmpty()) {
                         val index = reactionViews.indexOfFirst { emojiView ->
                             val rect = android.graphics.Rect()
@@ -2865,6 +2876,7 @@ class MainActivity : Activity() {
                     true
                 }
                 MotionEvent.ACTION_UP -> {
+                    view.parent?.requestDisallowInterceptTouchEvent(false)
                     reactionHandler.removeCallbacks(openReactionPicker)
                     if (longPressStarted) {
                         val chosen = selectedReactionIndex
@@ -2879,6 +2891,7 @@ class MainActivity : Activity() {
                     true
                 }
                 MotionEvent.ACTION_CANCEL -> {
+                    view.parent?.requestDisallowInterceptTouchEvent(false)
                     reactionHandler.removeCallbacks(openReactionPicker)
                     reactionPopup?.dismiss()
                     reactionPopup = null
@@ -3065,8 +3078,12 @@ class MainActivity : Activity() {
         emojis.forEach { emoji ->
             val emojiView = TextView(this).apply {
                 text = emoji
-                textSize = 25f
+                textSize = 29f
                 gravity = Gravity.CENTER
+                includeFontPadding = false
+                alpha = 1f
+                setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
             }
             emojiViews.add(emojiView)
             bubble.addView(emojiView, LinearLayout.LayoutParams(0, dp(46), 1f))
