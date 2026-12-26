@@ -2616,7 +2616,7 @@ class MainActivity : Activity() {
         mainRow.addView(avatar, LinearLayout.LayoutParams(dp(54), dp(54)).apply { marginEnd = dp(10) })
         val input = EditText(this).apply {
             typeface = dooshatSymbolTypeface
-            hint = "اكتب منشورًا..."
+            hint = "بماذا تفكر؟"
             textSize = 15f
             setTextColor(C.white)
             setHintTextColor(C.muted)
@@ -2900,8 +2900,13 @@ class MainActivity : Activity() {
             typeface = dooshatSymbolTypeface
             hint = "اكتب تعليقك..."
             setTextColor(C.white); setHintTextColor(C.muted)
-            background = shape(C.bg, C.silver, 1)
-            setPadding(dp(10), 0, dp(10), 0)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                setColor(C.bg)
+                cornerRadius = dp(26).toFloat()
+                setStroke(dp(1), C.silver)
+            }
+            setPadding(dp(16), dp(6), dp(16), dp(6))
             textSize = 14f
             maxLines = 3
         }
@@ -3055,7 +3060,9 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this); scroll.addView(list)
         content.addView(scroll, LinearLayout.LayoutParams(-1, dp(220)))
         val input = EditText(this).apply {
-            typeface = dooshatSymbolTypeface; hint = "اكتب تعليقك..."; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFCBD5E1.toInt(), 1); setPadding(dp(12), dp(8), dp(12), dp(8)) }
+            typeface = dooshatSymbolTypeface; hint = "اكتب تعليقك..."; setTextColor(C.white); setHintTextColor(C.muted)
+            background = GradientDrawable().apply { shape = GradientDrawable.RECTANGLE; setColor(C.panel); cornerRadius = dp(26).toFloat(); setStroke(dp(1), 0xFFCBD5E1.toInt()) }
+            setPadding(dp(16), dp(8), dp(16), dp(8)) }
         val commentComposer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         commentComposer.addView(input, LinearLayout.LayoutParams(0, dp(48), 1f))
         content.addView(commentComposer, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
@@ -6557,8 +6564,13 @@ class MainActivity : Activity() {
             minLines = 4
             gravity = Gravity.TOP
             setTextColor(C.white); setHintTextColor(C.muted)
-            background = shape(C.panel, C.panel, 0)
-            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                setColor(C.panel)
+                cornerRadius = dp(24).toFloat()
+                setStroke(dp(1), if (C.darkMode) 0xFF40564C.toInt() else 0xFFD6E3DB.toInt())
+            }
+            setPadding(dp(16), dp(14), dp(16), dp(14))
             setText(pendingPostText)
         }
         root.addView(input, LinearLayout.LayoutParams(-1, dp(140)).apply { topMargin = dp(14) })
@@ -7001,8 +7013,8 @@ class MainActivity : Activity() {
             typeface = dooshatSymbolTypeface
             hint = "اكتب تعليقك على الصورة..."
             setTextColor(C.white); setHintTextColor(C.muted)
-            background = shape(C.bg, C.silver, 1)
-            setPadding(dp(10), 0, dp(10), 0)
+            background = GradientDrawable().apply { shape = GradientDrawable.RECTANGLE; setColor(C.bg); cornerRadius = dp(26).toFloat(); setStroke(dp(1), C.silver) }
+            setPadding(dp(16), dp(6), dp(16), dp(6))
             textSize = 14f
         }
         commentRow.addView(commentInput, LinearLayout.LayoutParams(0, dp(46), 1f))
