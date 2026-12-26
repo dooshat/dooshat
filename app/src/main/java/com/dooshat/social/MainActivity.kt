@@ -2920,12 +2920,14 @@ class MainActivity : Activity() {
                         if (index != selectedReactionIndex) {
                             selectedReactionIndex = index
                             reactionViews.forEachIndexed { i, emojiView ->
-                                emojiView.background = null
-                                emojiView.alpha = 1f
                                 emojiView.animate().cancel()
-                                emojiView.scaleX = 1f
-                                emojiView.scaleY = 1f
-                                emojiView.translationY = 0f
+                                val active = i == index
+                                emojiView.animate()
+                                    .scaleX(if (active) 1.3f else 1f)
+                                    .scaleY(if (active) 1.3f else 1f)
+                                    .translationY(if (active) -dp(8).toFloat() else 0f)
+                                    .setDuration(115L)
+                                    .start()
                             }
                         }
                     }
@@ -3114,7 +3116,6 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setPadding(dp(7), dp(5), dp(7), dp(5))
-            // Soft neutral glass panel; emoji glyphs remain fully saturated and unwashed.
             background = GradientDrawable().apply {
                 setColor(0xEEF4F6FA.toInt())
                 cornerRadius = dp(30).toFloat()
@@ -3122,9 +3123,7 @@ class MainActivity : Activity() {
             }
             elevation = dp(16).toFloat()
         }
-        val popup = android.widget.PopupWindow(bubble, dp(292), dp(58), false).apply {
-            // Let the original long-press target keep receiving MOVE/UP while the picker is visible.
-            // This enables one continuous press-and-drag gesture across the emoji row.
+        val popup = android.widget.PopupWindow(bubble, dp(330), dp(76), false).apply {
             isFocusable = false
             isTouchable = false
             isOutsideTouchable = false
@@ -3133,29 +3132,58 @@ class MainActivity : Activity() {
             animationStyle = android.R.style.Animation_Dialog
         }
         val emojiViews = mutableListOf<TextView>()
+        val countViews = mutableListOf<TextView>()
         emojis.forEachIndexed { emojiIndex, emoji ->
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                clipChildren = false
+                clipToPadding = false
+            }
             val emojiView = TextView(this).apply {
                 text = emoji
-                textSize = 30f
+                textSize = 29f
                 gravity = Gravity.CENTER
                 includeFontPadding = false
                 alpha = 1f
                 background = null
                 setPadding(0, 0, 0, 0)
-                isClickable = true
-                isFocusable = true
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
-                setOnClickListener {
-                    applyPostReaction(postId, button, values[emojiIndex])
-                    popup.dismiss()
-                }
+                contentDescription = "$emoji " + values[emojiIndex]
+            }
+            val countView = TextView(this).apply {
+                text = "0"
+                textSize = 13f
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(0xFF52677A.toInt())
+                setPadding(0, dp(1), 0, 0)
             }
             emojiViews.add(emojiView)
-            bubble.addView(emojiView, LinearLayout.LayoutParams(0, dp(46), 1f))
+            countViews.add(countView)
+            cell.addView(emojiView, LinearLayout.LayoutParams(-1, dp(43)))
+            cell.addView(countView, LinearLayout.LayoutParams(-1, dp(19)))
+            bubble.addView(cell, LinearLayout.LayoutParams(0, dp(64), 1f))
         }
+        // Show all six totals, including zero, for this post.
+        db.collection("posts").document(postId).collection("likes").get()
+            .addOnSuccessListener { snapshot ->
+                val totals = values.associateWith { 0 }.toMutableMap()
+                snapshot.documents.forEach { doc ->
+                    val reaction = doc.getString("reaction") ?: "love"
+                    if (totals.containsKey(reaction)) totals[reaction] = (totals[reaction] ?: 0) + 1
+                }
+                countViews.forEachIndexed { index, countView ->
+                    countView.text = (totals[values[index]] ?: 0).toString()
+                }
+            }
+            .addOnFailureListener { error ->
+                android.util.Log.w("DOOSHAT_REACTIONS", "Could not load post reaction totals", error)
+            }
         button.post {
             if (button.isAttachedToWindow) {
-                popup.showAsDropDown(button, 0, -dp(70), Gravity.CENTER_HORIZONTAL)
+                popup.showAsDropDown(button, 0, -dp(86), Gravity.CENTER_HORIZONTAL)
                 onReady(popup, emojiViews, values)
             }
         }
