@@ -781,7 +781,7 @@ class MainActivity : Activity() {
                 text = "تثبيت التحديث"; textSize = 12f; gravity = Gravity.CENTER
                 typeface = Typeface.DEFAULT_BOLD; setTextColor(0xFF10251B.toInt())
                 background = GradientDrawable().apply { setColor(C.blue); cornerRadius = dp(13).toFloat() }
-                visibility = View.GONE
+                this.visibility = View.GONE
                 setOnClickListener { continueInstallUpdate() }
             }
             panel.addView(updateInstallButton, LinearLayout.LayoutParams(-1, dp(36)))
