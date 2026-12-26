@@ -3801,41 +3801,44 @@ class MainActivity : Activity() {
         popup.showAtLocation(window.decorView, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, 0, dp(92))
     }
 
-    private fun showChatEmojiBar(input: EditText) {
+    private fun showChatEmojiBar(input: EditText): android.widget.PopupWindow {
         val emojis = arrayOf("😀","😂","🥰","😍","😘","😊","😭","😎","👍","❤️","🔥","🙏","🎉","😅","🤔","👏","💙","🤣","🙌","✨")
-        val strip = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
+        val scroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             background = GradientDrawable().apply {
                 setColor(if (C.darkMode) 0xFF182A3A.toInt() else 0xFFF5F9FF.toInt())
-                cornerRadius = dp(24).toFloat()
+                cornerRadius = dp(22).toFloat()
                 setStroke(dp(1), if (C.darkMode) 0xFF38536B.toInt() else 0xFFD9E7F5.toInt())
             }
             elevation = dp(16).toFloat()
         }
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(7), dp(5), dp(7), dp(5))
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(5), dp(6), dp(5), dp(6))
         }
         emojis.forEach { emoji ->
-            row.addView(TextView(this).apply {
+            column.addView(TextView(this).apply {
                 text = emoji
                 textSize = 25f
                 gravity = Gravity.CENTER
+                isClickable = true
                 setOnClickListener {
                     val position = input.selectionStart.coerceAtLeast(0)
                     input.text.insert(position, emoji)
+                    input.setSelection((position + emoji.length).coerceAtMost(input.text.length))
                     input.requestFocus()
                 }
-            }, LinearLayout.LayoutParams(dp(44), dp(48)))
+            }, LinearLayout.LayoutParams(dp(52), dp(44)))
         }
-        strip.addView(row)
-        android.widget.PopupWindow(strip, -1, dp(60), true).apply {
-            isOutsideTouchable = true
+        scroll.addView(column)
+        return android.widget.PopupWindow(scroll, dp(64), dp(360), false).apply {
+            isOutsideTouchable = false
+            isFocusable = false
             setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
             elevation = dp(16).toFloat()
-            showAtLocation(window.decorView, Gravity.BOTTOM, 0, dp(145))
+            showAtLocation(window.decorView, Gravity.BOTTOM or Gravity.END, dp(12), dp(145))
         }
     }
 
@@ -4851,12 +4854,15 @@ class MainActivity : Activity() {
         val timer = txt("00:00", 12f, C.white, true).apply { gravity = Gravity.CENTER }
         activeChatRecordingTime = timer
         bar.addView(timer, LinearLayout.LayoutParams(dp(42), -2))
-        val delete = txt("🗑", 20f, 0xFFE53935.toInt(), true).apply {
+        val delete = txt("إلغاء 🗑", 13f, 0xFFE53935.toInt(), true).apply {
             gravity = Gravity.CENTER
-            visibility = View.GONE
+            isClickable = true
+            contentDescription = "إلغاء التسجيل وحذف الرسالة الصوتية"
+            setPadding(dp(5), 0, dp(5), 0)
+            setOnClickListener { activeChatMicButton?.let { cancelChatVoiceRecording(it) } }
         }
         activeChatRecordingCancelView = delete
-        bar.addView(delete, LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginStart = dp(5) })
+        bar.addView(delete, LinearLayout.LayoutParams(dp(68), dp(34)).apply { marginStart = dp(5) })
         activeChatRecordingBar = bar
         return bar
     }
@@ -4865,7 +4871,7 @@ class MainActivity : Activity() {
         voiceRecordingStartedAt = android.os.SystemClock.elapsedRealtime()
         activeChatRecordingBar?.visibility = View.VISIBLE
         activeChatComposerRow?.visibility = View.GONE
-        activeChatRecordingCancelView?.visibility = View.GONE
+        activeChatRecordingCancelView?.visibility = View.VISIBLE
         activeChatWaveform?.setActive(true)
         voiceUiRunnable?.let { handler.removeCallbacks(it) }
         val tick = object : Runnable {
@@ -4886,7 +4892,7 @@ class MainActivity : Activity() {
         voiceUiRunnable = null
         activeChatWaveform?.setActive(false)
         activeChatRecordingBar?.visibility = View.GONE
-        activeChatRecordingCancelView?.visibility = View.GONE
+        activeChatRecordingCancelView?.visibility = View.VISIBLE
         activeChatRecordingBar?.background = shape(if (C.darkMode) 0xFF263449.toInt() else 0xFFEAF5EF.toInt(), if (C.darkMode) 0xFF355C7D.toInt() else 0xFFC8E5D5.toInt(), 1)
         activeChatComposerRow?.visibility = View.VISIBLE
         voiceDeleteArmed = false
@@ -5641,7 +5647,15 @@ class MainActivity : Activity() {
                 } else false
             }
         }
-        emojiButton.setOnClickListener { showChatEmojiBar(input) }
+        emojiButton.setOnClickListener {
+            val open = emojiButton.tag as? android.widget.PopupWindow
+            if (open?.isShowing == true) {
+                open.dismiss()
+                emojiButton.tag = null
+            } else {
+                emojiButton.tag = showChatEmojiBar(input)
+            }
+        }
         composer.addView(input, LinearLayout.LayoutParams(0, dp(46), 1f))
         val attachButton = iconImage("ic_share", 25, 0xFF173B69.toInt()).apply {
             setPadding(dp(7), dp(7), dp(7), dp(7))
