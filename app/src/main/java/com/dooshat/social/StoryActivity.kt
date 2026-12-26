@@ -110,6 +110,7 @@ class StoryActivity : Activity() {
     private val audioHandler = Handler(Looper.getMainLooper())
     private var recordLimit: Runnable? = null
     private var closeAfterStoryViewer = false
+    private var publishingStory = false
     private fun playUiSound(kind: String) {
         if (!getSharedPreferences("dooshat_sound_settings", MODE_PRIVATE).getBoolean("enabled", true)) return
         val tone = android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, 70)
@@ -1916,9 +1917,11 @@ class StoryActivity : Activity() {
     }
 
     private fun save() {
+        if (publishingStory) return
         val uid = auth.currentUser?.uid ?: return
         if (mediaUri == null && mediaUrl.isNullOrBlank()) { toast("اختار صورة أو فيديو"); return }
         if (mediaType == "video" && coverUri == null && coverUrl.isNullOrBlank()) { showVideoPublishDialog(); return }
+        publishingStory = true
         val captionText = caption?.text?.toString()?.trim().orEmpty().take(1500)
         val overlayText = overlay?.getText()?.toString()?.trim().orEmpty().take(120)
         val visibility = when (privacy?.selectedItemPosition ?: 0) { 1 -> "friends"; 2 -> "private"; else -> "public" }
@@ -2090,6 +2093,7 @@ class StoryActivity : Activity() {
     }
 
     private fun recoverAfterPublishFailure(message: String) {
+        publishingStory = false
         saveStudioDraft()
         if (mediaType == "video" && mediaUri != null) {
             showPreview(mediaUri!!, true)
@@ -2129,11 +2133,10 @@ class StoryActivity : Activity() {
                 payload["likesCount"] = 0L; payload["viewsCount"] = 0L
                 db.collection("stories").add(payload).addOnSuccessListener { created ->
                     getSharedPreferences("story_studio_draft", MODE_PRIVATE).edit().clear().apply()
-                    closeAfterStoryViewer = true
+                    closeAfterStoryViewer = false
                     playUiSound("send")
                     toast("تم نشر الستوري")
-                    val publishedData = payload.toMutableMap().apply { put("createdAt", Timestamp.now()) }
-                    loadStorySequence(created.id, publishedData)
+                    finish()
                 }.addOnFailureListener { e ->
                     val detail = e.message ?: "Missing or insufficient permissions"
                     recoverAfterPublishFailure(
@@ -2170,43 +2173,108 @@ class StoryActivity : Activity() {
     }
 
     private fun upload(uri: Uri, kind: String): String {
-        val fileLength = if (uri.scheme == "file") File(uri.path.orEmpty()).length() else
-            try { contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L } catch (_: Exception) { -1L }
-        if (uri.scheme == "file" && fileLength == 0L) throw Exception("ملف الفيديو الناتج فارغ؛ أعد اختيار الفيديو")
-        if (fileLength > 100L * 1024L * 1024L) throw Exception("حجم الملف بعد الضغط ما زال أكبر من الحد المسموح (100 ميجابايت)")
-        val mime = contentResolver.getType(uri) ?: when (kind) { "image" -> "image/jpeg"; "video" -> "video/mp4"; else -> if (uri.toString().endsWith(".m4a")) "audio/mp4" else "audio/mpeg" }
+        val mime = contentResolver.getType(uri) ?: when (kind) {
+            "image" -> "image/jpeg"
+            "video" -> "video/mp4"
+            else -> if (uri.toString().endsWith(".m4a", true)) "audio/mp4" else "audio/mpeg"
+        }
         val resource = when (kind) { "image" -> "image"; "audio" -> "raw"; else -> "video" }
-        val boundary = "----DOOSHAT" + System.currentTimeMillis()
-        val conn = URL("https://api.cloudinary.com/v1_1/udivymfz/" + resource + "/upload").openConnection() as HttpURLConnection
-        conn.requestMethod = "POST"; conn.doOutput = true; conn.connectTimeout = 20000; conn.readTimeout = 120000
-        conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary)
-        conn.setChunkedStreamingMode(64 * 1024)
-        try {
-            conn.outputStream.buffered(64 * 1024).use { out ->
-                fun field(name: String, value: String) {
-                    out.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + name + "\"\r\n\r\n" + value + "\r\n").toByteArray(Charsets.UTF_8))
-                }
-                field("upload_preset", "dooshat_stories")
-                out.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"story_upload\"\r\nContent-Type: " + mime + "\r\n\r\n").toByteArray(Charsets.UTF_8))
-                val input = contentResolver.openInputStream(uri) ?: throw Exception("تعذر قراءة الملف")
-                input.buffered(64 * 1024).use { stream ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        val count = stream.read(buffer)
-                        if (count < 0) break
-                        out.write(buffer, 0, count)
+        var temporary: File? = null
+        val source = if (uri.scheme == "file") {
+            File(uri.path.orEmpty())
+        } else {
+            val extension = when (kind) { "image" -> ".jpg"; "video" -> ".mp4"; else -> ".bin" }
+            File(cacheDir, "dooshat_upload_${System.currentTimeMillis()}$extension").also { target ->
+                temporary = target
+                val input = contentResolver.openInputStream(uri) ?: throw Exception("تعذر قراءة ملف الوسائط من المعرض")
+                input.use { stream ->
+                    FileOutputStream(target).use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var total = 0L
+                        while (true) {
+                            val count = stream.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            if (total > 100L * 1024L * 1024L) throw Exception("حجم الملف أكبر من الحد المسموح (100 ميجابايت)")
+                            output.write(buffer, 0, count)
+                        }
                     }
                 }
-                out.write(("\r\n--" + boundary + "--\r\n").toByteArray(Charsets.UTF_8))
-                out.flush()
             }
-            val code = conn.responseCode
-            val response = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
-            if (code !in 200..299) throw Exception("Cloudinary HTTP " + code + ": " + response.take(150))
-            return org.json.JSONObject(response).optString("secure_url").takeIf { it.isNotBlank() } ?: throw Exception("لم يرجع رابط الملف")
-        } finally {
-            conn.disconnect()
         }
+        try {
+            if (!source.exists() || source.length() <= 0L) throw Exception("ملف الوسائط فارغ؛ اختار الملف مرة أخرى")
+            if (source.length() > 100L * 1024L * 1024L) throw Exception("حجم الملف أكبر من الحد المسموح (100 ميجابايت)")
+            return uploadFileToCloudinary(source, resource, mime)
+        } finally {
+            try { temporary?.delete() } catch (_: Exception) {}
+        }
+    }
+
+    private fun uploadFileToCloudinary(file: File, resource: String, mime: String): String {
+        val boundary = "----DOOSHAT" + System.currentTimeMillis()
+        val prefix = ("--$boundary\\r\\n" +
+            "Content-Disposition: form-data; name=\\"upload_preset\\"\\r\\n\\r\\n" +
+            "dooshat_stories\\r\\n" +
+            "--$boundary\\r\\n" +
+            "Content-Disposition: form-data; name=\\"file\\"; filename=\\"story_upload\\"\\r\\n" +
+            "Content-Type: $mime\\r\\n\\r\\n").toByteArray(Charsets.UTF_8)
+        val suffix = ("\\r\\n--$boundary--\\r\\n").toByteArray(Charsets.UTF_8)
+        val totalLength = prefix.size.toLong() + file.length() + suffix.size.toLong()
+        var lastError: Exception? = null
+
+        for (attempt in 0..2) {
+            val conn = URL("https://api.cloudinary.com/v1_1/udivymfz/$resource/upload")
+                .openConnection() as HttpURLConnection
+            try {
+                conn.requestMethod = "POST"
+                conn.doOutput = true
+                conn.connectTimeout = 45000
+                conn.readTimeout = 300000
+                conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+                conn.setRequestProperty("Accept", "application/json")
+                conn.setFixedLengthStreamingMode(totalLength)
+                conn.outputStream.buffered(64 * 1024).use { out ->
+                    out.write(prefix)
+                    file.inputStream().buffered(64 * 1024).use { input ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            out.write(buffer, 0, count)
+                        }
+                    }
+                    out.write(suffix)
+                    out.flush()
+                }
+                val code = conn.responseCode
+                val response = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                if (code !in 200..299) {
+                    val detail = try {
+                        org.json.JSONObject(response).optJSONObject("error")?.optString("message")
+                            ?.takeIf { it.isNotBlank() } ?: response.take(220)
+                    } catch (_: Exception) { response.take(220) }
+                    val failure = Exception("Cloudinary HTTP $code: " + if (detail.isBlank()) "رفض التخزين الطلب" else detail)
+                    if ((code == 408 || code == 429 || code >= 500) && attempt < 2) {
+                        lastError = failure
+                        Thread.sleep(900L * (attempt + 1))
+                        continue
+                    }
+                    throw failure
+                }
+                return org.json.JSONObject(response).optString("secure_url")
+                    .takeIf { it.startsWith("https://") }
+                    ?: throw Exception("Cloudinary لم يرجع رابطًا صالحًا للملف")
+            } catch (e: java.io.IOException) {
+                lastError = e
+                if (attempt >= 2) throw Exception("تعذر الاتصال بـ Cloudinary بعد 3 محاولات: " + (e.message ?: "انقطع الاتصال"), e)
+                Thread.sleep(900L * (attempt + 1))
+            } finally {
+                conn.disconnect()
+            }
+        }
+        throw lastError ?: Exception("فشل رفع الملف إلى Cloudinary")
     }
 
     private fun viewer(
