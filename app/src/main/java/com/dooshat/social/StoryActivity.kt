@@ -2861,7 +2861,7 @@ class StoryActivity : Activity() {
                 .setMessage("هل أنت متأكد إنك عايز تحذف الستوري نهائيًا؟")
                 .setNegativeButton("إلغاء", null)
                 .setPositiveButton("حذف") { _, _ ->
-                    db.collection("stories").document(id).update("expiresAt", Timestamp.now())
+                    db.collection("stories").document(id).update(mapOf("expiresAt" to Timestamp.now(), "updatedAt" to FieldValue.serverTimestamp()))
                         .addOnSuccessListener { toast("تم طلب حذف الستوري وسيتم حذف ملفها من التخزين تلقائيًا"); dashboard() }
                         .addOnFailureListener { toast("تعذر طلب حذف الستوري") }
                 }.show()
