@@ -2076,19 +2076,20 @@ class StoryActivity : Activity() {
                     override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                         storyTransformer = null
                         if (output.exists() && output.length() > 0L) onReady(output)
-                        else toast("تعذر تجهيز ملف فيديو الستوري")
+                        else recoverAfterPublishFailure("تعذر تجهيز ملف فيديو الستوري")
                     }
 
                     override fun onError(composition: Composition, exportResult: ExportResult, exportException: androidx.media3.transformer.ExportException) {
                         storyTransformer = null
-                        toast("فشل تحويل الستوري إلى MP4: " + (exportException.message ?: "صيغة الوسائط غير مدعومة"))
+                        output.delete()
+                        recoverAfterPublishFailure("فشل تحويل الستوري إلى MP4: " + (exportException.message ?: "صيغة الوسائط غير مدعومة"))
                     }
                 })
                 .build()
             storyTransformer?.start(composition, output.absolutePath)
         } catch (e: Exception) {
             storyTransformer = null
-            toast("تعذر تجهيز فيديو الستوري: " + (e.message ?: "خطأ في الوسائط"))
+            recoverAfterPublishFailure("تعذر تجهيز فيديو الستوري: " + (e.message ?: "خطأ في الوسائط"))
         }
     }
 
