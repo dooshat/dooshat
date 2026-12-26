@@ -1091,9 +1091,9 @@ class MainActivity : Activity() {
         root.addView(txt("أهلاً بيك في DOOSHAT", 23f, C.white, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(8)) })
         root.addView(txt("سجّل دخولك للمتابعة", 14f, C.silver).apply { gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(22)) })
         val identity = EditText(this).apply {
-            typeface = dooshatSymbolTypeface hint = "اسم المستخدم أو البريد الإلكتروني"; textSize = 14f; setSingleLine(true); inputType = android.text.InputType.TYPE_CLASS_TEXT; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(14), 0, dp(14), 0) }
+            typeface = dooshatSymbolTypeface; hint = "اسم المستخدم أو البريد الإلكتروني"; textSize = 14f; setSingleLine(true); inputType = android.text.InputType.TYPE_CLASS_TEXT; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(14), 0, dp(14), 0) }
         val password = EditText(this).apply {
-            typeface = dooshatSymbolTypeface hint = "كلمة المرور"; textSize = 14f; setSingleLine(true); inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(14), 0, dp(14), 0) }
+            typeface = dooshatSymbolTypeface; hint = "كلمة المرور"; textSize = 14f; setSingleLine(true); inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(14), 0, dp(14), 0) }
         root.addView(identity, LinearLayout.LayoutParams(-1, dp(54)))
         root.addView(password, LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(10) })
         val rememberMe = CheckBox(this).apply {
@@ -1170,7 +1170,7 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(22), dp(28), dp(22), dp(22)); setBackgroundColor(C.bg) }
         root.addView(txt("إنشاء حساب بالبريد", 23f, C.white, true))
         fun field(h: String, type: Int) = EditText(this).apply {
-            typeface = dooshatSymbolTypeface hint = h; inputType = type; setSingleLine(true); textSize = 14f; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), 0, dp(12), 0) }
+            typeface = dooshatSymbolTypeface; hint = h; inputType = type; setSingleLine(true); textSize = 14f; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), 0, dp(12), 0) }
         val email = field("البريد الإلكتروني", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
         val pass = field("كلمة المرور (6 أحرف على الأقل)", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
         val confirm = field("تأكيد كلمة المرور", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
@@ -2027,7 +2027,7 @@ class MainActivity : Activity() {
         })
         root.addView(txt("إنشاء ملفك الشخصي", 23f, C.white, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(16), 0, dp(18)) })
         fun field(label: String): EditText = EditText(this).apply {
-            typeface = dooshatSymbolTypeface hint = label; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), 0, dp(12), 0); textSize = 14f }
+            typeface = dooshatSymbolTypeface; hint = label; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), 0, dp(12), 0); textSize = 14f }
         val name = field("اسمك الظاهر")
         val handle = field("اسم المستخدم بالإنجليزية")
         pendingGoogleUsername?.let { saved ->
@@ -2404,12 +2404,14 @@ class MainActivity : Activity() {
         val strip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val horizontal = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(strip) }
         var ownPlaceholder: FrameLayout? = null
-        fun storyBubble(title: String, storyId: String?, own: Boolean, mediaUrl: String? = null) {
+
+        fun storyBubble(title: String, storyId: String?, own: Boolean, mediaUrl: String? = null, ownerUid: String? = null) {
             val tile = FrameLayout(this).apply {
-                background = if (own) GradientDrawable().apply {
-                    setColor(if (C.darkMode) 0xFF26352F.toInt() else 0xFFE4EDE6.toInt())
-                    cornerRadius = dp(14).toFloat()
-                } else null
+                background = GradientDrawable().apply {
+                    setColor(if (own && storyId == null) Color.BLACK else if (C.darkMode) 0xFF263545.toInt() else 0xFFE4EAF0.toInt())
+                    cornerRadius = dp(18).toFloat()
+                    setStroke(dp(1), if (own && storyId == null) 0xFF333333.toInt() else 0x22334455)
+                }
                 clipToOutline = true
                 setOnClickListener {
                     if (storyId == null) startActivity(Intent(this@MainActivity, StoryActivity::class.java))
@@ -2417,69 +2419,86 @@ class MainActivity : Activity() {
                 }
             }
             if (own && storyId == null) ownPlaceholder = tile
-            if (own && storyId != null) {
-                val addStory = TextView(this).apply {
-                    text = "+"
-                    textSize = 25f
-                    gravity = Gravity.CENTER
-                    setTextColor(Color.WHITE)
-                    background = GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL
-                        setColor(0xFF2386CF.toInt())
-                        setStroke(dp(2), Color.WHITE)
-                    }
-                    elevation = dp(5).toFloat()
-                    contentDescription = "إضافة ستوري جديدة"
-                    setOnClickListener {
-                        startActivity(Intent(this@MainActivity, StoryActivity::class.java))
-                    }
-                }
-                tile.addView(addStory, FrameLayout.LayoutParams(dp(42), dp(42), Gravity.BOTTOM or Gravity.START).apply {
-                    marginStart = dp(10); bottomMargin = dp(10)
-                })
-            }
+
             if (!mediaUrl.isNullOrBlank()) {
-                val photo = ImageView(this).apply {
+                val cover = ImageView(this).apply {
                     scaleType = ImageView.ScaleType.CENTER_CROP
-                    setBackgroundColor(if (C.darkMode) 0xFF26352F.toInt() else 0xFFE4E0D6.toInt())
+                    setBackgroundColor(0xFF202020.toInt())
                 }
-                tile.addView(photo, FrameLayout.LayoutParams(-1, -1))
+                tile.addView(cover, FrameLayout.LayoutParams(-1, -1))
                 Thread {
                     try {
                         val bitmap = URL(mediaUrl).openStream().use { BitmapFactory.decodeStream(it) }
-                        if (bitmap != null) runOnUiThread { if (!isFinishing && photo.parent != null) photo.setImageBitmap(bitmap) }
+                        if (bitmap != null) runOnUiThread { if (!isFinishing && cover.parent != null) cover.setImageBitmap(bitmap) }
                     } catch (_: Exception) {}
                 }.start()
-                tile.addView(View(this).apply { setBackgroundColor(0x66000000) },
-                    FrameLayout.LayoutParams(-1, dp(48), Gravity.BOTTOM))
-                tile.addView(TextView(this).apply {
-                    text = if (own) "＋ قصتك" else title
-                    textSize = 12f
-                    gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                tile.addView(View(this).apply {
+                    background = android.graphics.drawable.GradientDrawable(
+                        android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                        intArrayOf(0x99000000.toInt(), 0x00000000, 0x77000000)
+                    )
+                }, FrameLayout.LayoutParams(-1, -1))
+                val header = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(8), dp(9), dp(7), dp(6))
+                    layoutDirection = View.LAYOUT_DIRECTION_LTR
+                }
+                val avatar = ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFF263545.toInt()); setStroke(dp(1), Color.WHITE) }
+                    clipToOutline = true
+                    setImageResource(brandLogoResource())
+                }
+                header.addView(avatar, LinearLayout.LayoutParams(dp(30), dp(30)))
+                header.addView(TextView(this).apply {
+                    text = if (own) "قصتك" else title
+                    textSize = 11f
                     setTextColor(Color.WHITE)
-                    maxLines = 2
-                    setPadding(dp(5), dp(5), dp(5), dp(9))
                     typeface = Typeface.DEFAULT_BOLD
-                }, FrameLayout.LayoutParams(-1, dp(48), Gravity.BOTTOM))
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    setShadowLayer(3f, 1f, 1f, Color.BLACK)
+                    setPadding(dp(6), 0, 0, 0)
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+                tile.addView(header, FrameLayout.LayoutParams(-1, dp(52), Gravity.TOP))
+                if (!ownerUid.isNullOrBlank()) {
+                    db.collection("users").document(ownerUid).get().addOnSuccessListener { profile ->
+                        decodeProfileImage(profile.getString("photoData"))?.let { avatar.setImageBitmap(it) }
+                    }
+                }
+                if (own) {
+                    val add = TextView(this).apply {
+                        text = "+"
+                        textSize = 24f
+                        gravity = Gravity.CENTER
+                        setTextColor(Color.WHITE)
+                        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFF2386CF.toInt()); setStroke(dp(2), Color.WHITE) }
+                        elevation = dp(4).toFloat()
+                        contentDescription = "إضافة ستوري"
+                        setOnClickListener { startActivity(Intent(this@MainActivity, StoryActivity::class.java)) }
+                    }
+                    tile.addView(add, FrameLayout.LayoutParams(dp(38), dp(38), Gravity.BOTTOM or Gravity.START).apply { marginStart = dp(9); bottomMargin = dp(9) })
+                }
             } else {
                 tile.addView(TextView(this).apply {
-                    text = if (own) "＋\nإنشاء ستوري" else title
-                    textSize = if (own) 15f else 13f
+                    text = if (own) "إضافة\nستوري" else ""
+                    textSize = 15f
                     gravity = Gravity.CENTER
-                    setTextColor(if (own) 0xFF3D5948.toInt() else C.white)
-                    maxLines = 2
+                    setTextColor(Color.WHITE)
                     typeface = Typeface.DEFAULT_BOLD
                 }, FrameLayout.LayoutParams(-1, -1))
             }
-            strip.addView(tile, LinearLayout.LayoutParams(dp(148), dp(204)).apply {
-                marginStart = dp(5); marginEnd = dp(5)
-            })
+            val params = LinearLayout.LayoutParams(dp(148), dp(204)).apply { marginStart = dp(5); marginEnd = dp(5) }
+            if (own) strip.addView(tile, 0, params) else strip.addView(tile, params)
         }
+
         storyBubble("قصتك", null, true)
         card.addView(horizontal)
         card.addView(action("إدارة القصص وإنشاء ستوري") {
             startActivity(Intent(this, StoryActivity::class.java))
         }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
+
         val uid = auth.currentUser?.uid
         if (uid != null) {
             val seenOwners = mutableSetOf<String>()
@@ -2487,15 +2506,17 @@ class MainActivity : Activity() {
                 snapshot.documents.sortedByDescending { it.getTimestamp("createdAt")?.toDate()?.time ?: 0L }.forEach { doc ->
                     val expiry = doc.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
                     val owner = doc.getString("ownerUid") ?: return@forEach
-                    if (expiry <= System.currentTimeMillis()) return@forEach
+                    if (expiry <= System.currentTimeMillis() || !seenOwners.add(owner)) return@forEach
+                    val cover = doc.getString("thumbnailUrl")
+                        ?: doc.getString("coverUrl")
+                        ?: doc.getString("coverImageUrl")
+                        ?: if (doc.getString("mediaType") == "image") doc.getString("mediaUrl") else null
                     if (owner == uid) {
-                        if (seenOwners.add(owner)) {
-                            ownPlaceholder?.let { strip.removeView(it) }
-                            ownPlaceholder = null
-                            storyBubble("قصتك", doc.id, true, doc.getString("thumbnailUrl") ?: doc.getString("coverUrl") ?: doc.getString("coverImageUrl") ?: if (doc.getString("mediaType") == "image") doc.getString("mediaUrl") else null)
-                        }
-                    } else if (seenOwners.add(owner)) {
-                        storyBubble(doc.getString("authorName") ?: "صديق", doc.id, false, doc.getString("thumbnailUrl") ?: doc.getString("coverUrl") ?: doc.getString("coverImageUrl") ?: if (doc.getString("mediaType") == "image") doc.getString("mediaUrl") else null)
+                        ownPlaceholder?.let { strip.removeView(it) }
+                        ownPlaceholder = null
+                        storyBubble("قصتك", doc.id, true, cover, owner)
+                    } else {
+                        storyBubble(doc.getString("authorName") ?: "صديق", doc.id, false, cover, owner)
                     }
                 }
             }
@@ -2984,7 +3005,7 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this); scroll.addView(list)
         content.addView(scroll, LinearLayout.LayoutParams(-1, dp(220)))
         val input = EditText(this).apply {
-            typeface = dooshatSymbolTypeface hint = "اكتب تعليقك..."; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFCBD5E1.toInt(), 1); setPadding(dp(12), dp(8), dp(12), dp(8)) }
+            typeface = dooshatSymbolTypeface; hint = "اكتب تعليقك..."; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFCBD5E1.toInt(), 1); setPadding(dp(12), dp(8), dp(12), dp(8)) }
         val commentComposer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         commentComposer.addView(input, LinearLayout.LayoutParams(0, dp(48), 1f))
         commentComposer.addView(dooshatCharacterKey(input), LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginStart = dp(6) })
@@ -3579,7 +3600,7 @@ class MainActivity : Activity() {
 
     private fun renameGroup(groupId: String, oldName: String) {
         val input = EditText(this).apply {
-            typeface = dooshatSymbolTypeface setText(oldName); setSingleLine(true); setTextColor(C.white); setHintTextColor(C.muted) }
+            typeface = dooshatSymbolTypeface; setText(oldName); setSingleLine(true); setTextColor(C.white); setHintTextColor(C.muted) }
         android.app.AlertDialog.Builder(this).setTitle("اسم المجموعة").setView(input)
             .setNegativeButton("إلغاء", null)
             .setPositiveButton("حفظ") { _, _ ->
@@ -5873,9 +5894,9 @@ class MainActivity : Activity() {
             root.addView(txt("إعدادات الملف الشخصي", 23f, C.white, true))
             root.addView(txt("حدّث بياناتك وصورك بالشكل اللي يناسبك", 13f, C.silver).apply { setPadding(0, dp(5), 0, dp(8)) })
             val name = EditText(this).apply {
-            typeface = dooshatSymbolTypeface setText(doc.getString("displayName") ?: ""); hint = "الاسم الظاهر"; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), 0, dp(12), 0) }
+            typeface = dooshatSymbolTypeface; setText(doc.getString("displayName") ?: ""); hint = "الاسم الظاهر"; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), 0, dp(12), 0) }
             val bio = EditText(this).apply {
-            typeface = dooshatSymbolTypeface setText(doc.getString("bio") ?: ""); hint = "نبذة عنك"; minLines = 3; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), dp(10), dp(12), dp(10)) }
+            typeface = dooshatSymbolTypeface; setText(doc.getString("bio") ?: ""); hint = "نبذة عنك"; minLines = 3; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), dp(10), dp(12), dp(10)) }
             root.addView(name, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(16) })
             root.addView(bio, LinearLayout.LayoutParams(-1, dp(100)).apply { topMargin = dp(10) })
             val photoPreview = ImageView(this).apply {
