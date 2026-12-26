@@ -4720,6 +4720,37 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun sendFriendPushNotificationViaAppsScript(
+        user: com.google.firebase.auth.FirebaseUser,
+        requestId: String,
+        eventType: String
+    ) {
+        user.getIdToken(false).addOnSuccessListener { tokenResult ->
+            val idToken = tokenResult.token ?: return@addOnSuccessListener
+            Thread {
+                var connection: HttpURLConnection? = null
+                try {
+                    val endpoint = "https://script.google.com/macros/s/AKfycby_Y7OsvHr0f1Vv7EPE6LNQn8dcCL6uc2rUS7zk2fApVY197QluFVAflGF315bMTmNAfw/exec"
+                    connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"; connectTimeout = 15000; readTimeout = 20000
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    }
+                    val payload = JSONObject().put("action", "friend_event").put("idToken", idToken)
+                        .put("requestId", requestId).put("eventType", eventType).toString()
+                    connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                    val status = connection.responseCode
+                    if (status !in 200..299) {
+                        val response = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                        android.util.Log.e("DOOSHAT_PUSH", "Friend notification failed ($status): $response")
+                    }
+                } catch (e: Exception) {
+                    android.util.Log.e("DOOSHAT_PUSH", "Friend notification request failed", e)
+                } finally { connection?.disconnect() }
+            }.start()
+        }.addOnFailureListener { android.util.Log.e("DOOSHAT_PUSH", "Could not get Firebase ID token for friend notification", it) }
+    }
+
     private fun sendChatPayload(chatId: String, recipientUid: String, text: String, extra: Map<String, Any>, done: (() -> Unit)? = null) {
         val user = auth.currentUser
         if (user == null || !hasRealSignIn(user)) {
@@ -5871,6 +5902,7 @@ class MainActivity : Activity() {
                     "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
                 )
                 ref.set(data).addOnSuccessListener {
+                    sendFriendPushNotificationViaAppsScript(sender, requestId, "friend_request")
                     toast("تم إرسال طلب الصداقة")
                     onUpdated?.invoke()
                 }.addOnFailureListener { toast("تعذر إرسال الطلب. يلزم تحديث قواعد Firestore") }
