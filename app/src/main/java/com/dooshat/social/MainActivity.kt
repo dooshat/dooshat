@@ -136,6 +136,7 @@ class MainActivity : Activity() {
     private var presenceRunnable: Runnable? = null
     private var presenceUid: String? = null
     private val screenStack = java.util.ArrayDeque<View>()
+    private var exitWatchFullscreen: (() -> Boolean)? = null
     private var pendingProfileImageField: String? = null
     private var pendingSignupPhotoData: String? = null
     private var pendingSignupFullPhotoData: String? = null
@@ -265,6 +266,7 @@ class MainActivity : Activity() {
 
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
+        if (exitWatchFullscreen?.invoke() == true) return
         val visibleRoot = findViewById<FrameLayout>(android.R.id.content)?.getChildAt(0)
         if (visibleRoot?.tag == "dooshat_home_root") {
             showExitConfirmation()
@@ -7559,6 +7561,13 @@ class MainActivity : Activity() {
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFF29475F.toInt()) }
         }
         topLine.addView(refresh, LinearLayout.LayoutParams(dp(42), dp(42)))
+        val fullScreenButton = TextView(this).apply {
+            text = "⛶"; textSize = 23f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFF29475F.toInt()) }
+            visibility = View.GONE
+            contentDescription = "تكبير TikTok لملء الشاشة"
+        }
+        topLine.addView(fullScreenButton, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginStart = dp(7) })
         header.addView(topLine)
         val intro = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -7628,7 +7637,9 @@ class MainActivity : Activity() {
             }
         }
         fun loadPlatform(index: Int, query: String? = null) {
+            if (isTikTokFullscreen) leaveTikTokFullscreen()
             selected = index
+            fullScreenButton.visibility = if (index == 2) View.VISIBLE else View.GONE
             categoryRow.removeAllViews()
             platforms.forEachIndexed { i, platform ->
                 val chip = TextView(this).apply {
@@ -7659,9 +7670,91 @@ class MainActivity : Activity() {
         }
         refresh.setOnClickListener { web.reload() }
         root.addView(web, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(txt("بعض المنصات قد تقيّد التصفح العام أو تطلب تسجيل دخول حسب البلد والمحتوى.", 10f, C.muted).apply {
+        val footer = txt("بعض المنصات قد تقيّد التصفح العام أو تطلب تسجيل دخول حسب البلد والمحتوى.", 10f, C.muted).apply {
             gravity = Gravity.CENTER; setPadding(dp(10), dp(5), dp(10), dp(5))
-        }, LinearLayout.LayoutParams(-1, dp(28)))
+        }
+        root.addView(footer, LinearLayout.LayoutParams(-1, dp(28)))
+
+        var isTikTokFullscreen = false
+        var fullscreenBar: LinearLayout? = null
+        var savedSystemUiVisibility = window.decorView.systemUiVisibility
+
+        fun leaveTikTokFullscreen() {
+            if (!isTikTokFullscreen) return
+            isTikTokFullscreen = false
+            fullscreenBar?.let { root.removeView(it) }
+            fullscreenBar = null
+            header.visibility = View.VISIBLE
+            searchRow.visibility = View.VISIBLE
+            categoryScroll.visibility = View.VISIBLE
+            footer.visibility = View.VISIBLE
+            fullScreenButton.text = "⛶"
+            window.decorView.systemUiVisibility = savedSystemUiVisibility
+            exitWatchFullscreen = null
+        }
+
+        fun enterTikTokFullscreen() {
+            if (isTikTokFullscreen || selected != 2) return
+            isTikTokFullscreen = true
+            savedSystemUiVisibility = window.decorView.systemUiVisibility
+            header.visibility = View.GONE
+            searchRow.visibility = View.GONE
+            categoryScroll.visibility = View.GONE
+            footer.visibility = View.GONE
+
+            val compactBar = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(5), dp(12), dp(5))
+                background = GradientDrawable().apply {
+                    setColor(if (C.darkMode) 0xFF142638.toInt() else 0xFF142D43.toInt())
+                    cornerRadius = dp(18).toFloat()
+                }
+                elevation = dp(7).toFloat()
+            }
+            val homeButton = TextView(this).apply {
+                text = "⌂"; textSize = 24f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFF29475F.toInt()) }
+                contentDescription = "العودة إلى الصفحة الرئيسية"
+                setOnClickListener {
+                    leaveTikTokFullscreen()
+                    screenStack.clear()
+                    home()
+                }
+            }
+            compactBar.addView(homeButton, LinearLayout.LayoutParams(dp(42), dp(42)))
+            compactBar.addView(txt("DOOSHAT  •  TikTok", 13f, Color.WHITE, true),
+                LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(12) })
+            val exitButton = TextView(this).apply {
+                text = "⤢"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFF29475F.toInt()) }
+                contentDescription = "إغلاق وضع ملء الشاشة"
+                setOnClickListener { leaveTikTokFullscreen() }
+            }
+            compactBar.addView(exitButton, LinearLayout.LayoutParams(dp(42), dp(42)))
+            fullscreenBar = compactBar
+            root.addView(compactBar, 0, LinearLayout.LayoutParams(-1, dp(54)).apply {
+                setMargins(dp(8), dp(6), dp(8), dp(5))
+            })
+            window.decorView.systemUiVisibility =
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            fullScreenButton.text = "⤢"
+            exitWatchFullscreen = {
+                if (isTikTokFullscreen) {
+                    leaveTikTokFullscreen()
+                    true
+                } else false
+            }
+        }
+
+        fullScreenButton.setOnClickListener {
+            if (isTikTokFullscreen) leaveTikTokFullscreen() else enterTikTokFullscreen()
+        }
         showScreen(root)
         loadPlatform(0)
     }
