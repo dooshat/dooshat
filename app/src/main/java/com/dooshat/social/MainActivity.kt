@@ -2788,7 +2788,7 @@ class MainActivity : Activity() {
             }
             val video = android.widget.VideoView(this).apply {
                 setBackgroundColor(Color.BLACK)
-                visibility = View.GONE
+                this.visibility = View.GONE
                 setOnPreparedListener { player -> player.isLooping = true; player.setVolume(0f, 0f); start() }
                 setOnClickListener { if (isPlaying) pause() else start() }
                 setOnCompletionListener { seekTo(0); start() }
