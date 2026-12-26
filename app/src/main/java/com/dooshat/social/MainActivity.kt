@@ -7504,6 +7504,7 @@ class MainActivity : Activity() {
             isFocusable = true
             contentDescription = when (symbol) {
                 "⚙" -> "الإعدادات"
+                "♧" -> "الإشعارات"
                 "♟" -> "الأصدقاء"
                 "⌕" -> "بحث"
                 else -> symbol
