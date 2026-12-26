@@ -5381,7 +5381,8 @@ class MainActivity : Activity() {
                             if (initialMessageSnapshot) initialMessageSnapshot = false
                             else if (snapshot.documentChanges.any { change ->
                                 change.type == com.google.firebase.firestore.DocumentChange.Type.ADDED &&
-                                    change.document.getString("senderUid") != current.uid
+                                    change.document.getString("senderUid") != current.uid &&
+                                    change.document.getString("mediaType") != "call"
                             }) playUiSound("receive")
                         }
                         messages.removeAllViews()
