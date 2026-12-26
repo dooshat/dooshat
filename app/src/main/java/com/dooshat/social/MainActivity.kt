@@ -2956,7 +2956,7 @@ class MainActivity : Activity() {
             setColor(if (C.darkMode) 0xFF28669A.toInt() else 0xFF287FC0.toInt())
             setStroke(dp(1), if (C.darkMode) 0xFF5795C5.toInt() else 0xFF1D6EA8.toInt())
         }
-        sendComment.setTextColor(Color.WHITE)
+        (sendComment as TextView).setTextColor(Color.WHITE)
         sendComment.setPadding(dp(12), 0, dp(12), 0)
         commentRow.addView(sendComment, LinearLayout.LayoutParams(dp(82), dp(44)).apply { marginStart = dp(8) })
         commentsPanel.addView(commentRow, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(4) })
@@ -7333,7 +7333,7 @@ class MainActivity : Activity() {
             setColor(if (C.darkMode) 0xFF28669A.toInt() else 0xFF287FC0.toInt())
             setStroke(dp(1), if (C.darkMode) 0xFF5795C5.toInt() else 0xFF1D6EA8.toInt())
         }
-        sendImageComment.setTextColor(Color.WHITE)
+        (sendImageComment as TextView).setTextColor(Color.WHITE)
         sendImageComment.setPadding(dp(12), 0, dp(12), 0)
         commentRow.addView(sendImageComment, LinearLayout.LayoutParams(dp(82), dp(46)).apply { marginStart = dp(8) })
         root.addView(commentRow, LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(8) })
