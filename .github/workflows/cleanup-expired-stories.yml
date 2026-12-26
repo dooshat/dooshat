@@ -1,0 +1,35 @@
+name: Clean expired DOOSHAT stories
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dooshat-story-cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install cleanup dependencies
+        run: npm install --prefix /tmp/dooshat-story-cleanup firebase-admin cloudinary
+
+      - name: Delete expired story media and records
+        env:
+          NODE_PATH: /tmp/dooshat-story-cleanup/node_modules
+          DOOSHAT_FIREBASE_SERVICE_ACCOUNT: \${{ secrets.DOOSHAT_FIREBASE_SERVICE_ACCOUNT }}
+          DOOSHAT_CLOUDINARY_API_KEY: \${{ secrets.DOOSHAT_CLOUDINARY_API_KEY }}
+          DOOSHAT_CLOUDINARY_API_SECRET: \${{ secrets.DOOSHAT_CLOUDINARY_API_SECRET }}
+          DOOSHAT_CLOUDINARY_CLOUD_NAME: udivymfz
+        run: node scripts/cleanup-expired-stories.cjs
