@@ -48,4 +48,4 @@ The cleanup queries Firestore stories with `expiresAt` at or before the current 
 
 ## Important: publish the updated Firestore rules
 
-The Android app repository's root `firestore.rules` file was updated to allow the story `durationMs` field and its edit updates. Those rules do not go live just because the file was committed to GitHub. Open Firebase Console → Firestore Database → Rules, replace the rules with the current root `firestore.rules`, then click **Publish**. Until this is published, Firebase can continue rejecting new stories with `PERMISSION_DENIED`.
+The Android app repository's root `firestore.rules` file includes the current story permissions and the private per-user notification feed rules. Those rules do not go live just because the file was committed to GitHub. Open Firebase Console → Firestore Database → Rules, replace the rules with the current root `firestore.rules`, then click **Publish**. Until this is published, Firebase can reject new stories or notification-feed reads/updates with `PERMISSION_DENIED`.
