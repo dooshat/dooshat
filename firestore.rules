@@ -53,6 +53,12 @@ service cloud.firestore {
         && request.resource.data.accountStatus in ['active', 'suspended']
         && request.resource.data.accountStatusUpdatedBy == request.auth.uid;
       allow delete: if isAdmin();
+
+      // إشعارات الحساب: القراءة والتحديث والحذف لصاحب الحساب فقط؛ الإنشاء يتم من بوابة الإشعارات الموثوقة.
+      match /notifications/{notificationId} {
+        allow read, update, delete: if request.auth != null && request.auth.uid == userId;
+        allow create: if false;
+      }
     }
 
     // رموز أجهزة المستخدم لإشعارات FCM.
