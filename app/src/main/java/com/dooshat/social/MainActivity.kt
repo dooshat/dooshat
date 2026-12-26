@@ -7515,6 +7515,157 @@ class MainActivity : Activity() {
         root.post { prepareNext() }
     }
 
+    private data class WatchPlatform(val title: String, val subtitle: String, val icon: String, val homeUrl: String, val searchUrl: (String) -> String)
+
+    private fun watchDiscoverScreen() {
+        val platforms = listOf(
+            WatchPlatform("YouTube", "الفيديوهات الرائجة", "▶", "https://m.youtube.com/feed/trending") { "https://m.youtube.com/results?search_query=${android.net.Uri.encode(it)}" },
+            WatchPlatform("Shorts", "مقاطع قصيرة", "▣", "https://m.youtube.com/shorts") { "https://m.youtube.com/results?search_query=${android.net.Uri.encode(it)}+shorts" },
+            WatchPlatform("TikTok", "اكتشف المقاطع", "♪", "https://www.tiktok.com/explore") { "https://www.tiktok.com/search?q=${android.net.Uri.encode(it)}" },
+            WatchPlatform("Facebook Watch", "فيديوهات عامة", "f", "https://m.facebook.com/watch/") { "https://m.facebook.com/watch/search/?q=${android.net.Uri.encode(it)}" },
+            WatchPlatform("Instagram Reels", "ريلز عامة", "◎", "https://www.instagram.com/reels/") { "https://www.instagram.com/explore/search/keyword/?q=${android.net.Uri.encode(it)}" },
+            WatchPlatform("Vimeo", "أفلام ومقاطع", "V", "https://vimeo.com/watch") { "https://vimeo.com/search?q=${android.net.Uri.encode(it)}" },
+            WatchPlatform("Dailymotion", "فيديوهات متنوعة", "D", "https://www.dailymotion.com/") { "https://www.dailymotion.com/search/${android.net.Uri.encode(it)}/videos" },
+            WatchPlatform("Spotlight", "مقاطع قصيرة", "✦", "https://www.snapchat.com/spotlight") { "https://www.snapchat.com/spotlight" }
+        )
+        var selected = 0
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(C.bg)
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            background = GradientDrawable().apply {
+                setColor(if (C.darkMode) 0xFF17283A.toInt() else 0xFF142D43.toInt())
+                cornerRadii = floatArrayOf(0f,0f,0f,0f,dp(28).toFloat(),dp(28).toFloat(),dp(28).toFloat(),dp(28).toFloat())
+            }
+        }
+        val topLine = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val back = TextView(this).apply {
+            text = "‹"; textSize = 34f; gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFF29475F.toInt()) }
+            setOnClickListener { if (screenStack.isNotEmpty()) { val previous = screenStack.removeLast(); showScreen(previous, false) } else home() }
+        }
+        topLine.addView(back, LinearLayout.LayoutParams(dp(42), dp(42)))
+        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12),0,0,0) }
+        brand.addView(txt("DOOSHAT WATCH", 19f, Color.WHITE, true))
+        brand.addView(txt("كل الفيديوهات في مكان واحد", 11f, 0xFFB9D0DF.toInt()))
+        topLine.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        val refresh = TextView(this).apply {
+            text = "↻"; textSize = 24f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFF29475F.toInt()) }
+        }
+        topLine.addView(refresh, LinearLayout.LayoutParams(dp(42), dp(42)))
+        header.addView(topLine)
+        val intro = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = GradientDrawable().apply {
+                setColor(0xFF24445A.toInt()); cornerRadius = dp(22).toFloat()
+                setStroke(dp(1), 0xFF42677D.toInt())
+            }
+        }
+        intro.addView(txt("اكتشف، شغّل، وكمّل تصفّح", 17f, Color.WHITE, true))
+        intro.addView(txt("تصفّح المحتوى العام داخل DOOSHAT من غير ما تحتاج تسجّل دخول هنا.", 12f, 0xFFD0E0E8.toInt()).apply { setPadding(0,dp(5),0,0) })
+        header.addView(intro, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        root.addView(header, LinearLayout.LayoutParams(-1, -2))
+
+        val searchRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(10), dp(14), dp(4))
+        }
+        val search = EditText(this).apply {
+            hint = "ابحث عن فيديو أو موضوع..."
+            textSize = 13f; singleLine = true; setTextColor(C.white); setHintTextColor(C.muted)
+            setPadding(dp(14), 0, dp(14), 0)
+            background = GradientDrawable().apply {
+                setColor(C.panel); cornerRadius = dp(22).toFloat()
+                setStroke(dp(1), if (C.darkMode) 0xFF40566B.toInt() else 0xFFD9E3E9.toInt())
+            }
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+        }
+        val go = TextView(this).apply {
+            text = "بحث"; gravity = Gravity.CENTER; textSize = 13f; setTextColor(Color.WHITE)
+            background = GradientDrawable().apply { setColor(0xFF287FAE.toInt()); cornerRadius = dp(20).toFloat() }
+        }
+        searchRow.addView(search, LinearLayout.LayoutParams(0, dp(46), 1f))
+        searchRow.addView(go, LinearLayout.LayoutParams(dp(68), dp(46)).apply { marginStart = dp(8) })
+        root.addView(searchRow)
+
+        val categoryScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            setPadding(dp(12), dp(5), dp(12), dp(8))
+        }
+        val categoryRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        categoryScroll.addView(categoryRow)
+        root.addView(categoryScroll, LinearLayout.LayoutParams(-1, dp(54)))
+
+        val web = android.webkit.WebView(this).apply {
+            setBackgroundColor(if (C.darkMode) 0xFF101820.toInt() else Color.WHITE)
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.databaseEnabled = true
+            settings.loadsImagesAutomatically = true
+            settings.javaScriptCanOpenWindowsAutomatically = false
+            settings.setSupportMultipleWindows(false)
+            settings.mediaPlaybackRequiresUserGesture = true
+            settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
+            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            settings.userAgentString = settings.userAgentString
+            webChromeClient = android.webkit.WebChromeClient()
+            webViewClient = object : android.webkit.WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: android.webkit.WebView?, request: android.webkit.WebResourceRequest?): Boolean {
+                    val scheme = request?.url?.scheme ?: return true
+                    return scheme != "https" && scheme != "http"
+                }
+                override fun onReceivedError(view: android.webkit.WebView?, request: android.webkit.WebResourceRequest?, error: android.webkit.WebResourceError?) {
+                    super.onReceivedError(view, request, error)
+                    if (request?.isForMainFrame == true) toast("تعذر تحميل الصفحة. جرّب تحديثها أو منصة أخرى.")
+                }
+            }
+        }
+        fun loadPlatform(index: Int, query: String? = null) {
+            selected = index
+            categoryRow.removeAllViews()
+            platforms.forEachIndexed { i, platform ->
+                val chip = TextView(this).apply {
+                    text = platform.icon + "  " + platform.title
+                    textSize = 12f; gravity = Gravity.CENTER
+                    setPadding(dp(15), 0, dp(15), 0)
+                    setTextColor(if (i == index) Color.WHITE else C.white)
+                    background = GradientDrawable().apply {
+                        setColor(if (i == index) 0xFF287FAE.toInt() else C.panel)
+                        cornerRadius = dp(20).toFloat()
+                        if (i == index) setStroke(dp(1), 0xFF67B6D7.toInt())
+                    }
+                    setOnClickListener { loadPlatform(i) }
+                }
+                categoryRow.addView(chip, LinearLayout.LayoutParams(-2, dp(38)).apply { marginEnd = dp(7) })
+            }
+            val target = if (query.isNullOrBlank()) platforms[index].homeUrl else platforms[index].searchUrl(query.trim())
+            web.loadUrl(target)
+        }
+        go.setOnClickListener {
+            val query = search.text?.toString().orEmpty().trim()
+            if (query.isNotBlank()) { web.loadUrl(platforms[selected].searchUrl(query)); search.clearFocus() }
+        }
+        search.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) {
+                go.performClick(); true
+            } else false
+        }
+        refresh.setOnClickListener { web.reload() }
+        root.addView(web, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(txt("بعض المنصات قد تقيّد التصفح العام أو تطلب تسجيل دخول حسب البلد والمحتوى.", 10f, C.muted).apply {
+            gravity = Gravity.CENTER; setPadding(dp(10), dp(5), dp(10), dp(5))
+        }, LinearLayout.LayoutParams(-1, dp(28)))
+        showScreen(root)
+        loadPlatform(0)
+    }
+
     private fun iconImage(name: String, size: Int = 24, tint: Int = if (C.darkMode) Color.WHITE else Color.BLACK): ImageView =
         ImageView(this).apply {
             val resource = resources.getIdentifier(name, "drawable", packageName)
@@ -7549,7 +7700,7 @@ class MainActivity : Activity() {
                     when (index) {
                         0 -> { screenStack.clear(); home() }
                         1 -> friendsScreen()
-                        2 -> youtubeStoriesScreen()
+                        2 -> watchDiscoverScreen()
                         3 -> privateMessagesScreen()
                         4 -> auth.currentUser?.uid?.let { profileScreen(it) } ?: loginScreen()
                     }
