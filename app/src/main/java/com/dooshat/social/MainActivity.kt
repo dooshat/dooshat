@@ -1622,6 +1622,10 @@ class MainActivity : Activity() {
             if (resultCode == RESULT_OK) handleGoogleSignIn(data) else loginScreen()
             return
         }
+        if (requestCode == 9405) {
+            if (resultCode == RESULT_OK) home()
+            return
+        }
         if (resultCode != RESULT_OK) return
         if (requestCode == chatCameraRequest) {
             try {
@@ -1837,7 +1841,7 @@ class MainActivity : Activity() {
     }
 
     private fun choosePostImage() {
-        startActivity(Intent(this, PostStudioActivity::class.java).putExtra("openPicker", true))
+        startActivityForResult(Intent(this, PostStudioActivity::class.java).putExtra("openPicker", true), 9405)
     }
 
     private fun openPostCropper(original: Bitmap) {
@@ -2581,7 +2585,7 @@ class MainActivity : Activity() {
                 if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_GO ||
                     actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE || enterPressed) {
                     pendingPostText = view.text.toString()
-                    startActivity(Intent(this@MainActivity, PostStudioActivity::class.java).putExtra("initialText", view.text.toString()))
+                    startActivityForResult(Intent(this@MainActivity, PostStudioActivity::class.java).putExtra("initialText", view.text.toString()), 9405)
                     true
                 } else false
             }
@@ -6931,17 +6935,12 @@ class MainActivity : Activity() {
         }
         root.addView(action("فتح استوديو الصور والفيديو") {
             pendingPostText = input.text.toString()
-            startActivity(Intent(this, PostStudioActivity::class.java).putExtra("initialText", input.text.toString()))
+            startActivityForResult(Intent(this, PostStudioActivity::class.java).putExtra("initialText", input.text.toString()), 9405)
         }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
         root.addView(action("نشر") {
-            val message = input.text.toString().trim()
-            val image = pendingPostImageData
-            if (message.isBlank() && image.isNullOrBlank()) toast("اكتب محتوى أو أرفق صورة")
-            else publishPost(message, image) {
-                pendingPostImageData = null
-                pendingPostText = ""
-                home()
-            }
+            pendingPostText = input.text.toString()
+            startActivityForResult(Intent(this, PostStudioActivity::class.java)
+                .putExtra("initialText", pendingPostText), 9405)
         }, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(12) })
         showScreen(root)
     }
