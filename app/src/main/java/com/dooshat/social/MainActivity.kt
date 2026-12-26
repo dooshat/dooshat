@@ -2868,8 +2868,11 @@ class MainActivity : Activity() {
                                     shape = GradientDrawable.OVAL
                                     setColor(if (C.darkMode) 0xFF385675.toInt() else 0xFFE8F1FC.toInt())
                                 } else null
-                                emojiView.animate().scaleX(if (i == index) 1.35f else 1f)
-                                    .scaleY(if (i == index) 1.35f else 1f).setDuration(90).start()
+                                emojiView.alpha = 1f
+                                emojiView.animate().scaleX(if (i == index) 1.42f else 1f)
+                                    .scaleY(if (i == index) 1.42f else 1f)
+                                    .setInterpolator(android.view.animation.OvershootInterpolator(1.5f))
+                                    .setDuration(150).start()
                             }
                         }
                     }
@@ -2880,11 +2883,13 @@ class MainActivity : Activity() {
                     reactionHandler.removeCallbacks(openReactionPicker)
                     if (longPressStarted) {
                         val chosen = selectedReactionIndex
-                        reactionPopup?.dismiss()
-                        reactionPopup = null
                         if (chosen in reactionValues.indices) {
+                            reactionPopup?.dismiss()
+                            reactionPopup = null
                             applyPostReaction(postId, likeButton, reactionValues[chosen])
                         }
+                        // لو المستخدم رفع صباعه من غير ما يحدد أثناء السحب،
+                        // تفضل نافذة التفاعلات مفتوحة ليختار منها بلمسة عادية.
                     } else {
                         toggleLike(postId, likeButton)
                     }
@@ -3066,10 +3071,10 @@ class MainActivity : Activity() {
             }
             elevation = dp(16).toFloat()
         }
-        val popup = android.widget.PopupWindow(bubble, dp(292), dp(58), false).apply {
-            isFocusable = false
-            isTouchable = false
-            isOutsideTouchable = false
+        val popup = android.widget.PopupWindow(bubble, dp(292), dp(58), true).apply {
+            isFocusable = true
+            isTouchable = true
+            isOutsideTouchable = true
             setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
             elevation = dp(16).toFloat()
             animationStyle = android.R.style.Animation_Dialog
@@ -3082,8 +3087,25 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER
                 includeFontPadding = false
                 alpha = 1f
-                setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+                isClickable = true
+                isFocusable = true
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                setOnClickListener {
+                    applyPostReaction(postId, button, values[emojiViews.indexOf(this)])
+                    popup.dismiss()
+                }
+                setOnTouchListener { v, event ->
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> {
+                            v.animate().scaleX(1.32f).scaleY(1.32f).setDuration(110).start()
+                            v.alpha = 1f
+                        }
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                            v.animate().scaleX(1f).scaleY(1f).setDuration(150).start()
+                        }
+                    }
+                    false
+                }
             }
             emojiViews.add(emojiView)
             bubble.addView(emojiView, LinearLayout.LayoutParams(0, dp(46), 1f))
