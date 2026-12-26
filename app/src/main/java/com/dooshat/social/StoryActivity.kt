@@ -2213,13 +2213,13 @@ class StoryActivity : Activity() {
 
     private fun uploadFileToCloudinary(file: File, resource: String, mime: String): String {
         val boundary = "----DOOSHAT" + System.currentTimeMillis()
-        val prefix = ("--$boundary\\r\\n" +
-            "Content-Disposition: form-data; name=\\"upload_preset\\"\\r\\n\\r\\n" +
-            "dooshat_stories\\r\\n" +
-            "--$boundary\\r\\n" +
-            "Content-Disposition: form-data; name=\\"file\\"; filename=\\"story_upload\\"\\r\\n" +
-            "Content-Type: $mime\\r\\n\\r\\n").toByteArray(Charsets.UTF_8)
-        val suffix = ("\\r\\n--$boundary--\\r\\n").toByteArray(Charsets.UTF_8)
+        val prefix = ("--$boundary\r\n" +
+            "Content-Disposition: form-data; name=\"upload_preset\"\r\n\r\n" +
+            "dooshat_stories\r\n" +
+            "--$boundary\r\n" +
+            "Content-Disposition: form-data; name=\"file\"; filename=\"story_upload\"\r\n" +
+            "Content-Type: $mime\r\n\r\n").toByteArray(Charsets.UTF_8)
+        val suffix = ("\r\n--$boundary--\r\n").toByteArray(Charsets.UTF_8)
         val totalLength = prefix.size.toLong() + file.length() + suffix.size.toLong()
         var lastError: Exception? = null
 
