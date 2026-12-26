@@ -7636,29 +7636,6 @@ class MainActivity : Activity() {
                 }
             }
         }
-        fun loadPlatform(index: Int, query: String? = null) {
-            if (isTikTokFullscreen) leaveTikTokFullscreen()
-            selected = index
-            fullScreenButton.visibility = if (index == 2) View.VISIBLE else View.GONE
-            categoryRow.removeAllViews()
-            platforms.forEachIndexed { i, platform ->
-                val chip = TextView(this).apply {
-                    text = platform.icon + "  " + platform.title
-                    textSize = 12f; gravity = Gravity.CENTER
-                    setPadding(dp(15), 0, dp(15), 0)
-                    setTextColor(if (i == index) Color.WHITE else C.white)
-                    background = GradientDrawable().apply {
-                        setColor(if (i == index) 0xFF287FAE.toInt() else C.panel)
-                        cornerRadius = dp(20).toFloat()
-                        if (i == index) setStroke(dp(1), 0xFF67B6D7.toInt())
-                    }
-                    setOnClickListener { loadPlatform(i) }
-                }
-                categoryRow.addView(chip, LinearLayout.LayoutParams(-2, dp(38)).apply { marginEnd = dp(7) })
-            }
-            val target = if (query.isNullOrBlank()) platforms[index].homeUrl else platforms[index].searchUrl(query.trim())
-            web.loadUrl(target)
-        }
         go.setOnClickListener {
             val query = search.text?.toString().orEmpty().trim()
             if (query.isNotBlank()) { web.loadUrl(platforms[selected].searchUrl(query)); search.clearFocus() }
@@ -7752,6 +7729,29 @@ class MainActivity : Activity() {
             }
         }
 
+        fun loadPlatform(index: Int, query: String? = null) {
+            if (isTikTokFullscreen) leaveTikTokFullscreen()
+            selected = index
+            fullScreenButton.visibility = if (index == 2) View.VISIBLE else View.GONE
+            categoryRow.removeAllViews()
+            platforms.forEachIndexed { i, platform ->
+                val chip = TextView(this).apply {
+                    text = platform.icon + "  " + platform.title
+                    textSize = 12f; gravity = Gravity.CENTER
+                    setPadding(dp(15), 0, dp(15), 0)
+                    setTextColor(if (i == index) Color.WHITE else C.white)
+                    background = GradientDrawable().apply {
+                        setColor(if (i == index) 0xFF287FAE.toInt() else C.panel)
+                        cornerRadius = dp(20).toFloat()
+                        if (i == index) setStroke(dp(1), 0xFF67B6D7.toInt())
+                    }
+                    setOnClickListener { loadPlatform(i) }
+                }
+                categoryRow.addView(chip, LinearLayout.LayoutParams(-2, dp(38)).apply { marginEnd = dp(7) })
+            }
+            val target = if (query.isNullOrBlank()) platforms[index].homeUrl else platforms[index].searchUrl(query.trim())
+            web.loadUrl(target)
+        }
         fullScreenButton.setOnClickListener {
             if (isTikTokFullscreen) leaveTikTokFullscreen() else enterTikTokFullscreen()
         }
