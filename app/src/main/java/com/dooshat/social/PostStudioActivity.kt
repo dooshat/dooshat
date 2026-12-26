@@ -461,52 +461,81 @@ class PostStudioActivity : Activity() {
 
     private fun uploadUri(uri: Uri, resource: String): String {
         val mime = contentResolver.getType(uri) ?: if (resource == "image") "image/jpeg" else "video/mp4"
-        val input = contentResolver.openInputStream(uri) ?: throw IllegalStateException("تعذر قراءة الملف")
-        return uploadStream(input, resource, mime, "dooshat_post")
-    }
-
-    private fun uploadFile(file: File, resource: String): String {
-        if (!file.exists() || file.length() <= 0L) throw IllegalStateException("ملف الوسائط الناتج فارغ")
-        return uploadStream(file.inputStream(), resource,
-            if (resource == "image") "image/jpeg" else "video/mp4", file.name)
-    }
-
-    private fun uploadStream(input: java.io.InputStream, resource: String, mime: String, filename: String): String {
-        val boundary = "----DOOSHAT" + System.currentTimeMillis()
-        val connection = URL("https://api.cloudinary.com/v1_1/udivymfz/" + resource + "/upload")
-            .openConnection() as HttpURLConnection
+        val source = File(cacheDir, "dooshat_post_source_" + System.currentTimeMillis() + if (resource == "image") ".jpg" else ".mp4")
         try {
-            connection.requestMethod = "POST"; connection.doOutput = true
-            connection.connectTimeout = 25000; connection.readTimeout = 180000
-            connection.setChunkedStreamingMode(64 * 1024)
-            connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary)
-            BufferedOutputStream(connection.outputStream).use { out ->
-                out.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"upload_preset\"\r\n\r\ndooshat_stories\r\n").toByteArray())
-                out.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" + filename + "\"\r\nContent-Type: " + mime + "\r\n\r\n").toByteArray())
-                BufferedInputStream(input).use { source ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        val count = source.read(buffer)
-                        if (count < 0) break
-                        out.write(buffer, 0, count)
-                    }
-                }
-                out.write(("\r\n--" + boundary + "--\r\n").toByteArray())
-            }
-            val code = connection.responseCode
-            val response = (if (code in 200..299) connection.inputStream else connection.errorStream)
-                ?.bufferedReader()?.use { it.readText() }.orEmpty()
-            if (code !in 200..299) {
-                val detail = try { JSONObject(response).optJSONObject("error")?.optString("message") ?: "HTTP " + code }
-                    catch (_: Exception) { "HTTP " + code }
-                throw IllegalStateException("Cloudinary: " + detail)
-            }
-            return JSONObject(response).optString("secure_url").takeIf { it.isNotBlank() }
-                ?: throw IllegalStateException("لم يرجع التخزين رابط الملف")
+            contentResolver.openInputStream(uri)?.use { input ->
+                source.outputStream().buffered().use { output -> input.copyTo(output, 64 * 1024) }
+            } ?: throw IllegalStateException("تعذر قراءة ملف الوسائط من الهاتف")
+            return uploadFile(source, resource, mime)
         } finally {
-            try { input.close() } catch (_: Exception) {}
-            connection.disconnect()
+            try { source.delete() } catch (_: Exception) {}
         }
+    }
+
+    private fun uploadFile(file: File, resource: String, mime: String = if (resource == "image") "image/jpeg" else "video/mp4"): String {
+        if (!file.exists() || file.length() <= 0L) throw IllegalStateException("ملف الوسائط فارغ")
+        if (file.length() > 100L * 1024L * 1024L) throw IllegalStateException("حجم الملف أكبر من 100 ميجابايت")
+        val boundary = "----DOOSHAT" + System.currentTimeMillis()
+        val prefix = ("--$boundary\\r\\n" +
+            "Content-Disposition: form-data; name=\\"upload_preset\\"\\r\\n\\r\\n" +
+            "dooshat_stories\\r\\n" +
+            "--$boundary\\r\\n" +
+            "Content-Disposition: form-data; name=\\"file\\"; filename=\\""+ file.name +"\\"\\r\\n" +
+            "Content-Type: $mime\\r\\n\\r\\n").toByteArray(Charsets.UTF_8)
+        val suffix = "\\r\\n--$boundary--\\r\\n".toByteArray(Charsets.UTF_8)
+        val totalLength = prefix.size.toLong() + file.length() + suffix.size
+        var lastError: Exception? = null
+        for (attempt in 0..2) {
+            val connection = URL("https://api.cloudinary.com/v1_1/udivymfz/" + resource + "/upload")
+                .openConnection() as HttpURLConnection
+            try {
+                connection.requestMethod = "POST"
+                connection.doOutput = true
+                connection.connectTimeout = 45000
+                connection.readTimeout = 300000
+                connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary)
+                connection.setFixedLengthStreamingMode(totalLength)
+                BufferedOutputStream(connection.outputStream).use { out ->
+                    out.write(prefix)
+                    file.inputStream().buffered().use { input ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            out.write(buffer, 0, count)
+                        }
+                    }
+                    out.write(suffix)
+                    out.flush()
+                }
+                val code = connection.responseCode
+                val response = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                if (code !in 200..299) {
+                    val detail = try {
+                        JSONObject(response).optJSONObject("error")?.optString("message")
+                            ?.takeIf { it.isNotBlank() } ?: response.take(220)
+                    } catch (_: Exception) { response.take(220) }
+                    val failure = IllegalStateException("Cloudinary HTTP $code: " + if (detail.isBlank()) "رفض التخزين الطلب" else detail)
+                    if ((code == 408 || code == 429 || code >= 500) && attempt < 2) {
+                        lastError = failure
+                        Thread.sleep(900L * (attempt + 1))
+                        continue
+                    }
+                    throw failure
+                }
+                return JSONObject(response).optString("secure_url")
+                    .takeIf { it.startsWith("https://") }
+                    ?: throw IllegalStateException("Cloudinary لم يرجع رابطًا صالحًا للملف")
+            } catch (e: java.io.IOException) {
+                lastError = e
+                if (attempt >= 2) throw IllegalStateException("تعذر الاتصال بالتخزين بعد 3 محاولات: " + (e.message ?: "انقطع الاتصال"), e)
+                Thread.sleep(900L * (attempt + 1))
+            } finally {
+                connection.disconnect()
+            }
+        }
+        throw lastError ?: IllegalStateException("فشل رفع الملف إلى التخزين")
     }
 
     private fun recoverPublish(message: String) {
