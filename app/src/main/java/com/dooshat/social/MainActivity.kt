@@ -2910,35 +2910,29 @@ class MainActivity : Activity() {
             })
         }
         card.addView(View(this).apply { setBackgroundColor(C.panel) }, LinearLayout.LayoutParams(-1, dp(1)))
-        // Live per-reaction totals are shown on the post itself, not inside the picker.
+        // Facebook-style summary: show the leading reaction emojis together, then one total.
         val reactionSummary = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), dp(7), dp(10), dp(7))
+            setPadding(dp(12), dp(6), dp(12), dp(6))
             clipChildren = false
             clipToPadding = false
         }
         val reactionTypes = arrayOf("like", "love", "haha", "wow", "sad", "angry")
         val reactionCounts = reactionTypes.associateWith { 0 }.toMutableMap()
-        val reactionCountLabels = mutableListOf<TextView>()
-        reactionTypes.forEach { type ->
-            val item = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(dp(2), 0, dp(2), 0) }
-            item.addView(TextView(this).apply { text = reactionEmoji(type); textSize = 16f; gravity = Gravity.CENTER; includeFontPadding = false })
-            val countLabel = TextView(this).apply {
-                text = "0"; textSize = 12f; typeface = Typeface.DEFAULT_BOLD
-                setTextColor(C.muted); gravity = Gravity.CENTER; includeFontPadding = false
-                setPadding(dp(2), 0, 0, 0)
-            }
-            reactionCountLabels.add(countLabel)
-            item.addView(countLabel)
-            reactionSummary.addView(item, LinearLayout.LayoutParams(0, dp(28), 1f))
+        val reactionIcons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false
+            clipToPadding = false
         }
         val totalReactionLabel = TextView(this).apply {
             text = "0"; textSize = 13f; typeface = Typeface.DEFAULT_BOLD
-            setTextColor(C.silver); gravity = Gravity.CENTER; includeFontPadding = false
-            setPadding(dp(5), 0, 0, 0); contentDescription = "إجمالي التفاعلات"
+            setTextColor(C.silver); gravity = Gravity.CENTER_VERTICAL; includeFontPadding = false
+            setPadding(dp(6), 0, 0, 0); contentDescription = "إجمالي التفاعلات"
         }
-        reactionSummary.addView(totalReactionLabel, LinearLayout.LayoutParams(dp(38), dp(28)))
+        reactionSummary.addView(reactionIcons, LinearLayout.LayoutParams(-2, dp(28)))
+        reactionSummary.addView(totalReactionLabel, LinearLayout.LayoutParams(-2, dp(28)))
         card.addView(reactionSummary, LinearLayout.LayoutParams(-1, dp(40)))
         db.collection("posts").document(postId).collection("likes").addSnapshotListener { snapshot, error ->
             if (error != null || snapshot == null) {
@@ -2949,8 +2943,26 @@ class MainActivity : Activity() {
                     val reaction = doc.getString("reaction") ?: "love"
                     if (reactionCounts.containsKey(reaction)) reactionCounts[reaction] = (reactionCounts[reaction] ?: 0) + 1
                 }
-                reactionTypes.forEachIndexed { index, type -> reactionCountLabels[index].text = (reactionCounts[type] ?: 0).toString() }
+                reactionIcons.removeAllViews()
+                reactionCounts.entries
+                    .filter { it.value > 0 }
+                    .sortedByDescending { it.value }
+                    .take(3)
+                    .forEachIndexed { index, entry ->
+                        val emoji = TextView(this).apply {
+                            text = reactionEmoji(entry.key)
+                            textSize = 17f
+                            gravity = Gravity.CENTER
+                            includeFontPadding = false
+                            setBackgroundResource(android.R.drawable.dialog_holo_light_frame)
+                            elevation = dp(2).toFloat()
+                        }
+                        reactionIcons.addView(emoji, LinearLayout.LayoutParams(dp(23), dp(25)).apply {
+                            if (index > 0) marginStart = -dp(5)
+                        })
+                    }
                 totalReactionLabel.text = snapshot.size().toString()
+                totalReactionLabel.visibility = if (snapshot.isEmpty) View.GONE else View.VISIBLE
             }
         }
 
