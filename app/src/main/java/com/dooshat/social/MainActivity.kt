@@ -1895,7 +1895,7 @@ class MainActivity : Activity() {
     }
 
     private fun choosePostImage() {
-        startActivityForResult(Intent(this, DooshatMediaPickerActivity::class.java), postImageRequest)
+        startActivity(Intent(this, PostStudioActivity::class.java).putExtra("openPicker", true))
     }
 
     private fun openPostCropper(original: Bitmap) {
@@ -2636,7 +2636,7 @@ class MainActivity : Activity() {
                 if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_GO ||
                     actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE || enterPressed) {
                     pendingPostText = view.text.toString()
-                    createPostScreen()
+                    startActivity(Intent(this, PostStudioActivity::class.java))
                     true
                 } else false
             }
@@ -6610,9 +6610,9 @@ class MainActivity : Activity() {
             root.addView(action("إزالة الصورة") { pendingPostImageData = null; createPostScreen() },
                 LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(6) })
         }
-        root.addView(action(if (pendingPostImageData == null) "اختيار صورة وتعديلها" else "تغيير الصورة وتعديلها") {
+        root.addView(action("فتح استوديو الصور والفيديو") {
             pendingPostText = input.text.toString()
-            choosePostImage()
+            startActivity(Intent(this, PostStudioActivity::class.java))
         }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
         root.addView(action("نشر") {
             val message = input.text.toString().trim()
