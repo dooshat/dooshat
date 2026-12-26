@@ -2930,14 +2930,11 @@ class MainActivity : Activity() {
                     view.parent?.requestDisallowInterceptTouchEvent(false)
                     reactionHandler.removeCallbacks(openReactionPicker)
                     if (longPressStarted) {
-                        val chosen = selectedReactionIndex
-                        if (chosen in reactionValues.indices) {
-                            reactionPopup?.dismiss()
-                            reactionPopup = null
-                            applyPostReaction(postId, likeButton, reactionValues[chosen])
-                        }
-                        // لو المستخدم رفع صباعه من غير ما يحدد أثناء السحب،
-                        // تفضل نافذة التفاعلات مفتوحة ليختار منها بلمسة عادية.
+                        // If the finger is released without moving, default to the Like reaction.
+                        val chosen = if (selectedReactionIndex in reactionValues.indices) selectedReactionIndex else 0
+                        reactionPopup?.dismiss()
+                        reactionPopup = null
+                        applyPostReaction(postId, likeButton, reactionValues[chosen])
                     } else {
                         toggleLike(postId, likeButton)
                     }
@@ -3112,17 +3109,20 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setPadding(dp(7), dp(5), dp(7), dp(5))
+            // Transparent dark glass keeps the emoji glyphs fully saturated; no white wash.
             background = GradientDrawable().apply {
-                setColor(if (C.darkMode) 0xFF172B40.toInt() else Color.WHITE)
+                setColor(0xCC20242C.toInt())
                 cornerRadius = dp(30).toFloat()
-                setStroke(dp(1), if (C.darkMode) 0xFF46617D.toInt() else 0xFFD7E4F2.toInt())
+                setStroke(dp(1), 0x667F8A99)
             }
             elevation = dp(16).toFloat()
         }
-        val popup = android.widget.PopupWindow(bubble, dp(292), dp(58), true).apply {
-            isFocusable = true
-            isTouchable = true
-            isOutsideTouchable = true
+        val popup = android.widget.PopupWindow(bubble, dp(292), dp(58), false).apply {
+            // Let the original long-press target keep receiving MOVE/UP while the picker is visible.
+            // This enables one continuous press-and-drag gesture across the emoji row.
+            isFocusable = false
+            isTouchable = false
+            isOutsideTouchable = false
             setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
             elevation = dp(16).toFloat()
             animationStyle = android.R.style.Animation_Dialog
