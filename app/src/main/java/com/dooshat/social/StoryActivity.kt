@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.app.Dialog
 import android.content.Intent
+import android.graphics.Typeface
 import android.graphics.BitmapFactory
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -2226,7 +2227,7 @@ class StoryActivity : Activity() {
 
     private fun reply(id: String) {
         val input = EditText(this).apply {
-            typeface = dooshatSymbolTypeface hint = "اكتب ردك" }
+            typeface = dooshatSymbolTypeface; hint = "اكتب ردك" }
         AlertDialog.Builder(this).setTitle("رد على الستوري").setView(input)
             .setNegativeButton("إلغاء", null).setPositiveButton("إرسال") { _, _ ->
                 val message = input.text.toString().trim()
