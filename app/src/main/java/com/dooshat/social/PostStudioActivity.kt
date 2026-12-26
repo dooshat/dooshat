@@ -49,7 +49,7 @@ class PostStudioActivity : Activity() {
     private var frames = mutableListOf<Pair<Long, Bitmap>>()
     private var transformer: Transformer? = null
     private var outputFile: File? = null
-    private var visibility = "public"
+    private var postVisibility = "public"
     private var publishing = false
     private lateinit var preview: FrameLayout
     private lateinit var placeholder: TextView
@@ -168,7 +168,7 @@ class PostStudioActivity : Activity() {
         frameStrip = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         val frameScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
-            addView(frameStrip, HorizontalScrollView.LayoutParams(-2, dp(78)))
+            addView(frameStrip, android.view.ViewGroup.LayoutParams(-2, dp(78)))
         }
         editor.addView(frameScroll, LinearLayout.LayoutParams(-1, dp(86)).apply { topMargin = dp(4) })
         editor.addView(label("وصف المنشور", 14f, Color.WHITE, true).apply {
@@ -191,7 +191,7 @@ class PostStudioActivity : Activity() {
             onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
                 override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
                 override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                    visibility = when (position) { 1 -> "friends"; 2 -> "private"; else -> "public" }
+                    postVisibility = when (position) { 1 -> "friends"; 2 -> "private"; else -> "public" }
                 }
             }
         }
@@ -425,7 +425,7 @@ class PostStudioActivity : Activity() {
                 }
                 db.collection("users").document(uid).get()
                     .addOnSuccessListener { profile ->
-                        val safeVisibility = if (profile.getBoolean("privateAccount") == true && visibility == "public") "friends" else visibility
+                        val safeVisibility = if (profile.getBoolean("privateAccount") == true && postVisibility == "public") "friends" else postVisibility
                         val data = hashMapOf<String, Any>(
                             "ownerUid" to uid,
                             "authorName" to (profile.getString("displayName") ?: "مستخدم DOOSHAT"),
