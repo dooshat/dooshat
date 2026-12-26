@@ -2215,13 +2215,75 @@ class StoryActivity : Activity() {
         }
 
         dialog.setContentView(root)
+        dialog.setCancelable(true)
+        dialog.setCanceledOnTouchOutside(false)
+        dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+        dialog.window?.setDimAmount(0f)
         dialog.window?.setLayout(-1, -1)
         dialog.show()
+        dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+        dialog.window?.setDimAmount(0f)
         showStory(currentIndex)
+
+        var swipeStartY = 0f
+        var swipeStartX = 0f
+        var draggingToHome = false
+        var swipeLastY = 0f
+        stage.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    swipeStartY = event.rawY
+                    swipeStartX = event.rawX
+                    swipeLastY = event.rawY
+                    draggingToHome = false
+                    gesture.onTouchEvent(event)
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dy = event.rawY - swipeStartY
+                    val dx = kotlin.math.abs(event.rawX - swipeStartX)
+                    if (!draggingToHome && dy < -dp(12) && -dy > dx * 1.15f) draggingToHome = true
+                    if (draggingToHome) {
+                        root.translationY = dy.coerceAtMost(0f)
+                        holding = true
+                        player?.playWhenReady = false
+                    } else {
+                        gesture.onTouchEvent(event)
+                    }
+                    swipeLastY = event.rawY
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    val dy = event.rawY - swipeStartY
+                    if (draggingToHome) {
+                        holding = false
+                        val threshold = root.height * 0.5f
+                        if (-dy >= threshold) {
+                            root.animate().translationY(-root.height.toFloat()).setDuration(230)
+                                .withEndAction { if (dialog.isShowing) dialog.dismiss() }.start()
+                        } else {
+                            root.animate().translationY(0f).setDuration(210).start()
+                            player?.playWhenReady = true
+                        }
+                    } else {
+                        gesture.onTouchEvent(event)
+                        if (holding) { holding = false; player?.playWhenReady = true }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    if (draggingToHome) root.animate().translationY(0f).setDuration(180).start()
+                    if (holding) { holding = false; player?.playWhenReady = true }
+                    true
+                }
+                else -> true
+            }
+        }
         dialog.setOnDismissListener {
             progressTask?.let { audioHandler.removeCallbacks(it) }
             playerView.player = null
             player?.release(); player = null
+            if (!isFinishing) finish()
         }
     }
 
