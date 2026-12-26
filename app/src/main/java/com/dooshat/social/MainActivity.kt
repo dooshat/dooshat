@@ -2506,7 +2506,12 @@ class MainActivity : Activity() {
                 snapshot.documents.sortedBy { it.getTimestamp("createdAt")?.toDate()?.time ?: 0L }.forEach { doc ->
                     val expiry = doc.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
                     val owner = doc.getString("ownerUid") ?: return@forEach
-                    if (expiry <= System.currentTimeMillis() || !seenStoryIds.add(doc.id) || !seenOwners.add(owner)) return@forEach
+                    if (expiry <= System.currentTimeMillis()) {
+                        // Opportunistically purge expired stories owned by the signed-in account.
+                        if (owner == uid) doc.reference.delete()
+                        return@forEach
+                    }
+                    if (!seenStoryIds.add(doc.id) || !seenOwners.add(owner)) return@forEach
                     val media = doc.getString("mediaUrl")
                     val cover = doc.getString("thumbnailUrl")
                         ?: doc.getString("coverUrl")
