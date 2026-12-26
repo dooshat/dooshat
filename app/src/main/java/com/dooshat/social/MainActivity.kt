@@ -4874,7 +4874,8 @@ class MainActivity : Activity() {
                 when (call.getString("status")) {
                     "accepted", "ended", "missed", "rejected" -> stopCallTone()
                 }
-                if (call.getString("status") in listOf("missed", "rejected", "ended")) activeCallDialog?.dismiss()
+                val currentCallStatus = call.getString("status")
+                if (currentCallStatus == "missed" || currentCallStatus == "rejected" || currentCallStatus == "ended") activeCallDialog?.dismiss()
             }
         }
         handler.postDelayed({
@@ -5314,7 +5315,11 @@ class MainActivity : Activity() {
                         val armed = dx < -dp(70)
                         if (armed != voiceDeleteArmed) {
                             voiceDeleteArmed = armed
-                            activeChatRecordingCancelView?.let { it.visibility = View.VISIBLE; it.alpha = if (armed) 1f else .55f }
+                            activeChatRecordingCancelView?.let { view ->
+                                view.visibility = View.VISIBLE
+                                view.alpha = if (armed) 1f else .55f
+                                (view as? TextView)?.setShadowLayer(if (armed) dp(12).toFloat() else 0f, 0f, 0f, 0xFFFF3030.toInt())
+                            }
                             activeChatRecordingBar?.background = shape(
                                 if (armed) 0xFFFFE3E3.toInt() else if (C.darkMode) 0xFF263449.toInt() else 0xFFEAF5EF.toInt(),
                                 if (armed) 0xFFFF3030.toInt() else if (C.darkMode) 0xFF355C7D.toInt() else 0xFFC8E5D5.toInt(), 1)
