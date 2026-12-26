@@ -222,6 +222,11 @@ class MainActivity : Activity() {
 
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
+        val visibleRoot = findViewById<FrameLayout>(android.R.id.content)?.getChildAt(0)
+        if (visibleRoot?.tag == "dooshat_home_root") {
+            showExitConfirmation()
+            return
+        }
         if (screenStack.isNotEmpty()) {
             val previous = screenStack.removeLast()
             val content = findViewById<FrameLayout>(android.R.id.content)
@@ -251,6 +256,95 @@ class MainActivity : Activity() {
             return
         }
         super.onBackPressed()
+    }
+
+    private fun showExitConfirmation() {
+        val dialog = android.app.Dialog(this)
+        val density = resources.displayMetrics.density
+        fun d(value: Int) = (value * density).toInt()
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(d(24), d(24), d(24), d(20))
+            background = GradientDrawable().apply {
+                setColor(if (C.darkMode) 0xFF172638.toInt() else Color.WHITE)
+                cornerRadius = d(28).toFloat()
+                setStroke(d(1), if (C.darkMode) 0xFF38536C.toInt() else 0xFFE1EAF2.toInt())
+            }
+            elevation = d(18).toFloat()
+        }
+        val icon = FrameLayout(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(if (C.darkMode) 0xFF243F58.toInt() else 0xFFEAF4FC.toInt())
+            }
+            addView(TextView(this@MainActivity).apply {
+                text = "↗"
+                textSize = 29f
+                gravity = Gravity.CENTER
+                setTextColor(0xFF65B9F2.toInt())
+                typeface = Typeface.DEFAULT_BOLD
+            }, FrameLayout.LayoutParams(-1, -1))
+        }
+        panel.addView(icon, LinearLayout.LayoutParams(d(68), d(68)).apply { bottomMargin = d(16) })
+        panel.addView(TextView(this).apply {
+            text = "مغادرة DOOSHAT؟"
+            textSize = 21f
+            gravity = Gravity.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(C.white)
+        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = d(8) })
+        panel.addView(TextView(this).apply {
+            text = "هل تريد الخروج من التطبيق الآن؟"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(C.muted)
+        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = d(22) })
+        val buttons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val no = TextView(this).apply {
+            text = "لا، متابعة"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(C.white)
+            background = GradientDrawable().apply {
+                setColor(0xFF2389C9.toInt())
+                cornerRadius = d(16).toFloat()
+            }
+            setPadding(d(12), 0, d(12), 0)
+            setOnClickListener { dialog.dismiss() }
+        }
+        val yes = TextView(this).apply {
+            text = "نعم، خروج"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(if (C.darkMode) 0xFFFFD1C8.toInt() else 0xFFB7463B.toInt())
+            background = GradientDrawable().apply {
+                setColor(if (C.darkMode) 0xFF3A2930.toInt() else 0xFFFFEFED.toInt())
+                cornerRadius = d(16).toFloat()
+            }
+            setPadding(d(12), 0, d(12), 0)
+            setOnClickListener {
+                dialog.dismiss()
+                finishAffinity()
+            }
+        }
+        buttons.addView(no, LinearLayout.LayoutParams(0, d(48), 1f).apply { rightMargin = d(7) })
+        buttons.addView(yes, LinearLayout.LayoutParams(0, d(48), 1f).apply { leftMargin = d(7) })
+        panel.addView(buttons, LinearLayout.LayoutParams(-1, -2))
+        dialog.setContentView(panel)
+        dialog.setCancelable(true)
+        dialog.setCanceledOnTouchOutside(true)
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.show()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.88f).toInt(), -2)
+        dialog.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        dialog.window?.attributes = dialog.window?.attributes?.apply { dimAmount = 0.62f }
     }
 
     private fun hasRealSignIn(user: com.google.firebase.auth.FirebaseUser): Boolean {
@@ -1936,7 +2030,10 @@ class MainActivity : Activity() {
                 }.start()
                 shade.animate().alpha(0f).setDuration(180).start()
             }
-        }.apply { setBackgroundColor(C.bg) }
+        }.apply {
+            setBackgroundColor(C.bg)
+            tag = "dooshat_home_root"
+        }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(C.bg)
