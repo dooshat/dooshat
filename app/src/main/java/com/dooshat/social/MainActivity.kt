@@ -23,6 +23,10 @@ import android.graphics.BitmapFactory
 import java.io.ByteArrayOutputStream
 import android.util.Base64
 import android.graphics.Typeface
+import android.text.Spannable
+import android.text.Spanned
+import android.text.TextWatcher
+import android.text.Editable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -55,7 +59,19 @@ private object C {
     val white: Int get() = if (darkMode) 0xFFF3F7F5.toInt() else 0xFF172B42.toInt()
 }
 
+private class DooshatLogoLetterSpan(private val symbolTypeface: Typeface) : android.text.style.ReplacementSpan() {
+    override fun getSize(paint: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int {
+        val symbolPaint = Paint(paint).apply { typeface = symbolTypeface }
+        return kotlin.math.ceil(symbolPaint.measureText("\uE000").toDouble()).toInt().coerceAtLeast(1)
+    }
+    override fun draw(canvas: Canvas, text: CharSequence, start: Int, end: Int, x: Float, top: Int, y: Int, bottom: Int, paint: Paint) {
+        val symbolPaint = Paint(paint).apply { typeface = symbolTypeface }
+        canvas.drawText("\uE000", x, y.toFloat(), symbolPaint)
+    }
+}
+
 class MainActivity : Activity() {
+    private val logoStyledInputs = java.util.WeakHashMap<EditText, Boolean>()
     private val dooshatSymbolTypeface: Typeface by lazy { Typeface.createFromAsset(assets, "fonts/DOOSHAT-Symbol.ttf") }
     private val handler = Handler(Looper.getMainLooper())
     private fun playUiSound(kind: String) {
@@ -2626,7 +2642,6 @@ class MainActivity : Activity() {
             }
         }
         mainRow.addView(input, LinearLayout.LayoutParams(0, dp(54), 1f))
-        mainRow.addView(dooshatCharacterKey(input), LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(6) })
         card.addView(mainRow)
         auth.currentUser?.uid?.let { uid ->
             db.collection("users").document(uid).get().addOnSuccessListener { profile ->
@@ -3043,7 +3058,6 @@ class MainActivity : Activity() {
             typeface = dooshatSymbolTypeface; hint = "اكتب تعليقك..."; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFCBD5E1.toInt(), 1); setPadding(dp(12), dp(8), dp(12), dp(8)) }
         val commentComposer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         commentComposer.addView(input, LinearLayout.LayoutParams(0, dp(48), 1f))
-        commentComposer.addView(dooshatCharacterKey(input), LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginStart = dp(6) })
         content.addView(commentComposer, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
         val dialog = android.app.AlertDialog.Builder(this).setTitle("التعليقات").setView(content).setNegativeButton("إغلاق", null).setPositiveButton("إرسال", null).create()
         fun loadComments() {
@@ -5159,7 +5173,6 @@ class MainActivity : Activity() {
             }
         }
         emojiButton.setOnClickListener { showChatEmojiBar(input) }
-        composer.addView(dooshatCharacterKey(input), LinearLayout.LayoutParams(dp(38), dp(42)))
         composer.addView(input, LinearLayout.LayoutParams(0, dp(46), 1f))
         val attachButton = iconImage("ic_share", 25, 0xFF173B69.toInt()).apply {
             setPadding(dp(7), dp(7), dp(7), dp(7))
@@ -7105,42 +7118,50 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun applyDooshatLetterSpans(text: Spannable) {
+        text.getSpans(0, text.length, DooshatLogoLetterSpan::class.java).forEach { text.removeSpan(it) }
+        Regex("[Dd]").findAll(text).forEach { match ->
+            text.setSpan(DooshatLogoLetterSpan(dooshatSymbolTypeface), match.range.first, match.range.last + 1,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    }
+
     private fun applyBrandAccent(view: View) {
-        if (view is TextView) {
+        if (view is EditText) {
+            if (logoStyledInputs.put(view, true) == null) {
+                view.addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                    override fun afterTextChanged(s: Editable?) { s?.let { applyDooshatLetterSpans(it) } }
+                })
+            }
+            applyDooshatLetterSpans(view.text)
             val raw = view.text?.toString().orEmpty()
             if (raw.contains("DOOSHAT", ignoreCase = true)) {
                 val styled = android.text.SpannableString(view.text)
                 Regex("DOOSHAT", RegexOption.IGNORE_CASE).findAll(raw).forEach { match ->
                     styled.setSpan(android.text.style.ForegroundColorSpan(0xFFE32636.toInt()),
-                        match.range.first, match.range.first + 3, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        match.range.first, match.range.first + 3, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
-                view.text = styled
+                applyDooshatLetterSpans(styled)
+                val selectionStart = view.selectionStart
+                val selectionEnd = view.selectionEnd
+                view.setText(styled)
+                view.setSelection(selectionStart.coerceIn(0, view.length()), selectionEnd.coerceIn(0, view.length()))
             }
+        } else if (view is TextView) {
+            val raw = view.text?.toString().orEmpty()
+            val styled = android.text.SpannableString(view.text)
+            if (raw.contains("DOOSHAT", ignoreCase = true)) {
+                Regex("DOOSHAT", RegexOption.IGNORE_CASE).findAll(raw).forEach { match ->
+                    styled.setSpan(android.text.style.ForegroundColorSpan(0xFFE32636.toInt()),
+                        match.range.first, match.range.first + 3, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+            }
+            applyDooshatLetterSpans(styled)
+            view.text = styled
         } else if (view is ViewGroup) {
             for (i in 0 until view.childCount) applyBrandAccent(view.getChildAt(i))
-        }
-    }
-
-
-    private fun dooshatCharacterKey(target: EditText): TextView = TextView(this).apply {
-        text = "\uE000"
-        textSize = 20f
-        gravity = Gravity.CENTER
-        setTextColor(0xFFE32636.toInt())
-        typeface = Typeface.createFromAsset(assets, "fonts/DOOSHAT-Symbol.ttf")
-        background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(12).toFloat()
-            setColor(if (C.darkMode) 0xFF263748.toInt() else 0xFFFFF0F1.toInt())
-            setStroke(dp(1), 0xFFE32636.toInt())
-        }
-        contentDescription = "إدراج حرف دوشات"
-        setOnClickListener {
-            val start = target.selectionStart.coerceAtLeast(0)
-            val end = target.selectionEnd.coerceAtLeast(start)
-            target.text.replace(start, end, "\uE000")
-            target.setSelection(start + 1)
-            target.requestFocus()
         }
     }
 
