@@ -2769,10 +2769,8 @@ class StoryActivity : Activity() {
             card.addView(item, LinearLayout.LayoutParams(-1, d(62)).apply { bottomMargin = d(8) })
         }
         option("✎", "تعديل الستوري", "غيّر الصورة أو النص أو الموسيقى") { editor(id) }
-        option("◉", "المشاهدات", "اعرف عدد الأشخاص اللي شافوا الستوري") {
-            db.collection("stories").document(id).collection("views").get()
-                .addOnSuccessListener { toast("عدد المشاهدات: " + it.size()) }
-                .addOnFailureListener { toast("تعذر تحميل المشاهدات") }
+        option("◉", "المشاهدات والإعجابات", "اعرف مين شاف الستوري ومين عمل لايك") {
+            showStoryInsights(id)
         }
         option("⌫", "حذف الستوري", "حذف نهائي من حسابك", true) {
             AlertDialog.Builder(this).setTitle("حذف الستوري")
