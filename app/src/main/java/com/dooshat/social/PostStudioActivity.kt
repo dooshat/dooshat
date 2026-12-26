@@ -476,13 +476,13 @@ class PostStudioActivity : Activity() {
         if (!file.exists() || file.length() <= 0L) throw IllegalStateException("ملف الوسائط فارغ")
         if (file.length() > 100L * 1024L * 1024L) throw IllegalStateException("حجم الملف أكبر من 100 ميجابايت")
         val boundary = "----DOOSHAT" + System.currentTimeMillis()
-        val prefix = ("--$boundary\\r\\n" +
-            "Content-Disposition: form-data; name=\\"upload_preset\\"\\r\\n\\r\\n" +
-            "dooshat_stories\\r\\n" +
-            "--$boundary\\r\\n" +
-            "Content-Disposition: form-data; name=\\"file\\"; filename=\\""+ file.name +"\\"\\r\\n" +
-            "Content-Type: $mime\\r\\n\\r\\n").toByteArray(Charsets.UTF_8)
-        val suffix = "\\r\\n--$boundary--\\r\\n".toByteArray(Charsets.UTF_8)
+        val prefix = ("--$boundary\r\n" +
+            "Content-Disposition: form-data; name=\"upload_preset\"\r\n\r\n" +
+            "dooshat_stories\r\n" +
+            "--$boundary\r\n" +
+            "Content-Disposition: form-data; name=\"file\"; filename=\""+ file.name +"\"\r\n" +
+            "Content-Type: $mime\r\n\r\n").toByteArray(Charsets.UTF_8)
+        val suffix = "\r\n--$boundary--\r\n".toByteArray(Charsets.UTF_8)
         val totalLength = prefix.size.toLong() + file.length() + suffix.size
         var lastError: Exception? = null
         for (attempt in 0..2) {
