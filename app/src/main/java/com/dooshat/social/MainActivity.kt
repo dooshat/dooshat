@@ -3059,6 +3059,7 @@ class MainActivity : Activity() {
         val commentComposer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         commentComposer.addView(input, LinearLayout.LayoutParams(0, dp(48), 1f))
         content.addView(commentComposer, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+        applyBrandAccent(content)
         val dialog = android.app.AlertDialog.Builder(this).setTitle("التعليقات").setView(content).setNegativeButton("إغلاق", null).setPositiveButton("إرسال", null).create()
         fun loadComments() {
             list.removeAllViews()
