@@ -1816,7 +1816,7 @@ class MainActivity : Activity() {
 
     private fun chooseProfileImage(field: String) {
         pendingProfileImageField = field
-        startActivityForResult(Intent(this, DooshatMediaPickerActivity::class.java), profileImageRequest)
+        startActivityForResult(Intent(this, DooshatMediaPickerActivity::class.java).putExtra("kind", "image"), profileImageRequest)
     }
 
     private fun openProfileCropper(original: Bitmap, field: String) {
@@ -2636,7 +2636,7 @@ class MainActivity : Activity() {
                 if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_GO ||
                     actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE || enterPressed) {
                     pendingPostText = view.text.toString()
-                    startActivity(Intent(this, PostStudioActivity::class.java))
+                    startActivity(Intent(this, PostStudioActivity::class.java).putExtra("initialText", view.text.toString()))
                     true
                 } else false
             }
@@ -2687,7 +2687,7 @@ class MainActivity : Activity() {
                                 val author = doc.getString("authorName") ?: "مستخدم DOOSHAT"
                                 val content = doc.getString("content") ?: ""
                                 val item = post(doc.id, author, content, doc.getString("ownerUid"),
-                                    doc.getString("imageData"), doc.getString("visibility") ?: "public")
+                                    doc.getString("imageData"), doc.getString("visibility") ?: "public", doc.getString("mediaUrl") ?: doc.getString("imageUrl"), doc.getString("mediaType"))
                                 val created = doc.getTimestamp("createdAt")?.toDate()?.time ?: Long.MIN_VALUE
                                 feedItems.add(created to item)
                             }
@@ -2718,7 +2718,7 @@ class MainActivity : Activity() {
                             visiblePosts.forEach { doc ->
                                 feed.addView(post(doc.id, doc.getString("authorName") ?: "مستخدم DOOSHAT",
                                     doc.getString("content") ?: "", doc.getString("ownerUid"),
-                                    doc.getString("imageData"), doc.getString("visibility") ?: "public"))
+                                    doc.getString("imageData"), doc.getString("visibility") ?: "public", doc.getString("mediaUrl") ?: doc.getString("imageUrl"), doc.getString("mediaType")))
                             }
                         }
                 }
@@ -2775,7 +2775,7 @@ class MainActivity : Activity() {
         return banner
     }
 
-    private fun post(postId: String, author: String, message: String, ownerUid: String? = null, imageData: String? = null, visibility: String = "public"): View {
+    private fun post(postId: String, author: String, message: String, ownerUid: String? = null, imageData: String? = null, visibility: String = "public", mediaUrl: String? = null, mediaType: String? = null): View {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(C.bg)
@@ -2824,6 +2824,15 @@ class MainActivity : Activity() {
             decodeProfileImage(profile.getString("photoData"))?.let { avatar.setImageBitmap(it) }
         }
         if (message.isNotBlank()) card.addView(txt(message, 14f, C.silver).apply { setPadding(0, dp(14), 0, dp(8)) })
+        if (mediaType == "video" && !mediaUrl.isNullOrBlank()) {
+            val video = android.widget.VideoView(this).apply {
+                setVideoURI(Uri.parse(mediaUrl)); setBackgroundColor(Color.BLACK)
+                setOnPreparedListener { player -> player.isLooping = true; player.setVolume(0f, 0f) }
+                setOnClickListener { if (isPlaying) pause() else start() }
+                setOnCompletionListener { seekTo(0); start() }
+            }
+            card.addView(video, LinearLayout.LayoutParams(-1, dp(260)).apply { topMargin = dp(8); bottomMargin = dp(8) })
+        }
         decodeProfileImage(imageData)?.let { bitmap ->
             // Match the card's real measured width; let Android derive height from bitmap ratio.
             // This avoids screen-width/DP mismatches and keeps the complete image visible.
@@ -5919,12 +5928,12 @@ class MainActivity : Activity() {
                                 val viewerUid = auth.currentUser?.uid ?: ""
                                 loadFriendUids(viewerUid) { friends ->
                                     val visible = result.documents.filter { canViewPost(it, viewerUid, friends) }
-                                        .filter { index == 0 || !it.getString("imageData").isNullOrBlank() }
+                                        .filter { index == 0 || !it.getString("imageData").isNullOrBlank() || !it.getString("mediaUrl").isNullOrBlank() || !it.getString("imageUrl").isNullOrBlank() }
                                     if (visible.isEmpty()) posts.addView(txt(if (index == 0) "لا توجد منشورات متاحة للعرض." else "لا توجد صور منشورة.", 13f, C.muted))
                                     visible.forEachIndexed { postIndex, item ->
                                         posts.addView(post(item.id, item.getString("authorName") ?: name,
                                             item.getString("content") ?: "", uid, item.getString("imageData"),
-                                            item.getString("visibility") ?: "public"))
+                                            item.getString("visibility") ?: "public", item.getString("mediaUrl") ?: item.getString("imageUrl"), item.getString("mediaType")))
                                         if (postIndex < visible.lastIndex) {
                                             posts.addView(View(this).apply {
                                                 setBackgroundColor(if (C.darkMode) 0xFF46515A.toInt() else 0xFFB8BEC2.toInt())
@@ -6612,7 +6621,7 @@ class MainActivity : Activity() {
         }
         root.addView(action("فتح استوديو الصور والفيديو") {
             pendingPostText = input.text.toString()
-            startActivity(Intent(this, PostStudioActivity::class.java))
+            startActivity(Intent(this, PostStudioActivity::class.java).putExtra("initialText", input.text.toString()))
         }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
         root.addView(action("نشر") {
             val message = input.text.toString().trim()
