@@ -12,14 +12,14 @@ This is a Google Apps Script web endpoint for sending FCM HTTP v1 notifications 
    - Firebase Cloud Messaging API Admin (to send FCM messages)
    - Cloud Datastore User (to read chat/message/device-token documents and create notification-feed records)
 6. Deploy → New deployment → Web app. Execute as **Me**. Set access to **Anyone**. Copy the Web app URL.
-7. Keep the URL private until it is added to the Android client. The endpoint verifies Firebase ID tokens. Chat notifications check chat membership and the committed message sender/recipient. Post-comment and post-reaction notifications validate the committed comment/reaction against its author and the post owner before sending. The `admin_test_update` action checks `admins/{uid}` and only sends when `role` is `super_admin` and `active` is `true`; ordinary users are rejected server-side.
+7. Keep the URL private until it is added to the Android client. The endpoint verifies Firebase ID tokens. Chat notifications check chat membership and the committed message sender/recipient. Post-comment and post-reaction notifications validate the committed comment/reaction against its author and the post owner before sending. Friend-request events validate the committed request document and its sender/recipient/status. The `admin_test_update` action checks `admins/{uid}` and only sends when `role` is `super_admin` and `active` is `true`; ordinary users are rejected server-side.
 
 ## Notes
 
 - This does not require a service-account JSON file or a paid Firebase plan.
 - Apps Script and Google APIs have quotas and can change their free limits. This is best-effort, not a contractual 100%-free guarantee.
 - Notification delivery depends on recipient permission, network, Android battery restrictions, and FCM delivery.
-- The script writes notification records to `users/{recipientUid}/notifications/{notificationId}` and sends high-priority FCM data messages for private messages, post comments, and post reactions.
+- The script writes notification records to `users/{recipientUid}/notifications/{notificationId}` and sends high-priority FCM data messages for private messages, post comments, post reactions, friend requests, and friend-request acceptances.
 - The app reads this private feed from the bell on the home header. Message notifications show an in-app banner with the sender's profile photo while DOOSHAT is open; the system notification is used when the app is in the background.
 - After updating `Code.gs`, you must publish a new version of the existing Apps Script Web App deployment. A GitHub commit alone does not update the live Google Apps Script deployment.
 
