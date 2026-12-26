@@ -58,3 +58,4 @@ jobs:
           generate_release_notes: true
           make_latest: true
           files: app/build/outputs/apk/release/app-release.apk
+# Includes the latest story archive, expiry and full-screen publishing flow.
