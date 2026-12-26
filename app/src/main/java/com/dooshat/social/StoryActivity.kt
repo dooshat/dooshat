@@ -47,6 +47,8 @@ import java.net.URL
 import java.util.Date
 import java.util.concurrent.Executors
 
+private data class CloudinaryStoryUpload(val url: String, val publicId: String, val resourceType: String)
+
 class StoryActivity : Activity() {
     private val dooshatSymbolTypeface: Typeface by lazy { Typeface.createFromAsset(assets, "fonts/DOOSHAT-Symbol.ttf") }
     private val auth by lazy { FirebaseAuth.getInstance() }
@@ -59,6 +61,10 @@ class StoryActivity : Activity() {
     private var mediaUrl: String? = null
     private var coverUri: Uri? = null
     private var coverUrl: String? = null
+    private var mediaPublicId: String? = null
+    private var mediaResourceType: String? = null
+    private var coverPublicId: String? = null
+    private var coverResourceType: String? = null
     private var coverSelectionStatus: TextView? = null
     private var musicUrl: String? = null
     private var musicName: String = ""
@@ -308,8 +314,8 @@ class StoryActivity : Activity() {
             setPadding(dp(16), dp(16), dp(16), dp(16))
             background = framed(0xFFE8E4D9.toInt(), 22)
         }
-        intro.addView(label("أرشيف ستورياتك", 19f, 0xFF163B5A.toInt(), true))
-        intro.addView(label("هنا تظهر كل القصص التي نشرتها أنت فقط، بما فيها القصص المنتهية.", 12f, muted).apply {
+        intro.addView(label("قصصك النشطة", 19f, 0xFF163B5A.toInt(), true))
+        intro.addView(label("كل ستوري تفضل ظاهرة لمدة 12 ساعة من وقت نشرها، وبعدها تُحذف تلقائيًا.", 12f, muted).apply {
             setPadding(0, dp(6), 0, dp(2))
         })
         root.addView(intro, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
@@ -352,8 +358,10 @@ class StoryActivity : Activity() {
         fun renderStories() {
             if (completed < 2) return
             loading.visibility = View.GONE
-                // Private archive: every story created by the signed-in user, including expired stories.
-            val items = storyDocs.values.sortedByDescending { it.getTimestamp("createdAt")?.toDate()?.time ?: 0L }
+                // Only active stories are shown; expired items are removed by the scheduled server cleanup.
+            val nowMillis = System.currentTimeMillis()
+            val items = storyDocs.values.filter { (it.getTimestamp("expiresAt")?.toDate()?.time ?: 0L) > nowMillis }
+                .sortedByDescending { it.getTimestamp("createdAt")?.toDate()?.time ?: 0L }
             if (items.isEmpty() && listFrame.childCount <= 1) {
                 val empty = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
@@ -390,7 +398,13 @@ class StoryActivity : Activity() {
                     clipToOutline = true
                 }
                 card.addView(preview, LinearLayout.LayoutParams(dp(76), dp(128)))
-                val previewUrl = (doc.getString("thumbnailUrl") ?: doc.getString("mediaUrl")).orEmpty()
+                val isVideoStory = doc.getString("mediaType") == "video"
+                val selectedCover = (doc.getString("thumbnailUrl") ?: doc.getString("coverUrl")).orEmpty()
+                val rawPreviewUrl = selectedCover.ifBlank { doc.getString("mediaUrl").orEmpty() }
+                val previewUrl = if (isVideoStory && selectedCover.isBlank()) rawPreviewUrl
+                    .replace("/video/upload/", "/video/upload/so_0/")
+                    .replace(".mp4", ".jpg").replace(".mov", ".jpg").replace(".webm", ".jpg")
+                    else rawPreviewUrl
                 if (previewUrl.isNotBlank()) io.execute {
                     var connection: HttpURLConnection? = null
                     try {
@@ -430,8 +444,19 @@ class StoryActivity : Activity() {
 
                 val captionText = doc.getString("caption").orEmpty().ifBlank { "ستوري بدون وصف" }
                 details.addView(label(captionText, 12f, muted).apply {
-                    setPadding(dp(2), dp(10), dp(2), dp(10))
+                    setPadding(dp(2), dp(8), dp(2), dp(4))
                 })
+                val createdMillis = doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L
+                val expiresMillis = doc.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
+                val createdLabel = if (createdMillis > 0L) java.text.SimpleDateFormat("dd/MM/yyyy  hh:mm a", java.util.Locale.getDefault()).format(Date(createdMillis)) else "وقت النشر غير متاح"
+                val remainingMillis = (expiresMillis - System.currentTimeMillis()).coerceAtLeast(0L)
+                val remainingHours = remainingMillis / 3_600_000L
+                val remainingMinutes = (remainingMillis % 3_600_000L) / 60_000L
+                val expiryLabel = if (remainingMillis > 0L) "متبقي $remainingHours س $remainingMinutes د" else "انتهت"
+                val likesCount = doc.getLong("likesCount") ?: 0L
+                val viewsCount = doc.getLong("viewsCount") ?: 0L
+                details.addView(label("🕒 نُشرت: $createdLabel", 10f, muted).apply { setPadding(dp(2), dp(2), dp(2), dp(2)) })
+                details.addView(label("⌛ $expiryLabel    ♥ $likesCount    ◉ $viewsCount", 10f, accent).apply { setPadding(dp(2), dp(2), dp(2), dp(8)) })
                 val buttons = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER
@@ -476,6 +501,7 @@ class StoryActivity : Activity() {
 
     private fun editor(id: String?) {
         editingId = id; mediaUri = null; musicUri = null; mediaUrl = null; musicUrl = null; musicName = ""; mediaType = "image"
+        mediaPublicId = null; mediaResourceType = null; coverPublicId = null; coverResourceType = null; coverUrl = null
         if (id == null) {
             val draftText = getSharedPreferences("story_studio_draft", MODE_PRIVATE).getString("draft", null)
             if (!draftText.isNullOrBlank()) {
@@ -501,7 +527,9 @@ class StoryActivity : Activity() {
         } else db.collection("stories").document(id).get().addOnSuccessListener { doc ->
             if (doc.getString("ownerUid") != auth.currentUser?.uid) { toast("مش مسموح بالتعديل"); return@addOnSuccessListener }
             mediaUrl = doc.getString("mediaUrl"); mediaType = doc.getString("mediaType") ?: "image"
+            mediaPublicId = doc.getString("mediaPublicId"); mediaResourceType = doc.getString("mediaResourceType")
             coverUrl = doc.getString("thumbnailUrl")
+            coverPublicId = doc.getString("thumbnailPublicId"); coverResourceType = doc.getString("thumbnailResourceType")
             musicUrl = doc.getString("musicUrl"); musicName = doc.getString("musicName").orEmpty(); drawEditor(doc.data ?: emptyMap())
         }.addOnFailureListener { toast("تعذر فتح الستوري") }
     }
@@ -1952,9 +1980,13 @@ class StoryActivity : Activity() {
             exportStoryVideo(sourceMedia, mediaType, sourceAudio) { output ->
                 io.execute {
                     try {
-                        if (coverUri != null) coverUrl = upload(coverUri!!, "image")
+                        if (coverUri != null) {
+                            val coverUpload = upload(coverUri!!, "image")
+                            coverUrl = coverUpload.url; coverPublicId = coverUpload.publicId; coverResourceType = coverUpload.resourceType
+                        }
                         val uploaded = upload(Uri.fromFile(output), "video")
-                        runOnUiThread { persistStory(uploaded, "video", captionText, overlayText, visibility, true) }
+                        mediaPublicId = uploaded.publicId; mediaResourceType = uploaded.resourceType
+                        runOnUiThread { persistStory(uploaded.url, "video", captionText, overlayText, visibility, true) }
                     } catch (e: Exception) {
                         runOnUiThread { recoverAfterPublishFailure("فشل رفع فيديو الستوري: " + (e.message ?: "خطأ اتصال")) }
                     }
@@ -1965,9 +1997,13 @@ class StoryActivity : Activity() {
         toast("جاري رفع الوسائط وصورة الغلاف…")
         io.execute {
             try {
-                if (coverUri != null) coverUrl = upload(coverUri!!, "image")
-                val uploadedMedia = if (mediaUri != null) upload(mediaUri!!, mediaType) else mediaUrl!!
-                val finalMedia = applyVideoTrim(uploadedMedia)
+                if (coverUri != null) {
+                    val coverUpload = upload(coverUri!!, "image")
+                    coverUrl = coverUpload.url; coverPublicId = coverUpload.publicId; coverResourceType = coverUpload.resourceType
+                }
+                val uploadedMedia = if (mediaUri != null) upload(mediaUri!!, mediaType) else null
+                if (uploadedMedia != null) { mediaPublicId = uploadedMedia.publicId; mediaResourceType = uploadedMedia.resourceType }
+                val finalMedia = applyVideoTrim(uploadedMedia?.url ?: mediaUrl!!)
                 runOnUiThread { persistStory(finalMedia, mediaType, captionText, overlayText, visibility, false) }
             } catch (e: Exception) {
                 runOnUiThread { recoverAfterPublishFailure("فشل الرفع: " + (e.message ?: "خطأ اتصال")) }
@@ -2077,6 +2113,10 @@ class StoryActivity : Activity() {
             )
             if (hasMuxedAudio && musicName.isNotBlank()) payload["musicName"] = musicName
             if (!coverUrl.isNullOrBlank()) payload["thumbnailUrl"] = coverUrl!!
+            if (!mediaPublicId.isNullOrBlank()) payload["mediaPublicId"] = mediaPublicId!!
+            if (!mediaResourceType.isNullOrBlank()) payload["mediaResourceType"] = mediaResourceType!!
+            if (!coverPublicId.isNullOrBlank()) payload["thumbnailPublicId"] = coverPublicId!!
+            if (!coverResourceType.isNullOrBlank()) payload["thumbnailResourceType"] = coverResourceType!!
             if (editingId == null) {
                 payload["likesCount"] = 0L; payload["viewsCount"] = 0L
                 db.collection("stories").add(payload).addOnSuccessListener { created ->
@@ -2109,6 +2149,10 @@ class StoryActivity : Activity() {
                 )
                 if (hasMuxedAudio && musicName.isNotBlank()) changes["musicName"] = musicName
                 if (!coverUrl.isNullOrBlank()) changes["thumbnailUrl"] = coverUrl!!
+                if (!mediaPublicId.isNullOrBlank()) changes["mediaPublicId"] = mediaPublicId!!
+                if (!mediaResourceType.isNullOrBlank()) changes["mediaResourceType"] = mediaResourceType!!
+                if (!coverPublicId.isNullOrBlank()) changes["thumbnailPublicId"] = coverPublicId!!
+                if (!coverResourceType.isNullOrBlank()) changes["thumbnailResourceType"] = coverResourceType!!
                 changes["musicUrl"] = FieldValue.delete()
                 db.collection("stories").document(editingId!!).update(changes)
                     .addOnSuccessListener { playUiSound("send"); getSharedPreferences("story_studio_draft", MODE_PRIVATE).edit().clear().apply(); toast("تم حفظ التعديلات"); finish() }
@@ -2121,7 +2165,7 @@ class StoryActivity : Activity() {
         }
     }
 
-    private fun upload(uri: Uri, kind: String): String {
+    private fun upload(uri: Uri, kind: String): CloudinaryStoryUpload {
         val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw Exception("تعذر قراءة الملف")
         if (bytes.isEmpty() || bytes.size > 80 * 1024 * 1024) throw Exception("الملف أكبر من 80 ميجابايت")
         val mime = contentResolver.getType(uri) ?: when (kind) { "image" -> "image/jpeg"; "video" -> "video/mp4"; else -> if (uri.toString().endsWith(".m4a")) "audio/mp4" else "audio/mpeg" }
@@ -2141,7 +2185,12 @@ class StoryActivity : Activity() {
         val response = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
         conn.disconnect()
         if (code !in 200..299) throw Exception("Cloudinary HTTP " + code + ": " + response.take(150))
-        return org.json.JSONObject(response).optString("secure_url").takeIf { it.isNotBlank() } ?: throw Exception("لم يرجع رابط الملف")
+        val result = org.json.JSONObject(response)
+        val secureUrl = result.optString("secure_url")
+        val publicId = result.optString("public_id")
+        val resourceType = result.optString("resource_type", resource)
+        if (secureUrl.isBlank() || publicId.isBlank()) throw Exception("لم يرجع Cloudinary بيانات الملف")
+        return CloudinaryStoryUpload(secureUrl, publicId, resourceType)
     }
 
     private fun viewer(
