@@ -1842,40 +1842,18 @@ class StoryActivity : Activity() {
     }
 
     private fun beginPublishFlow() {
-        // Preserve the selected media and editing state before starting network operations.
+        // Save the current editor state first. Images (including image + music stories)
+        // publish immediately on the first tap; videos retain the cover-frame review.
         saveStudioDraft()
-        if (mediaUri == null && mediaUrl.isNullOrBlank()) { toast("اختار صورة أو فيديو أولًا"); return }
-        if (mediaType == "video") { showVideoPublishDialog(); return }
-        val input = EditText(this).apply {
-            typeface = dooshatSymbolTypeface
-            hint = "اكتب النص المصاحب للستوري (اختياري)"
-            setText(caption?.text?.toString().orEmpty())
-            minLines = 2
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+        if (mediaUri == null && mediaUrl.isNullOrBlank()) {
+            toast("اختار صورة أو فيديو أولًا")
+            return
         }
-        val audience = Spinner(this).apply {
-            adapter = ArrayAdapter(this@StoryActivity, android.R.layout.simple_spinner_dropdown_item, listOf("الجميع", "الأصدقاء فقط", "أنا فقط"))
-            setSelection(privacy?.selectedItemPosition ?: 0)
+        if (mediaType == "video") {
+            showVideoPublishDialog()
+            return
         }
-        val coverAction = TextView(this).apply {
-            text = if (coverUri != null || !coverUrl.isNullOrBlank()) "✓ تم اختيار غلاف مختلف — اضغط لتغييره" else "اختيار صورة غلاف للستوري (اختياري)"
-            textSize = 13f; setTextColor(0xFF1769A6.toInt()); setPadding(dp(4), dp(12), dp(4), dp(12))
-            setOnClickListener { startActivityForResult(Intent.createChooser(Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), "اختيار صورة الغلاف"), 7203) }
-        }
-        val review = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(4))
-            addView(input, LinearLayout.LayoutParams(-1, -2))
-            addView(coverAction, LinearLayout.LayoutParams(-1, -2))
-            addView(label("مين يقدر يشوف الستوري؟", 12f, 0xFF31516B.toInt(), true), LinearLayout.LayoutParams(-1, dp(28)))
-            addView(audience, LinearLayout.LayoutParams(-1, dp(48)))
-        }
-        AlertDialog.Builder(this).setTitle("مراجعة الستوري قبل النشر")
-            .setView(review).setNegativeButton("رجوع للاستوديو", null)
-            .setPositiveButton("نشر الستوري") { _, _ ->
-                caption?.setText(input.text.toString())
-                privacy?.setSelection(audience.selectedItemPosition)
-                save()
-            }.show()
+        save()
     }
 
     private fun showVideoPublishDialog() {
