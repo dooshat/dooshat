@@ -2972,7 +2972,10 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this); scroll.addView(list)
         content.addView(scroll, LinearLayout.LayoutParams(-1, dp(220)))
         val input = EditText(this).apply { hint = "اكتب تعليقك..."; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFCBD5E1.toInt(), 1); setPadding(dp(12), dp(8), dp(12), dp(8)) }
-        content.addView(input, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+        val commentComposer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        commentComposer.addView(input, LinearLayout.LayoutParams(0, dp(48), 1f))
+        commentComposer.addView(dooshatCharacterKey(input), LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginStart = dp(6) })
+        content.addView(commentComposer, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
         val dialog = android.app.AlertDialog.Builder(this).setTitle("التعليقات").setView(content).setNegativeButton("إغلاق", null).setPositiveButton("إرسال", null).create()
         fun loadComments() {
             list.removeAllViews()
@@ -5065,6 +5068,7 @@ class MainActivity : Activity() {
             setTextColor(0xFF173B69.toInt())
         }
         composer.addView(emojiButton, LinearLayout.LayoutParams(dp(42), dp(46)))
+        composer.addView(dooshatCharacterKey(input), LinearLayout.LayoutParams(dp(38), dp(42)))
         val input = EditText(this).apply {
             hint = "اكتب رسالة..."
             setTextColor(0xFF18365F.toInt()); setHintTextColor(0xFF8998B1.toInt()); textSize = 16f
@@ -7031,10 +7035,34 @@ class MainActivity : Activity() {
         }
     }
 
+
+    private fun dooshatCharacterKey(target: EditText): TextView = TextView(this).apply {
+        text = "\uE000"
+        textSize = 20f
+        gravity = Gravity.CENTER
+        setTextColor(0xFFE32636.toInt())
+        typeface = Typeface.createFromAsset(assets, "fonts/DOOSHAT-Symbol.ttf")
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(12).toFloat()
+            setColor(if (C.darkMode) 0xFF263748.toInt() else 0xFFFFF0F1.toInt())
+            setStroke(dp(1), 0xFFE32636.toInt())
+        }
+        contentDescription = "إدراج حرف دوشات"
+        setOnClickListener {
+            val start = target.selectionStart.coerceAtLeast(0)
+            val end = target.selectionEnd.coerceAtLeast(start)
+            target.text.replace(start, end, "\uE000")
+            target.setSelection(start + 1)
+            target.requestFocus()
+        }
+    }
+
     private fun txt(text: String, size: Float, color: Int, bold: Boolean = false): TextView =
         TextView(this).apply {
             this.text = text; textSize = size; setTextColor(color)
-            if (bold) typeface = Typeface.DEFAULT_BOLD
+            typeface = try { Typeface.createFromAsset(assets, "fonts/DOOSHAT-Symbol.ttf") } catch (_: Exception) { Typeface.DEFAULT }
+            if (bold) typeface = Typeface.create(typeface, Typeface.BOLD)
             applyBrandAccent(this)
         }
 
