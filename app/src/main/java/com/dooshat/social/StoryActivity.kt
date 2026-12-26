@@ -1906,9 +1906,9 @@ class StoryActivity : Activity() {
         val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         val vertical = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(18), dp(12), dp(18))
+            setPadding(dp(12), dp(30), dp(12), dp(28))
+            isClickable = false
         }
-        root.addView(vertical, FrameLayout.LayoutParams(-1, -1))
 
         val progressRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1948,7 +1948,7 @@ class StoryActivity : Activity() {
         vertical.addView(top)
 
         val stage = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        vertical.addView(stage, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(stage, FrameLayout.LayoutParams(-1, -1))
         val caption = TextView(this).apply {
             setTextColor(white); textSize = 14f; setShadowLayer(4f, 1f, 2f, Color.BLACK)
             setPadding(dp(8), dp(8), dp(8), dp(8)); maxLines = 3
@@ -2012,8 +2012,10 @@ class StoryActivity : Activity() {
         controls.addView(replyButton, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(8) })
         val closeButton = outlineButton("إغلاق") { dialog.dismiss() }
         controls.addView(closeButton, LinearLayout.LayoutParams(0, dp(46), 1f))
+        vertical.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
         vertical.addView(stats, LinearLayout.LayoutParams(-1, dp(22)))
         vertical.addView(controls)
+        root.addView(vertical, FrameLayout.LayoutParams(-1, -1))
 
         var player: ExoPlayer? = null
         var progressTask: Runnable? = null

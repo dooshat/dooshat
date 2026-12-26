@@ -1827,7 +1827,14 @@ class MainActivity : Activity() {
                     val fullPhoto = if (field == "photoData" || field == "signupPhotoData") encodeFullProfilePhoto(original) else null
                     val cropped = cropView.getCroppedBitmap()
                     val decorated = if (addLogo) addBrandLogo(cropped) else cropped
-                    val scaled = Bitmap.createScaledBitmap(decorated, minOf(900, decorated.width), (decorated.height.toFloat() * minOf(900f / decorated.width, 900f / decorated.height)).toInt().coerceAtLeast(1), true)
+                    // Keep the crop's exact aspect ratio; never scale width and height independently.
+                    val scale = minOf(1f, 900f / maxOf(decorated.width, decorated.height).toFloat())
+                    val scaled = Bitmap.createScaledBitmap(
+                        decorated,
+                        (decorated.width * scale).toInt().coerceAtLeast(1),
+                        (decorated.height * scale).toInt().coerceAtLeast(1),
+                        true
+                    )
                     val output = ByteArrayOutputStream()
                     var quality = 82
                     do {
@@ -7640,12 +7647,22 @@ private class ProfileCropView(
     fun getCroppedBitmap(): Bitmap {
         if (!initialized) throw IllegalStateException("الصورة لم تجهز بعد")
         val scale = baseScale * zoom
-        val left = ((cropRect.left - offsetX) / scale).toInt().coerceIn(0, source.width - 1)
-        val top = ((cropRect.top - offsetY) / scale).toInt().coerceIn(0, source.height - 1)
-        val right = ((cropRect.right - offsetX) / scale).toInt().coerceIn(left + 1, source.width)
-        val bottom = ((cropRect.bottom - offsetY) / scale).toInt().coerceIn(top + 1, source.height)
+        var left = ((cropRect.left - offsetX) / scale).toInt().coerceIn(0, source.width - 1)
+        var top = ((cropRect.top - offsetY) / scale).toInt().coerceIn(0, source.height - 1)
+        var right = ((cropRect.right - offsetX) / scale).toInt().coerceIn(left + 1, source.width)
+        var bottom = ((cropRect.bottom - offsetY) / scale).toInt().coerceIn(top + 1, source.height)
+        if (circular) {
+            val side = minOf(right - left, bottom - top).coerceAtLeast(1)
+            val centerX = (left + right) / 2
+            val centerY = (top + bottom) / 2
+            left = (centerX - side / 2).coerceIn(0, source.width - side)
+            top = (centerY - side / 2).coerceIn(0, source.height - side)
+            right = left + side
+            bottom = top + side
+        }
         return Bitmap.createBitmap(source, left, top, right - left, bottom - top)
     }
+}
 }
 
 
