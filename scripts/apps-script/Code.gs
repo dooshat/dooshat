@@ -142,9 +142,13 @@ function firestoreList_(path) {
   return JSON.parse(res.getContentText()).documents || [];
 }
 function firestoreDelete_(documentName) {
-  UrlFetchApp.fetch("https://firestore.googleapis.com/v1/" + documentName, {
+  const response = UrlFetchApp.fetch("https://firestore.googleapis.com/v1/" + documentName, {
     method:"delete", headers:{Authorization:"Bearer " + ScriptApp.getOAuthToken()}, muteHttpExceptions:true
   });
+  const status = response.getResponseCode();
+  if (status !== 200 && status !== 204 && status !== 404) {
+    throw new Error("Firestore delete failed (" + status + "): " + response.getContentText());
+  }
 }
 function fieldString_(doc, key) {
   return doc && doc.fields && doc.fields[key] ? String(doc.fields[key].stringValue || "") : "";
