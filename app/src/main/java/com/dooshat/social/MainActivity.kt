@@ -2405,7 +2405,8 @@ class MainActivity : Activity() {
                 if (!coverUrl.isNullOrBlank()) Thread {
                     var bitmap: Bitmap? = null
                     try {
-                        if (isVideo) {
+                        val pointsToVideoFile = isVideo && coverUrl.contains("/video/upload/")
+                        if (pointsToVideoFile) {
                             val retriever = android.media.MediaMetadataRetriever()
                             try {
                                 retriever.setDataSource(coverUrl, HashMap())
@@ -2413,12 +2414,14 @@ class MainActivity : Activity() {
                             } finally { retriever.release() }
                         } else {
                             val connection = URL(coverUrl).openConnection() as java.net.HttpURLConnection
-                            connection.connectTimeout = 15000
-                            connection.readTimeout = 20000
-                            connection.instanceFollowRedirects = true
-                            connection.connect()
-                            connection.inputStream.use { bitmap = BitmapFactory.decodeStream(it) }
-                            connection.disconnect()
+                            try {
+                                connection.connectTimeout = 15000
+                                connection.readTimeout = 20000
+                                connection.instanceFollowRedirects = true
+                                connection.connect()
+                                val options = BitmapFactory.Options().apply { inSampleSize = 2 }
+                                connection.inputStream.use { bitmap = BitmapFactory.decodeStream(it, null, options) }
+                            } finally { connection.disconnect() }
                         }
                     } catch (_: Exception) { }
                     val loaded = bitmap
