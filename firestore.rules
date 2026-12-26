@@ -694,7 +694,8 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time
         && request.resource.data.expiresAt is timestamp
-        && request.resource.data.expiresAt > request.time
+        && (request.resource.data.expiresAt > request.time
+          || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['expiresAt', 'updatedAt']))
         && request.resource.data.likesCount == 0
         && request.resource.data.viewsCount == 0
         && (!('musicUrl' in request.resource.data)
