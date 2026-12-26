@@ -2954,7 +2954,6 @@ class MainActivity : Activity() {
                             textSize = 17f
                             gravity = Gravity.CENTER
                             includeFontPadding = false
-                            setBackgroundResource(android.R.drawable.dialog_holo_light_frame)
                             elevation = dp(2).toFloat()
                         }
                         reactionIcons.addView(emoji, LinearLayout.LayoutParams(dp(23), dp(25)).apply {
