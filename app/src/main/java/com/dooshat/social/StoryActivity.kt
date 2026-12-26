@@ -205,7 +205,7 @@ class StoryActivity : Activity() {
             isFillViewport = true
             clipToPadding = false
             setBackgroundColor(bg)
-            addView(root, ScrollView.LayoutParams(-1, -2))
+            addView(root, android.widget.FrameLayout.LayoutParams(-1, -2))
         }
         setContentView(pageScroll)
     }
