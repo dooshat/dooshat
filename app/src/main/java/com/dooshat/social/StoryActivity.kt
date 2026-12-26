@@ -75,6 +75,7 @@ class StoryActivity : Activity() {
     private var videoProgressRunnable: Runnable? = null
     private var videoStartMs: Int = 0
     private var videoDurationMs: Int = 15000
+    private var selectedStoryDurationMs: Int = 15000
     private var musicSeekBar: SeekBar? = null
     private var musicTimeLabel: TextView? = null
     private var musicPreviewButton: TextView? = null
@@ -383,6 +384,7 @@ class StoryActivity : Activity() {
                             coverUrl = draft.optString("coverUrl").takeIf { it.isNotBlank() }
                             videoStartMs = draft.optInt("videoStartMs", 0)
                             videoDurationMs = draft.optInt("videoDurationMs", 15000)
+                selectedStoryDurationMs = draft.optInt("selectedStoryDurationMs", videoDurationMs).coerceIn(15000, 30000)
                             drawEditor(mapOf("caption" to draft.optString("caption"), "overlayText" to draft.optString("overlayText")))
                         }.setNegativeButton("مسح المسودة") { _, _ ->
                             getSharedPreferences("story_studio_draft", MODE_PRIVATE).edit().clear().apply()
@@ -652,6 +654,7 @@ class StoryActivity : Activity() {
             startActivityForResult(Intent(this, DooshatMediaPickerActivity::class.java), 7201)
         }
         tool("النص", "T") { openTextStudio() }
+        tool("المدة", "⏱") { showStoryDurationOptions() }
         tool("قص الصورة", "✂") { openStoryCropper() }
         tool("فلاتر", "🖼") {
             val names = arrayOf("عادي", "أبيض وأسود", "دافئ", "بارد")
@@ -872,7 +875,7 @@ class StoryActivity : Activity() {
             }
         }
         frame.addView(input, FrameLayout.LayoutParams((frame.width * 0.82f).toInt().coerceAtLeast(dp(120)), -2, Gravity.CENTER))
-        storyEditorToolbar?.visibility = View.GONE
+        storyEditorToolbar?.visibility = View.VISIBLE
         storyEditorCaption?.visibility = View.GONE
         musicBadge?.visibility = View.GONE
         input.requestFocus()
@@ -925,6 +928,28 @@ class StoryActivity : Activity() {
         view.requestLayout()
     }
 
+    private fun showStoryDurationOptions() {
+        val labels = arrayOf("15 ثانية", "30 ثانية")
+        val current = if (selectedStoryDurationMs >= 30000) 1 else 0
+        AlertDialog.Builder(this).setTitle("مدة الستوري")
+            .setSingleChoiceItems(labels, current) { dialog, which ->
+                selectedStoryDurationMs = if (which == 0) 15000 else 30000
+                if (mediaType == "video" && mediaUri != null) {
+                    videoDurationMs = minOf(selectedStoryDurationMs, videoDurationMs.coerceAtLeast(1000))
+                    showVideoTrimDialog(readVideoDuration(mediaUri!!))
+                }
+                mediaStatus?.text = "مدة الستوري المحددة: ${selectedStoryDurationMs / 1000} ثانية"
+                dialog.dismiss()
+            }.setNegativeButton("إلغاء", null).show()
+    }
+
+    private fun readVideoDuration(uri: Uri): Int {
+        val retriever = MediaMetadataRetriever()
+        return try { retriever.setDataSource(this, uri); retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toIntOrNull() ?: selectedStoryDurationMs }
+        catch (_: Exception) { selectedStoryDurationMs }
+        finally { try { retriever.release() } catch (_: Exception) {} }
+    }
+
     private fun openTextStudio() {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -938,7 +963,7 @@ class StoryActivity : Activity() {
             elevation = dp(22).toFloat()
         }
         val drawerWidth = (resources.displayMetrics.widthPixels * 0.90f).toInt().coerceAtMost(dp(390))
-        val drawerHeight = (resources.displayMetrics.heightPixels - dp(28)).coerceAtLeast(dp(420))
+        val drawerHeight = dp(230)
         val drawer = android.widget.PopupWindow(panel, drawerWidth, drawerHeight, true)
         drawer.isOutsideTouchable = true
         drawer.setBackgroundDrawable(GradientDrawable().apply { setColor(Color.TRANSPARENT) })
@@ -1107,11 +1132,11 @@ class StoryActivity : Activity() {
             mediaType = if (isVideo) "video" else "image"
             if (isVideo) {
                 videoStartMs = 0
-                videoDurationMs = minOf(15000, detectedDuration)
+                videoDurationMs = minOf(selectedStoryDurationMs, detectedDuration)
             }
             showPreview(uri, isVideo)
             mediaStatus?.text = if (isVideo) "الفيديو شغال في المعاينة — تقدر تحدد الجزء اللي هتنشره" else "تم اختيار الصورة — جاهزة للتعديل"
-            if (isVideo && detectedDuration > 15000) showVideoTrimDialog(detectedDuration)
+            if (isVideo) showVideoTrimDialog(detectedDuration)
             toast("تم اختيار الوسائط")
         } else if (requestCode == 7203) {
             val mime = contentResolver.getType(uri).orEmpty()
@@ -1475,7 +1500,7 @@ class StoryActivity : Activity() {
     }
 
     private fun showVideoTrimDialog(durationMs: Int) {
-        val clipMs = minOf(15000, durationMs).coerceAtLeast(1000)
+        val clipMs = minOf(selectedStoryDurationMs, durationMs).coerceAtLeast(1000)
         val maxStart = ((durationMs - clipMs).coerceAtLeast(0) / 1000)
         val info = TextView(this).apply { textSize = 13f; setTextColor(0xFF173B5B.toInt()); gravity = Gravity.CENTER }
         val start = SeekBar(this).apply { max = maxStart; progress = (videoStartMs / 1000).coerceIn(0, maxStart) }
@@ -1554,7 +1579,7 @@ class StoryActivity : Activity() {
         draft.put("mediaType", mediaType); draft.put("coverUri", coverUri?.toString().orEmpty())
         draft.put("coverUrl", coverUrl.orEmpty()); draft.put("caption", caption?.text?.toString().orEmpty())
         draft.put("overlayText", overlay?.text?.toString().orEmpty())
-        draft.put("videoStartMs", videoStartMs); draft.put("videoDurationMs", videoDurationMs)
+        draft.put("videoStartMs", videoStartMs); draft.put("videoDurationMs", videoDurationMs); draft.put("selectedStoryDurationMs", selectedStoryDurationMs)
         getSharedPreferences("story_studio_draft", MODE_PRIVATE).edit().putString("draft", draft.toString()).apply()
     }
 
@@ -1727,7 +1752,8 @@ class StoryActivity : Activity() {
     @UnstableApi
     private fun exportStoryVideo(imageOrVideo: Uri, sourceType: String, audio: Uri, onReady: (File) -> Unit) {
         try {
-            val durationMs = musicDurationMs.coerceIn(1000, 15000)
+            val durationMs = selectedStoryDurationMs.coerceIn(15000, 30000)
+            val audioDurationMs = musicDurationMs.coerceIn(1000, durationMs)
             val videoMediaItem = if (sourceType == "image") {
                 MediaItem.Builder()
                     .setUri(imageOrVideo)
@@ -1758,7 +1784,7 @@ class StoryActivity : Activity() {
                 .setClippingConfiguration(
                     MediaItem.ClippingConfiguration.Builder()
                         .setStartPositionMs(musicStartMs.toLong())
-                        .setEndPositionMs((musicStartMs + durationMs).toLong())
+                        .setEndPositionMs((musicStartMs + audioDurationMs).toLong())
                         .build()
                 )
                 .build()
@@ -1819,7 +1845,7 @@ class StoryActivity : Activity() {
                 "overlayBold" to overlayBold, "overlayItalic" to overlayItalic,
                 "storyFilter" to selectedFilter, "musicVolume" to musicVolume,
                 "musicStartMs" to musicStartMs, "musicDurationMs" to musicDurationMs,
-                "visibility" to visibility, "createdAt" to FieldValue.serverTimestamp(),
+                "visibility" to visibility, "durationMs" to selectedStoryDurationMs, "createdAt" to FieldValue.serverTimestamp(),
                 "expiresAt" to Timestamp(Date(now.toDate().time + 12L * 60L * 60L * 1000L)),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
@@ -1848,7 +1874,7 @@ class StoryActivity : Activity() {
                     "overlayAlignment" to overlayAlignment, "overlayRotation" to overlayRotation,
                     "overlayBold" to overlayBold, "overlayItalic" to overlayItalic,
                     "storyFilter" to selectedFilter, "musicVolume" to musicVolume,
-                    "musicStartMs" to musicStartMs, "musicDurationMs" to musicDurationMs, "visibility" to visibility,
+                    "musicStartMs" to musicStartMs, "musicDurationMs" to musicDurationMs, "durationMs" to selectedStoryDurationMs, "visibility" to visibility,
                     "expiresAt" to Timestamp(Date(now.toDate().time + 12L * 60L * 60L * 1000L)),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
@@ -2142,7 +2168,7 @@ class StoryActivity : Activity() {
                     if (!dialog.isShowing) return
                     val duration = if (story["mediaType"] == "video") {
                         (player?.duration ?: 0L).takeIf { it > 0L } ?: 15000L
-                    } else 5000L
+                    } else ((story["durationMs"] as? Number)?.toLong()?.takeIf { it > 0L } ?: 15000L)
                     val elapsed = if (story["mediaType"] == "video") player?.currentPosition ?: 0L
                         else (System.currentTimeMillis() - imageStartedAt).coerceAtLeast(0L)
                     progressBars.forEachIndexed { i, bar ->
