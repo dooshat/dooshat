@@ -390,26 +390,36 @@ class StoryActivity : Activity() {
                     clipToOutline = true
                 }
                 card.addView(preview, LinearLayout.LayoutParams(dp(76), dp(128)))
-                val previewUrl = (doc.getString("thumbnailUrl") ?: doc.getString("mediaUrl")).orEmpty()
+                val savedCover = doc.getString("thumbnailUrl")?.takeIf { it.isNotBlank() }
+                val previewUrl = savedCover ?: doc.getString("mediaUrl").orEmpty()
+                val previewIsVideo = savedCover == null && doc.getString("mediaType") == "video"
                 if (previewUrl.isNotBlank()) io.execute {
                     var connection: HttpURLConnection? = null
+                    var bitmap: Bitmap? = null
                     try {
-                        connection = (URL(previewUrl).openConnection() as HttpURLConnection).apply {
-                            connectTimeout = 10000
-                            readTimeout = 12000
-                            instanceFollowRedirects = true
-                            connect()
+                        if (previewIsVideo) {
+                            val retriever = MediaMetadataRetriever()
+                            try {
+                                retriever.setDataSource(previewUrl, HashMap())
+                                bitmap = retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                            } finally { retriever.release() }
+                        } else {
+                            connection = (URL(previewUrl).openConnection() as HttpURLConnection).apply {
+                                connectTimeout = 10000
+                                readTimeout = 12000
+                                instanceFollowRedirects = true
+                                connect()
+                            }
+                            val options = BitmapFactory.Options().apply { inSampleSize = 4 }
+                            bitmap = connection.inputStream.use { BitmapFactory.decodeStream(it, null, options) }
                         }
-                        val options = BitmapFactory.Options().apply { inSampleSize = 4 }
-                        val bitmap = connection.inputStream.use { BitmapFactory.decodeStream(it, null, options) }
-                        if (bitmap != null) runOnUiThread {
-                            if (!isFinishing && preview.parent != null) preview.setImageBitmap(bitmap)
-                            else if (!bitmap.isRecycled) bitmap.recycle()
+                        val loadedPreview = bitmap
+                        if (loadedPreview != null) runOnUiThread {
+                            if (!isFinishing && preview.parent != null) preview.setImageBitmap(loadedPreview)
+                            else if (!loadedPreview.isRecycled) loadedPreview.recycle()
                         }
                     } catch (_: Exception) {
-                    } finally {
-                        connection?.disconnect()
-                    }
+                    } finally { connection?.disconnect() }
                 }
                 card.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
                 val nameRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -1930,16 +1940,79 @@ class StoryActivity : Activity() {
             }
             return
         }
+        if (mediaType == "video" && mediaUri != null) {
+            exportStoryVideoForUpload(mediaUri!!) { compressedClip ->
+                io.execute {
+                    try {
+                        if (coverUri != null) coverUrl = upload(coverUri!!, "image")
+                        val uploadedMedia = upload(Uri.fromFile(compressedClip), "video")
+                        runOnUiThread {
+                            compressedClip.delete()
+                            persistStory(uploadedMedia, "video", captionText, overlayText, visibility, false)
+                        }
+                    } catch (e: Exception) {
+                        compressedClip.delete()
+                        runOnUiThread { recoverAfterPublishFailure("فشل رفع فيديو الستوري بعد ضغطه: " + (e.message ?: "خطأ اتصال")) }
+                    }
+                }
+            }
+            return
+        }
         toast("جاري رفع الوسائط وصورة الغلاف…")
         io.execute {
             try {
                 if (coverUri != null) coverUrl = upload(coverUri!!, "image")
                 val uploadedMedia = if (mediaUri != null) upload(mediaUri!!, mediaType) else mediaUrl!!
-                val finalMedia = applyVideoTrim(uploadedMedia)
-                runOnUiThread { persistStory(finalMedia, mediaType, captionText, overlayText, visibility, false) }
+                runOnUiThread { persistStory(uploadedMedia, mediaType, captionText, overlayText, visibility, false) }
             } catch (e: Exception) {
                 runOnUiThread { recoverAfterPublishFailure("فشل الرفع: " + (e.message ?: "خطأ اتصال")) }
             }
+        }
+    }
+
+    @UnstableApi
+    private fun exportStoryVideoForUpload(source: Uri, onReady: (File) -> Unit) {
+        try {
+            val clipDuration = videoDurationMs.coerceIn(1000, 30000)
+            val item = MediaItem.Builder().setUri(source)
+                .setClippingConfiguration(
+                    MediaItem.ClippingConfiguration.Builder()
+                        .setStartPositionMs(videoStartMs.toLong().coerceAtLeast(0L))
+                        .setEndPositionMs((videoStartMs + clipDuration).toLong())
+                        .build()
+                ).build()
+            val edited = EditedMediaItem.Builder(item).build()
+            val sequence = EditedMediaItemSequence.withAudioAndVideoFrom(listOf(edited))
+            val composition = Composition.Builder(sequence).build()
+            val output = File(cacheDir, "dooshat_story_compressed_${System.currentTimeMillis()}.mp4")
+            toast("جاري قص وضغط الفيديو لتقليل حجمه قبل الرفع…")
+            val encoderFactory = androidx.media3.transformer.DefaultEncoderFactory.Builder(this)
+                .setRequestedVideoEncoderSettings(
+                    androidx.media3.transformer.VideoEncoderSettings.Builder()
+                        .setBitrate(2_500_000)
+                        .build()
+                ).build()
+            storyTransformer = Transformer.Builder(this)
+                .setEncoderFactory(encoderFactory)
+                .setAudioMimeType(MimeTypes.AUDIO_AAC)
+                .setVideoMimeType(MimeTypes.VIDEO_H264)
+                .addListener(object : Transformer.Listener {
+                    override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                        storyTransformer = null
+                        if (output.exists() && output.length() > 0L) onReady(output)
+                        else recoverAfterPublishFailure("ملف الفيديو المضغوط فارغ؛ جرّب فيديو آخر")
+                    }
+                    override fun onError(composition: Composition, exportResult: ExportResult,
+                        exportException: androidx.media3.transformer.ExportException) {
+                        storyTransformer = null
+                        output.delete()
+                        recoverAfterPublishFailure("فشل قص وضغط الفيديو: " + (exportException.message ?: "صيغة غير مدعومة"))
+                    }
+                }).build()
+            storyTransformer?.start(composition, output.absolutePath)
+        } catch (e: Exception) {
+            storyTransformer = null
+            recoverAfterPublishFailure("تعذر تجهيز الفيديو للرفع: " + (e.message ?: "خطأ في الفيديو"))
         }
     }
 
@@ -1986,7 +2059,14 @@ class StoryActivity : Activity() {
             val audioSequence = EditedMediaItemSequence.withAudioFrom(listOf(editedAudio))
             val composition = Composition.Builder(videoSequence, audioSequence).build()
             val output = File(cacheDir, "dooshat_story_${System.currentTimeMillis()}.mp4")
+            val encoderFactory = androidx.media3.transformer.DefaultEncoderFactory.Builder(this)
+                .setRequestedVideoEncoderSettings(
+                    androidx.media3.transformer.VideoEncoderSettings.Builder()
+                        .setBitrate(2_500_000)
+                        .build()
+                ).build()
             storyTransformer = Transformer.Builder(this)
+                .setEncoderFactory(encoderFactory)
                 .setAudioMimeType(MimeTypes.AUDIO_AAC)
                 .setVideoMimeType(MimeTypes.VIDEO_H264)
                 .addListener(object : Transformer.Listener {
@@ -2092,7 +2172,8 @@ class StoryActivity : Activity() {
     private fun upload(uri: Uri, kind: String): String {
         val fileLength = if (uri.scheme == "file") File(uri.path.orEmpty()).length() else
             try { contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L } catch (_: Exception) { -1L }
-        if (fileLength == 0L || fileLength > 80L * 1024L * 1024L) throw Exception("الملف أكبر من 80 ميجابايت أو فارغ")
+        if (uri.scheme == "file" && fileLength == 0L) throw Exception("ملف الفيديو الناتج فارغ؛ أعد اختيار الفيديو")
+        if (fileLength > 100L * 1024L * 1024L) throw Exception("حجم الملف بعد الضغط ما زال أكبر من الحد المسموح (100 ميجابايت)")
         val mime = contentResolver.getType(uri) ?: when (kind) { "image" -> "image/jpeg"; "video" -> "video/mp4"; else -> if (uri.toString().endsWith(".m4a")) "audio/mp4" else "audio/mpeg" }
         val resource = when (kind) { "image" -> "image"; "audio" -> "raw"; else -> "video" }
         val boundary = "----DOOSHAT" + System.currentTimeMillis()
