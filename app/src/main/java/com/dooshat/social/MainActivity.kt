@@ -3065,7 +3065,7 @@ class MainActivity : Activity() {
                     "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
                 )
                 db.collection("posts").document(postId).collection("comments").add(data)
-                    .addOnSuccessListener { playUiSound("comment"); commentInput.setText(""); loadImagePostComments(postId, commentList); toast("تم إضافة تعليقك") }
+                    .addOnSuccessListener { commentRef -> sendPostPushNotificationViaAppsScript(user, postId, "post_comment", commentRef.id); playUiSound("comment"); commentInput.setText(""); loadImagePostComments(postId, commentList); toast("تم إضافة تعليقك") }
                     .addOnFailureListener { e -> toast(e.localizedMessage ?: "تعذر إضافة التعليق") }
             }.addOnFailureListener { toast("تعذر قراءة ملفك الشخصي") }
         }
@@ -3144,6 +3144,7 @@ class MainActivity : Activity() {
         ref.set(hashMapOf("uid" to user.uid, "reaction" to reaction,
             "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
             .addOnSuccessListener {
+                sendPostPushNotificationViaAppsScript(user, postId, "post_reaction", user.uid)
                 button.text = reactionEmoji(reaction)
                 button.textSize = 29f
                 button.setTextColor(reactionColor(reaction))
@@ -3249,7 +3250,7 @@ class MainActivity : Activity() {
                 if (message.isBlank()) { toast("اكتب التعليق الأول"); return@setOnClickListener }
                 db.collection("users").document(user.uid).get().addOnSuccessListener { profile ->
                     val data = hashMapOf<String, Any>("uid" to user.uid, "authorName" to (profile.getString("displayName") ?: "مستخدم DOOSHAT"), "photoData" to (profile.getString("photoData") ?: ""), "content" to message, "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())
-                    db.collection("posts").document(postId).collection("comments").add(data).addOnSuccessListener { playUiSound("comment"); input.setText(""); loadComments(); toast("تم إضافة تعليقك") }.addOnFailureListener { toast("تعذر إضافة التعليق. راجع قواعد Firestore") }
+                    db.collection("posts").document(postId).collection("comments").add(data).addOnSuccessListener { commentRef -> sendPostPushNotificationViaAppsScript(user, postId, "post_comment", commentRef.id); playUiSound("comment"); input.setText(""); loadComments(); toast("تم إضافة تعليقك") }.addOnFailureListener { toast("تعذر إضافة التعليق. راجع قواعد Firestore") }
                 }.addOnFailureListener { toast("تعذر قراءة ملفك الشخصي") }
             }
         }
@@ -4629,6 +4630,48 @@ class MainActivity : Activity() {
             }.start()
         }.addOnFailureListener { e ->
             android.util.Log.e("DOOSHAT_PUSH", "Could not get Firebase ID token", e)
+        }
+    }
+
+    private fun sendPostPushNotificationViaAppsScript(
+        user: com.google.firebase.auth.FirebaseUser,
+        postId: String,
+        eventType: String,
+        itemId: String
+    ) {
+        user.getIdToken(false).addOnSuccessListener { tokenResult ->
+            val idToken = tokenResult.token ?: return@addOnSuccessListener
+            Thread {
+                var connection: HttpURLConnection? = null
+                try {
+                    val endpoint = "https://script.google.com/macros/s/AKfycby_Y7OsvHr0f1Vv7EPE6LNQn8dcCL6uc2rUS7zk2fApVY197QluFVAflGF315bMTmNAfw/exec"
+                    connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 15000
+                        readTimeout = 20000
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    }
+                    val payload = JSONObject()
+                        .put("action", "post_event")
+                        .put("idToken", idToken)
+                        .put("postId", postId)
+                        .put("eventType", eventType)
+                        .put("itemId", itemId)
+                        .toString()
+                    connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                    val status = connection.responseCode
+                    val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                    val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    if (status !in 200..299) android.util.Log.e("DOOSHAT_PUSH", "Post notification failed ($status): $response")
+                } catch (e: Exception) {
+                    android.util.Log.e("DOOSHAT_PUSH", "Post notification request failed", e)
+                } finally {
+                    connection?.disconnect()
+                }
+            }.start()
+        }.addOnFailureListener { e ->
+            android.util.Log.e("DOOSHAT_PUSH", "Could not get Firebase ID token for post notification", e)
         }
     }
 
@@ -7501,7 +7544,7 @@ class MainActivity : Activity() {
                     "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
                 )
                 db.collection("posts").document(postId).collection("comments").add(data)
-                    .addOnSuccessListener { commentInput.setText(""); loadImagePostComments(postId, commentList); toast("تم إضافة تعليقك") }
+                    .addOnSuccessListener { commentRef -> sendPostPushNotificationViaAppsScript(user, postId, "post_comment", commentRef.id); commentInput.setText(""); loadImagePostComments(postId, commentList); toast("تم إضافة تعليقك") }
                     .addOnFailureListener { e -> toast(e.localizedMessage ?: "تعذر إضافة التعليق") }
             }.addOnFailureListener { toast("تعذر قراءة ملفك الشخصي") }
         }
