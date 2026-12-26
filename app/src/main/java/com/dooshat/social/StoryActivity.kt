@@ -1693,7 +1693,63 @@ class StoryActivity : Activity() {
     }
 
     private fun showVideoPublishDialog() {
-        val source = mediaUri ?: run { toast("اختيار لقطة الغلاف يحتاج الفيديو الأصلي من الجهاز"); return }
+        val source = mediaUri
+        if (source == null) {
+            if (mediaUrl.isNullOrBlank()) { toast("الفيديو غير متاح حاليًا"); return }
+            val captionInput = EditText(this).apply {
+                hint = "اكتب كلامًا مصاحبًا للستوري (اختياري)"
+                setText(caption?.text?.toString().orEmpty())
+                minLines = 2
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+            }
+            val coverButton = TextView(this).apply {
+                text = "🖼 اختيار صورة غلاف من المعرض"
+                gravity = Gravity.CENTER; setTextColor(0xFF1769A6.toInt()); setPadding(dp(12), dp(12), dp(12), dp(12))
+                background = GradientDrawable().apply { setColor(0xFFDCEEFF.toInt()); cornerRadius = dp(14).toFloat() }
+                setOnClickListener {
+                    val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE); type = "image/*"
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                    }
+                    startActivityForResult(pick, 7203)
+                }
+            }
+            val coverStatus = TextView(this).apply {
+                text = if (coverUri != null || !coverUrl.isNullOrBlank()) "✓ يوجد غلاف محدد" else "اختيار الغلاف مطلوب إذا لم يكن للفيديو غلاف محفوظ"
+                textSize = 12f; setTextColor(0xFF52718C.toInt())
+            }
+            coverSelectionStatus = coverStatus
+            val audience = Spinner(this).apply {
+                adapter = ArrayAdapter(this@StoryActivity, android.R.layout.simple_spinner_dropdown_item, listOf("الجميع", "الأصدقاء فقط", "أنا فقط"))
+                setSelection(privacy?.selectedItemPosition ?: 0)
+            }
+            val panel = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(12), dp(18), dp(8))
+                addView(coverButton, LinearLayout.LayoutParams(-1, dp(48)))
+                addView(coverStatus, LinearLayout.LayoutParams(-1, dp(30)))
+                addView(captionInput, LinearLayout.LayoutParams(-1, dp(82)))
+                addView(TextView(this@StoryActivity).apply { text = "مين يقدر يشوف الستوري؟"; textSize = 12f; setTextColor(0xFF31516B.toInt()) },
+                    LinearLayout.LayoutParams(-1, dp(28)))
+                addView(audience, LinearLayout.LayoutParams(-1, dp(48)))
+            }
+            val dialog = AlertDialog.Builder(this).setTitle("غلاف الفيديو والنص")
+                .setView(panel).setNegativeButton("رجوع للاستوديو", null)
+                .setPositiveButton("حفظ ونشر", null).create()
+            dialog.setOnShowListener {
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                    if (coverUri == null && coverUrl.isNullOrBlank()) {
+                        toast("اختار صورة غلاف من المعرض الأول")
+                        return@setOnClickListener
+                    }
+                    caption?.setText(captionInput.text.toString())
+                    privacy?.setSelection(audience.selectedItemPosition)
+                    dialog.dismiss()
+                    save()
+                }
+            }
+            dialog.show()
+            return
+        }
         val retriever = MediaMetadataRetriever()
         try {
             retriever.setDataSource(this, source)
