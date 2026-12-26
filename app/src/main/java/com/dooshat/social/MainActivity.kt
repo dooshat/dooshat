@@ -85,6 +85,7 @@ private class DooshatLogoLetterSpan(private val symbolTypeface: Typeface) : andr
 }
 
 class MainActivity : Activity() {
+    companion object { @Volatile var isAppVisible: Boolean = false }
     private val logoStyledInputs = java.util.WeakHashMap<EditText, Boolean>()
     private val dooshatSymbolTypeface: Typeface by lazy { Typeface.createFromAsset(assets, "fonts/DOOSHAT-Symbol.ttf") }
     private val handler = Handler(Looper.getMainLooper())
@@ -392,6 +393,7 @@ class MainActivity : Activity() {
 
     private fun authOrNull(): FirebaseAuth? = if (::auth.isInitialized) auth else null
     override fun onPause() {
+        isAppVisible = false
         if (inAppMessageReceiverRegistered) {
             try { unregisterReceiver(inAppMessageReceiver) } catch (_: Exception) {}
             inAppMessageReceiverRegistered = false
@@ -406,6 +408,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        isAppVisible = true
         if (!inAppMessageReceiverRegistered) {
             val filter = android.content.IntentFilter("com.dooshat.social.IN_APP_MESSAGE")
             if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(inAppMessageReceiver, filter, RECEIVER_NOT_EXPORTED)
@@ -520,43 +523,54 @@ class MainActivity : Activity() {
         val decor = window.decorView as? android.view.ViewGroup ?: return
         inAppMessageBanner?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
         val banner = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(10), dp(14), dp(10))
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
             background = GradientDrawable().apply {
                 setColor(if (C.darkMode) 0xFF26343B.toInt() else 0xFFFFFFFF.toInt())
-                cornerRadius = dp(16).toFloat()
+                cornerRadius = dp(18).toFloat()
                 setStroke(dp(1), if (C.darkMode) 0xFF49645A.toInt() else 0xFFD7E2DB.toInt())
             }
-            elevation = dp(12).toFloat()
+            elevation = dp(14).toFloat()
             isClickable = true
             isFocusable = true
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
-        banner.addView(txt(title, 14f, if (C.darkMode) 0xFFFFFFFF.toInt() else 0xFF173B2C.toInt(), true))
-        banner.addView(txt(body, 13f, if (C.darkMode) 0xFFE2E8E5.toInt() else 0xFF53635A.toInt()).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
-        banner.setOnClickListener { decor.removeView(banner); inAppMessageBanner = null; openChat(senderUid) }
-        banner.setOnTouchListener(object : View.OnTouchListener {
-            private var downX = 0f
-            override fun onTouch(v: View, event: android.view.MotionEvent): Boolean {
-                when (event.action) {
-                    android.view.MotionEvent.ACTION_DOWN -> { downX = event.rawX; return true }
-                    android.view.MotionEvent.ACTION_UP -> {
-                        val delta = event.rawX - downX
-                        if (kotlin.math.abs(delta) > dp(55)) {
-                            banner.animate().translationX(if (delta < 0) -banner.width.toFloat() else banner.width.toFloat()).alpha(0f).setDuration(170).withEndAction { (banner.parent as? android.view.ViewGroup)?.removeView(banner); if (inAppMessageBanner === banner) inAppMessageBanner = null }.start()
-                        } else v.performClick()
-                        return true
-                    }
-                    android.view.MotionEvent.ACTION_CANCEL -> return true
-                }
-                return true
+        val avatarFrame = FrameLayout(this).apply {
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(C.panel); setStroke(dp(1), C.blue) }
+            clipToOutline = true
+        }
+        val avatar = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        avatarFrame.addView(avatar, FrameLayout.LayoutParams(-1, -1))
+        val fallback = txt(title.take(1).ifBlank { "D" }, 18f, C.blue, true).apply { gravity = Gravity.CENTER }
+        avatarFrame.addView(fallback, FrameLayout.LayoutParams(-1, -1))
+        banner.addView(avatarFrame, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(10) })
+        val textColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        textColumn.addView(txt(title, 14f, if (C.darkMode) 0xFFFFFFFF.toInt() else 0xFF173B2C.toInt(), true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+        textColumn.addView(txt(body, 13f, if (C.darkMode) 0xFFE2E8E5.toInt() else 0xFF53635A.toInt()).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
+        banner.addView(textColumn, LinearLayout.LayoutParams(0, -2, 1f))
+        db.collection("users").document(senderUid).get().addOnSuccessListener { profile ->
+            if (banner.parent != null) {
+                val bitmap = decodeProfileImage(profile.getString("photoData"))
+                if (bitmap != null) { avatar.setImageBitmap(bitmap); fallback.visibility = View.GONE }
+                else { fallback.text = (profile.getString("displayName") ?: title).take(1).uppercase(); fallback.visibility = View.VISIBLE }
             }
-        })
-        val params = FrameLayout.LayoutParams(-1, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { leftMargin = dp(12); rightMargin = dp(12); topMargin = dp(12) }
+        }
+        banner.setOnClickListener { decor.removeView(banner); inAppMessageBanner = null; openChat(senderUid) }
+        val params = FrameLayout.LayoutParams(-1, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+            leftMargin = dp(12); rightMargin = dp(12); topMargin = dp(12)
+        }
         decor.addView(banner, params)
         inAppMessageBanner = banner
-        banner.translationY = -dp(100).toFloat()
-        banner.animate().translationY(0f).setDuration(260).start()
-        handler.postDelayed({ if (inAppMessageBanner === banner) banner.animate().translationY(-dp(110).toFloat()).alpha(0f).setDuration(200).withEndAction { (banner.parent as? android.view.ViewGroup)?.removeView(banner); if (inAppMessageBanner === banner) inAppMessageBanner = null }.start() }, 5000)
+        banner.translationY = -dp(110).toFloat()
+        banner.animate().translationY(0f).setDuration(280).start()
+        handler.postDelayed({
+            if (inAppMessageBanner === banner) banner.animate().translationY(-dp(115).toFloat()).alpha(0f)
+                .setDuration(220).withEndAction {
+                    (banner.parent as? android.view.ViewGroup)?.removeView(banner)
+                    if (inAppMessageBanner === banner) inAppMessageBanner = null
+                }.start()
+        }, 5000)
     }
 
     private fun requestNotificationPermissionIfNeeded(force: Boolean = false) {
@@ -2091,7 +2105,7 @@ class MainActivity : Activity() {
         top.addView(txt("DOOSHAT", 18f, C.white, true).apply { letterSpacing = 0.08f },
             LinearLayout.LayoutParams(0, dp(40), 1f).apply { leftMargin = dp(5) })
         top.addView(topIcon("⌕") { toast("البحث هيتفعل في المرحلة القادمة") })
-        top.addView(topIcon("♟") { friendsScreen() })
+        top.addView(topIcon("♧") { notificationsScreen() })
         top.addView(topIcon("⚙") { root.performDrawerSwipe(true) })
         content.addView(top, LinearLayout.LayoutParams(-1, dp(50)).apply {
             leftMargin = dp(10); rightMargin = dp(10); topMargin = dp(0); bottomMargin = dp(4)
@@ -5926,35 +5940,63 @@ class MainActivity : Activity() {
 
     private fun loadNotifications(list: LinearLayout, currentUid: String) {
         list.removeAllViews()
-        db.collection("friendRequests").whereEqualTo("recipientUid", currentUid).limit(50).get()
-            .addOnSuccessListener { requests ->
-                requests.documents.sortedByDescending { it.getTimestamp("createdAt")?.seconds ?: 0L }.forEach { request ->
-                    val senderUid = request.getString("senderUid") ?: return@forEach
-                    val status = request.getString("status") ?: "pending"
-                    db.collection("users").document(senderUid).get().addOnSuccessListener { profile ->
-                        if (profile.exists()) {
-                            val name = profile.getString("displayName") ?: "مستخدم"
-                            val message = if (status == "accepted") "$name أصبح صديقك" else "$name أرسل لك طلب صداقة"
-                            addNotificationRow(list, profile.getString("photoData"), message)
+        db.collection("users").document(currentUid).collection("notifications")
+            .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+            .limit(100).get()
+            .addOnSuccessListener { snapshot ->
+                if (snapshot.isEmpty) {
+                    list.addView(txt("مفيش إشعارات جديدة لحد دلوقتي.", 14f, C.muted).apply {
+                        gravity = Gravity.CENTER; setPadding(dp(12), dp(28), dp(12), dp(28))
+                    })
+                    return@addOnSuccessListener
+                }
+                snapshot.documents.forEach { item ->
+                    val senderUid = item.getString("senderUid").orEmpty()
+                    val title = item.getString("title") ?: "إشعار جديد"
+                    val body = item.getString("body").orEmpty()
+                    val type = item.getString("type") ?: "general"
+                    val targetId = item.getString("targetId").orEmpty()
+                    val row = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        layoutDirection = View.LAYOUT_DIRECTION_RTL
+                        setPadding(dp(11), dp(10), dp(11), dp(10))
+                        background = shape(C.panel, if (C.darkMode) 0xFF344B48.toInt() else 0xFFDDEFE4.toInt(), 1)
+                        alpha = if (item.getBoolean("read") == true) 0.72f else 1f
+                    }
+                    val avatarFrame = FrameLayout(this).apply {
+                        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(C.bg); setStroke(dp(1), C.blue) }
+                        clipToOutline = true
+                    }
+                    val avatar = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+                    avatarFrame.addView(avatar, FrameLayout.LayoutParams(-1, -1))
+                    val fallback = txt(title.take(1).ifBlank { "D" }, 17f, C.blue, true).apply { gravity = Gravity.CENTER }
+                    avatarFrame.addView(fallback, FrameLayout.LayoutParams(-1, -1))
+                    row.addView(avatarFrame, LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginEnd = dp(10) })
+                    val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                    column.addView(txt(title, 14f, C.white, true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+                    column.addView(txt(body, 12f, C.silver).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
+                    row.addView(column, LinearLayout.LayoutParams(0, -2, 1f))
+                    list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+                    if (senderUid.isNotBlank()) db.collection("users").document(senderUid).get().addOnSuccessListener { profile ->
+                        val bitmap = decodeProfileImage(profile.getString("photoData"))
+                        if (bitmap != null) { avatar.setImageBitmap(bitmap); fallback.visibility = View.GONE }
+                        else { fallback.text = (profile.getString("displayName") ?: title).take(1).uppercase() }
+                    }
+                    row.setOnClickListener {
+                        item.reference.update("read", true)
+                        when (type) {
+                            "message" -> if (senderUid.isNotBlank()) openChat(senderUid)
+                            "post_comment", "post_reaction" -> { home(); toast("افتح المنشور لعرض التفاعل أو التعليق") }
+                            else -> if (senderUid.isNotBlank()) profileScreen(senderUid)
                         }
                     }
                 }
-                if (requests.isEmpty) list.addView(txt("لا توجد إشعارات طلبات صداقة حتى الآن.", 14f, C.muted))
-            }.addOnFailureListener { toast("تعذر تحميل إشعارات طلبات الصداقة") }
-
-        db.collection("chats").whereArrayContains("participantUids", currentUid).limit(50).get()
-            .addOnSuccessListener { chats ->
-                chats.documents.forEach { chat ->
-                    val senderUid = chat.getString("lastSenderUid") ?: return@forEach
-                    if (senderUid == currentUid) return@forEach
-                    val otherUid = (chat.get("participantUids") as? List<*>)?.filterIsInstance<String>()?.firstOrNull { it != currentUid } ?: senderUid
-                    db.collection("users").document(otherUid).get().addOnSuccessListener { profile ->
-                        val name = profile.getString("displayName") ?: "مستخدم"
-                        val message = chat.getString("lastMessage")?.takeIf { it.isNotBlank() } ?: "أرسل لك رسالة"
-                        addNotificationRow(list, profile.getString("photoData"), "$name: $message")
-                    }
-                }
-            }.addOnFailureListener { toast("تعذر تحميل إشعارات الرسائل") }
+            }
+            .addOnFailureListener { error ->
+                android.util.Log.e("DOOSHAT_NOTIFICATIONS", "Could not load notification feed", error)
+                list.addView(txt("تعذر تحميل الإشعارات. حاول تحديث الصفحة.", 14f, C.muted))
+            }
     }
 
     private fun notificationsScreen() {
