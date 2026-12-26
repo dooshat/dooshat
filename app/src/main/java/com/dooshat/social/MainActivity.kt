@@ -2907,15 +2907,15 @@ class MainActivity : Activity() {
                         if (index != selectedReactionIndex) {
                             selectedReactionIndex = index
                             reactionViews.forEachIndexed { i, emojiView ->
-                                emojiView.background = if (i == index) GradientDrawable().apply {
-                                    shape = GradientDrawable.OVAL
-                                    setColor(if (C.darkMode) 0xFF385675.toInt() else 0xFFE8F1FC.toInt())
-                                } else null
+                                // Facebook-style preview: keep the emoji's native colors, without a pale selection wash.
+                                emojiView.background = null
                                 emojiView.alpha = 1f
-                                emojiView.animate().scaleX(if (i == index) 1.42f else 1f)
-                                    .scaleY(if (i == index) 1.42f else 1f)
-                                    .setInterpolator(android.view.animation.OvershootInterpolator(1.5f))
-                                    .setDuration(150).start()
+                                emojiView.animate()
+                                    .scaleX(if (i == index) 1.55f else 1f)
+                                    .scaleY(if (i == index) 1.55f else 1f)
+                                    .translationY(if (i == index) -dp(12).toFloat() else 0f)
+                                    .setInterpolator(android.view.animation.OvershootInterpolator(1.6f))
+                                    .setDuration(170).start()
                             }
                         }
                     }
@@ -3126,10 +3126,12 @@ class MainActivity : Activity() {
         emojis.forEachIndexed { emojiIndex, emoji ->
             val emojiView = TextView(this).apply {
                 text = emoji
-                textSize = 29f
+                textSize = 30f
                 gravity = Gravity.CENTER
                 includeFontPadding = false
                 alpha = 1f
+                background = null
+                setPadding(0, 0, 0, 0)
                 isClickable = true
                 isFocusable = true
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
@@ -3140,11 +3142,15 @@ class MainActivity : Activity() {
                 setOnTouchListener { v, event ->
                     when (event.actionMasked) {
                         MotionEvent.ACTION_DOWN -> {
-                            v.animate().scaleX(1.32f).scaleY(1.32f).setDuration(110).start()
                             v.alpha = 1f
+                            v.animate().scaleX(1.42f).scaleY(1.42f)
+                                .translationY(-dp(9).toFloat())
+                                .setInterpolator(android.view.animation.OvershootInterpolator(1.5f))
+                                .setDuration(130).start()
                         }
                         MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                            v.animate().scaleX(1f).scaleY(1f).setDuration(150).start()
+                            v.animate().scaleX(1f).scaleY(1f).translationY(0f)
+                                .setDuration(150).start()
                         }
                     }
                     false
