@@ -38,6 +38,7 @@ class PostStudioActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildStudio()
+        caption.setText(intent.getStringExtra("initialText").orEmpty())
         if (intent.getBooleanExtra("openPicker", false)) chooseMedia()
     }
 
