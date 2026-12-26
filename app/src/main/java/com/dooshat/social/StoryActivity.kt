@@ -453,10 +453,16 @@ class StoryActivity : Activity() {
                 val remainingHours = remainingMillis / 3_600_000L
                 val remainingMinutes = (remainingMillis % 3_600_000L) / 60_000L
                 val expiryLabel = if (remainingMillis > 0L) "متبقي $remainingHours س $remainingMinutes د" else "انتهت"
-                val likesCount = doc.getLong("likesCount") ?: 0L
-                val viewsCount = doc.getLong("viewsCount") ?: 0L
+                var likesCount = doc.getLong("likesCount") ?: 0L
+                var viewsCount = doc.getLong("viewsCount") ?: 0L
                 details.addView(label("🕒 نُشرت: $createdLabel", 10f, muted).apply { setPadding(dp(2), dp(2), dp(2), dp(2)) })
-                details.addView(label("⌛ $expiryLabel    ♥ $likesCount    ◉ $viewsCount", 10f, accent).apply { setPadding(dp(2), dp(2), dp(2), dp(8)) })
+                val storyStats = label("⌛ $expiryLabel    ♥ $likesCount    ◉ $viewsCount", 10f, accent).apply { setPadding(dp(2), dp(2), dp(2), dp(8)) }
+                details.addView(storyStats)
+                fun refreshStoryStats() { storyStats.text = "⌛ $expiryLabel    ♥ $likesCount    ◉ $viewsCount" }
+                db.collection("stories").document(doc.id).collection("likes").get()
+                    .addOnSuccessListener { likesCount = it.size().toLong(); refreshStoryStats() }
+                db.collection("stories").document(doc.id).collection("views").get()
+                    .addOnSuccessListener { viewsCount = it.size().toLong(); refreshStoryStats() }
                 val buttons = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER
@@ -2855,9 +2861,9 @@ class StoryActivity : Activity() {
                 .setMessage("هل أنت متأكد إنك عايز تحذف الستوري نهائيًا؟")
                 .setNegativeButton("إلغاء", null)
                 .setPositiveButton("حذف") { _, _ ->
-                    db.collection("stories").document(id).delete()
-                        .addOnSuccessListener { toast("تم الحذف"); dashboard() }
-                        .addOnFailureListener { toast("تعذر حذف الستوري") }
+                    db.collection("stories").document(id).update("expiresAt", Timestamp.now())
+                        .addOnSuccessListener { toast("تم طلب حذف الستوري وسيتم حذف ملفها من التخزين تلقائيًا"); dashboard() }
+                        .addOnFailureListener { toast("تعذر طلب حذف الستوري") }
                 }.show()
         }
         dialog.setContentView(card)
