@@ -53,8 +53,8 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.10.58
-          name: DOOSHAT 1.10.58
+          tag_name: v1.10.59
+          name: DOOSHAT 1.10.59
           generate_release_notes: true
           make_latest: true
           files: app/build/outputs/apk/release/app-release.apk
