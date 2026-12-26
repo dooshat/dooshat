@@ -62,7 +62,7 @@ private object C {
 private class DooshatLogoLetterSpan(private val symbolTypeface: Typeface) : android.text.style.ReplacementSpan() {
     private fun symbolPaint(base: Paint) = Paint(base).apply {
         typeface = symbolTypeface
-        textSize = base.textSize * 0.82f
+        textSize = base.textSize * 0.72f
     }
     override fun getSize(paint: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int {
         val symbolPaint = symbolPaint(paint)
@@ -186,6 +186,9 @@ class MainActivity : Activity() {
     private var inAppMessageReceiverRegistered = false
     private var inAppMessageBanner: View? = null
     private var notificationCountListener: com.google.firebase.firestore.ListenerRegistration? = null
+    private var incomingMessageNotificationListener: com.google.firebase.firestore.ListenerRegistration? = null
+    private var lastInAppMessageKey: String = ""
+    private var lastInAppMessageAt: Long = 0L
     private var unreadNotificationCount: Int = 0
     private var notificationBadgeView: TextView? = null
     private val inAppMessageReceiver = object : android.content.BroadcastReceiver() {
@@ -408,6 +411,8 @@ class MainActivity : Activity() {
         incomingCallsListener = null
         notificationCountListener?.remove()
         notificationCountListener = null
+        incomingMessageNotificationListener?.remove()
+        incomingMessageNotificationListener = null
         super.onPause()
     }
 
@@ -459,6 +464,7 @@ class MainActivity : Activity() {
                 }
                 registerFcmDevice()
                 listenForUnreadNotifications()
+                listenForIncomingMessageNotifications(activeUid)
                 requestNotificationPermissionIfNeeded()
                 startPresence()
                 startIncomingCallListener()
@@ -548,6 +554,11 @@ class MainActivity : Activity() {
     }
 
     private fun showInAppMessageBanner(title: String, body: String, senderUid: String) {
+        val dedupeKey = "$senderUid|${activeChatId.orEmpty()}|$body"
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (dedupeKey == lastInAppMessageKey && now - lastInAppMessageAt < 4500L) return
+        lastInAppMessageKey = dedupeKey
+        lastInAppMessageAt = now
         val decor = window.decorView as? android.view.ViewGroup ?: return
         inAppMessageBanner?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
         val banner = LinearLayout(this).apply {
@@ -599,6 +610,40 @@ class MainActivity : Activity() {
                     if (inAppMessageBanner === banner) inAppMessageBanner = null
                 }.start()
         }, 5000)
+    }
+
+    private fun listenForIncomingMessageNotifications(uid: String) {
+        if (incomingMessageNotificationListener != null) return
+        var initialSnapshot = true
+        incomingMessageNotificationListener = db.collection("users").document(uid)
+            .collection("notifications")
+            .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+            .limit(40)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    android.util.Log.w("DOOSHAT_MESSAGES", "Incoming message notification listener failed", error)
+                    return@addSnapshotListener
+                }
+                if (snapshot == null) return@addSnapshotListener
+                if (initialSnapshot) {
+                    initialSnapshot = false
+                    return@addSnapshotListener
+                }
+                snapshot.documentChanges.forEach { change ->
+                    if (change.type != com.google.firebase.firestore.DocumentChange.Type.ADDED) return@forEach
+                    val item = change.document
+                    if (item.getString("type") != "message" || item.getBoolean("read") == true) return@forEach
+                    val senderUid = item.getString("senderUid").orEmpty()
+                    val chatId = item.getString("targetId").orEmpty()
+                    if (senderUid.isBlank() || senderUid == uid) return@forEach
+                    if (activeChatRecipient == senderUid && activeChatId == chatId) return@forEach
+                    showInAppMessageBanner(
+                        item.getString("title") ?: "رسالة جديدة",
+                        item.getString("body") ?: "وصلك رسالة جديدة",
+                        senderUid
+                    )
+                }
+            }
     }
 
     private fun listenForUnreadNotifications() {
@@ -7799,7 +7844,7 @@ class MainActivity : Activity() {
 
     private fun applyDooshatLetterSpans(text: Spannable) {
         text.getSpans(0, text.length, DooshatLogoLetterSpan::class.java).forEach { text.removeSpan(it) }
-        Regex("DOOSHAT", RegexOption.IGNORE_CASE).findAll(text).forEach { match ->
+        Regex("[Dd]").findAll(text).forEach { match ->
             text.setSpan(DooshatLogoLetterSpan(dooshatSymbolTypeface), match.range.first, match.range.first + 1,
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }

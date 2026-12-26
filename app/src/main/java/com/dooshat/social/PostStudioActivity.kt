@@ -205,6 +205,7 @@ class PostStudioActivity : Activity() {
         scroll.addView(editor)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
+        DooshatBranding.apply(root, this)
     }
 
     private fun tool(title: String, action: () -> Unit) = label(title, 12f, Color.WHITE, true).apply {

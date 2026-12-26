@@ -278,6 +278,7 @@ class StoryActivity : Activity() {
             addView(root, android.widget.FrameLayout.LayoutParams(-1, -2))
         }
         setContentView(pageScroll)
+        DooshatBranding.apply(pageScroll, this)
     }
 
     private fun loadStorySequence(selectedId: String, selectedData: Map<String, Any>) {
@@ -953,6 +954,7 @@ class StoryActivity : Activity() {
         musicBanner = audioBanner
         audioBanner.visibility = if (musicUri != null || !musicUrl.isNullOrBlank()) View.VISIBLE else View.GONE
         root.addView(audioBanner, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); bottomMargin = dp(8) })
+        DooshatBranding.apply(root, this)
         // زر الخروج السفلي محذوف؛ زر X في رأس الاستوديو يكفي.
     }
 
