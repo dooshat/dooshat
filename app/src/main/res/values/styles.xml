@@ -15,4 +15,12 @@
         <item name="android:textColorSecondary">#647D91</item>
         <item name="android:fontFamily">sans</item>
     </style>
+    <style name="DooshatStoryTransparentTheme" parent="@style/DooshatAppTheme">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
 </resources>

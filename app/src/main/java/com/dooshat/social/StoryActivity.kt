@@ -114,6 +114,10 @@ class StoryActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Keep this activity transparent so an upward story swipe reveals the real home screen underneath.
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+        window.decorView.setBackgroundColor(Color.TRANSPARENT)
+        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         if (auth.currentUser == null) { finish(); return }
         val sourceCaption = intent.getStringExtra("sourcePostCaption")
         val sourceImage = intent.getStringExtra("sourcePostImageData").orEmpty()
@@ -143,9 +147,26 @@ class StoryActivity : Activity() {
             val openId = intent.getStringExtra("openStoryId")
             if (!openId.isNullOrBlank()) {
                 // Open the selected story immediately; do not render the archive/dashboard first.
-                db.collection("stories").document(openId).get().addOnSuccessListener { story ->
-                    if (story.exists()) viewer(story.id, story.data ?: emptyMap())
-                    else { toast("الستوري انتهت أو لم تعد متاحة"); finish() }
+                db.collection("stories").document(openId).get().addOnSuccessListener { selected ->
+                    if (selected.exists()) {
+                        val selectedData = selected.data ?: emptyMap()
+                        val ownerUid = selected.getString("ownerUid").orEmpty()
+                        if (ownerUid.isBlank()) {
+                            viewer(selected.id, selectedData)
+                        } else {
+                            // Load every active story for this author so the viewer can continue through the sequence.
+                            db.collection("stories").whereEqualTo("ownerUid", ownerUid).get()
+                                .addOnSuccessListener { snapshot ->
+                                    val now = System.currentTimeMillis()
+                                    val queue = snapshot.documents
+                                        .filter { (it.getTimestamp("expiresAt")?.toDate()?.time ?: 0L) > now }
+                                        .sortedBy { it.getTimestamp("createdAt")?.toDate()?.time ?: 0L }
+                                        .map { doc -> doc.id to (doc.data ?: emptyMap<String, Any>()) }
+                                    viewer(selected.id, selectedData, queue)
+                                }
+                                .addOnFailureListener { viewer(selected.id, selectedData) }
+                        }
+                    } else { toast("الستوري انتهت أو لم تعد متاحة"); finish() }
                 }.addOnFailureListener { error ->
                     toast("تعذر فتح الستوري: ${error.localizedMessage ?: "خطأ اتصال"}")
                     finish()
@@ -1924,6 +1945,8 @@ class StoryActivity : Activity() {
     ) {
         val stories = (queue.ifEmpty { listOf(id to data) }).filter { (storyId, story) ->
             storyId == id || story["ownerUid"] == auth.currentUser?.uid || (story["visibility"] != "private")
+        }.sortedBy { (storyId, story) ->
+            (story["createdAt"] as? com.google.firebase.Timestamp)?.toDate()?.time ?: if (storyId == id) Long.MIN_VALUE else 0L
         }
         var currentIndex = stories.indexOfFirst { it.first == id }.coerceAtLeast(0)
         val dialog = Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
@@ -2248,43 +2271,109 @@ class StoryActivity : Activity() {
         dialog.setCancelable(true)
         dialog.setCanceledOnTouchOutside(false)
         dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+        dialog.window?.decorView?.setBackgroundColor(Color.TRANSPARENT)
         dialog.window?.setDimAmount(0f)
+        dialog.window?.setWindowAnimations(0)
         dialog.window?.setLayout(-1, -1)
         dialog.show()
         dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+        dialog.window?.decorView?.setBackgroundColor(Color.TRANSPARENT)
         dialog.window?.setDimAmount(0f)
         showStory(currentIndex)
 
         var swipeStartY = 0f
         var swipeStartX = 0f
         var draggingToHome = false
-        var swipeLastY = 0f
+        var draggingAcrossStories = false
+        var swipeTargetIndex = -1
+        var neighborPreview: ImageView? = null
+        var swipeWidth = 1f
+
+        fun clearNeighborPreview() {
+            neighborPreview?.let { root.removeView(it) }
+            neighborPreview = null
+            stage.translationX = 0f
+            vertical.translationX = 0f
+        }
+
+        fun prepareNeighborPreview(index: Int, direction: Int) {
+            if (index !in stories.indices || neighborPreview != null) return
+            val preview = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setBackgroundColor(Color.BLACK)
+            }
+            neighborPreview = preview
+            root.addView(preview, 0, FrameLayout.LayoutParams(-1, -1))
+            preview.translationX = if (direction < 0) swipeWidth else -swipeWidth
+            val media = stories[index].second
+            val url = media["mediaUrl"] as? String ?: return
+            io.execute {
+                var bitmap: Bitmap? = null
+                try {
+                    if (media["mediaType"] == "video") {
+                        val retriever = MediaMetadataRetriever()
+                        try {
+                            retriever.setDataSource(url, HashMap())
+                            bitmap = retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                        } finally { retriever.release() }
+                    } else {
+                        bitmap = URL(url).openStream().use { BitmapFactory.decodeStream(it) }
+                    }
+                } catch (_: Exception) { }
+                val loaded = bitmap
+                if (loaded != null) runOnUiThread {
+                    if (neighborPreview === preview && dialog.isShowing) preview.setImageBitmap(loaded)
+                    else if (!loaded.isRecycled) loaded.recycle()
+                }
+            }
+        }
+
         stage.setOnTouchListener { _, event ->
+            val dx = event.rawX - swipeStartX
+            val dy = event.rawY - swipeStartY
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     swipeStartY = event.rawY
                     swipeStartX = event.rawX
-                    swipeLastY = event.rawY
+                    swipeWidth = root.width.toFloat().coerceAtLeast(1f)
                     draggingToHome = false
+                    draggingAcrossStories = false
+                    swipeTargetIndex = -1
                     gesture.onTouchEvent(event)
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val dy = event.rawY - swipeStartY
-                    val dx = kotlin.math.abs(event.rawX - swipeStartX)
-                    if (!draggingToHome && dy < -dp(12) && -dy > dx * 1.15f) draggingToHome = true
-                    if (draggingToHome) {
-                        root.translationY = dy.coerceAtMost(0f)
-                        holding = true
-                        player?.playWhenReady = false
-                    } else {
-                        gesture.onTouchEvent(event)
+                    val horizontal = kotlin.math.abs(dx) > dp(12) && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.15f
+                    if (!draggingToHome && !draggingAcrossStories && dy < -dp(12) && -dy > kotlin.math.abs(dx) * 1.15f) {
+                        draggingToHome = true
                     }
-                    swipeLastY = event.rawY
+                    if (!draggingToHome && horizontal && !draggingAcrossStories) {
+                        val target = if (dx < 0) currentIndex + 1 else currentIndex - 1
+                        if (target in stories.indices) {
+                            draggingAcrossStories = true
+                            swipeTargetIndex = target
+                            prepareNeighborPreview(target, if (dx < 0) -1 else 1)
+                        }
+                    }
+                    when {
+                        draggingToHome -> {
+                            root.translationY = dy.coerceAtMost(0f)
+                            holding = true
+                            player?.playWhenReady = false
+                        }
+                        draggingAcrossStories -> {
+                            val bounded = dx.coerceIn(-swipeWidth, swipeWidth)
+                            stage.translationX = bounded
+                            vertical.translationX = bounded
+                            neighborPreview?.translationX = (if (dx < 0) swipeWidth else -swipeWidth) + bounded
+                            holding = true
+                            player?.playWhenReady = false
+                        }
+                        else -> gesture.onTouchEvent(event)
+                    }
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    val dy = event.rawY - swipeStartY
                     if (draggingToHome) {
                         holding = false
                         val threshold = root.height * 0.5f
@@ -2295,6 +2384,28 @@ class StoryActivity : Activity() {
                             root.animate().translationY(0f).setDuration(210).start()
                             player?.playWhenReady = true
                         }
+                    } else if (draggingAcrossStories) {
+                        val commit = kotlin.math.abs(dx) >= swipeWidth * 0.24f
+                        if (commit && swipeTargetIndex in stories.indices) {
+                            val target = swipeTargetIndex
+                            val destination = if (dx < 0) -swipeWidth else swipeWidth
+                            stage.animate().translationX(destination).setDuration(170).start()
+                            vertical.animate().translationX(destination).setDuration(170).start()
+                            neighborPreview?.animate()?.translationX(0f)?.setDuration(170)?.withEndAction {
+                                showStory(target)
+                                clearNeighborPreview()
+                                player?.playWhenReady = true
+                            }?.start()
+                        } else {
+                            stage.animate().translationX(0f).setDuration(170).start()
+                            vertical.animate().translationX(0f).setDuration(170).start()
+                            neighborPreview?.animate()?.translationX(if (dx < 0) swipeWidth else -swipeWidth)?.setDuration(170)?.withEndAction {
+                                clearNeighborPreview()
+                                player?.playWhenReady = true
+                            }?.start()
+                            if (neighborPreview == null) player?.playWhenReady = true
+                        }
+                        holding = false
                     } else {
                         gesture.onTouchEvent(event)
                         if (holding) { holding = false; player?.playWhenReady = true }
@@ -2303,6 +2414,11 @@ class StoryActivity : Activity() {
                 }
                 MotionEvent.ACTION_CANCEL -> {
                     if (draggingToHome) root.animate().translationY(0f).setDuration(180).start()
+                    if (draggingAcrossStories) {
+                        stage.animate().translationX(0f).setDuration(160).start()
+                        vertical.animate().translationX(0f).setDuration(160).start()
+                        clearNeighborPreview()
+                    }
                     if (holding) { holding = false; player?.playWhenReady = true }
                     true
                 }
@@ -2315,6 +2431,11 @@ class StoryActivity : Activity() {
             player?.release(); player = null
             if (!isFinishing) finish()
         }
+    }
+
+    override fun finish() {
+        super.finish()
+        overridePendingTransition(0, 0)
     }
 
     private fun reply(id: String) {

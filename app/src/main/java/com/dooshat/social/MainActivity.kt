@@ -2423,9 +2423,10 @@ class MainActivity : Activity() {
                 clipToOutline = true
                 setOnClickListener {
                     val intent = Intent(this@MainActivity, StoryActivity::class.java)
-                    // Tapping your own active story opens story management; friends' stories open directly in the viewer.
-                    if (!(own && hasStory) && hasStory) intent.putExtra("openStoryId", storyId)
+                    // Every active story opens directly in the viewer; the add button remains the composer shortcut.
+                    if (hasStory) intent.putExtra("openStoryId", storyId)
                     startActivity(intent)
+                    overridePendingTransition(0, 0)
                 }
             }
             if (own && !hasStory) ownPlaceholder = tile
@@ -2523,19 +2524,20 @@ class MainActivity : Activity() {
                 }
             }
             val params = LinearLayout.LayoutParams(dp(148), dp(204)).apply { marginStart = dp(5); marginEnd = dp(5) }
-            if (own) strip.addView(tile, 0, params) else strip.addView(tile, params)
+            strip.addView(tile, params)
         }
 
         storyBubble("قصتك", null, true)
         card.addView(horizontal)
         val uid = auth.currentUser?.uid
         if (uid != null) {
-            val seenOwners = mutableSetOf<String>()
+            val seenStoryIds = mutableSetOf<String>()
             fun addStories(snapshot: com.google.firebase.firestore.QuerySnapshot) {
-                snapshot.documents.sortedByDescending { it.getTimestamp("createdAt")?.toDate()?.time ?: 0L }.forEach { doc ->
+                // Oldest first so a tap on the first story can play the owner's sequence in order.
+                snapshot.documents.sortedBy { it.getTimestamp("createdAt")?.toDate()?.time ?: 0L }.forEach { doc ->
                     val expiry = doc.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
                     val owner = doc.getString("ownerUid") ?: return@forEach
-                    if (expiry <= System.currentTimeMillis() || !seenOwners.add(owner)) return@forEach
+                    if (expiry <= System.currentTimeMillis() || !seenStoryIds.add(doc.id)) return@forEach
                     val media = doc.getString("mediaUrl")
                     val cover = doc.getString("thumbnailUrl")
                         ?: doc.getString("coverUrl")

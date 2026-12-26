@@ -37,7 +37,7 @@
             </intent-filter>
         </service>
         <activity android:name=".DooshatMediaPickerActivity" android:exported="false" />
-        <activity android:name=".StoryActivity" android:exported="false" />
+        <activity android:name=".StoryActivity" android:exported="false" android:theme="@style/DooshatStoryTransparentTheme" />
         <activity
             android:name=".MainActivity"
             android:exported="true">
