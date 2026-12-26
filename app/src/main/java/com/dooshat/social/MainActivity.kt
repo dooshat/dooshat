@@ -406,6 +406,28 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
+    private fun handleNotificationIntent() {
+        val incoming = intent ?: return
+        val type = incoming.getStringExtra("notification_type") ?: return
+        val senderUid = incoming.getStringExtra("notification_sender").orEmpty()
+        incoming.removeExtra("notification_type")
+        incoming.removeExtra("notification_sender")
+        incoming.removeExtra("notification_target")
+        if (authOrNull()?.currentUser == null) return
+        handler.postDelayed({
+            when (type) {
+                "message" -> if (senderUid.isNotBlank()) openChat(senderUid) else notificationsScreen()
+                else -> notificationsScreen()
+            }
+        }, 350L)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleNotificationIntent()
+    }
+
     override fun onResume() {
         super.onResume()
         isAppVisible = true
