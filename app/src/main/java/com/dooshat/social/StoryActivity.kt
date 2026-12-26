@@ -129,9 +129,12 @@ class StoryActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Keep this activity transparent so an upward story swipe reveals the real home screen underneath.
-        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
-        window.decorView.setBackgroundColor(Color.TRANSPARENT)
+        // Only the full-screen story viewer needs a transparent activity so its swipe-to-home
+        // gesture can reveal MainActivity. The archive and editor must be fully opaque.
+        val opensStoryViewer = !intent.getStringExtra("openStoryId").isNullOrBlank()
+        val activityBackground = if (opensStoryViewer) Color.TRANSPARENT else bg
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(activityBackground))
+        window.decorView.setBackgroundColor(activityBackground)
         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         if (auth.currentUser == null) { finish(); return }
         val sourceCaption = intent.getStringExtra("sourcePostCaption")
@@ -187,11 +190,24 @@ class StoryActivity : Activity() {
     }
 
     private fun page(title: String) {
+        // Archive/dashboard pages are normal opaque screens, never a transparent layer over Home.
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(bg))
+        window.decorView.setBackgroundColor(bg)
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
         root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(16, 14, 16, 20); setBackgroundColor(bg)
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(20))
+            setBackgroundColor(bg)
         }
-        root.addView(label(title, 22f, 0xFF163B5A.toInt(), true), LinearLayout.LayoutParams(-1, 52))
-        setContentView(ScrollView(this).apply { addView(root) })
+        root.addView(label(title, 22f, 0xFF163B5A.toInt(), true), LinearLayout.LayoutParams(-1, dp(52)))
+        val pageScroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            setBackgroundColor(bg)
+            addView(root, ScrollView.LayoutParams(-1, -2))
+        }
+        setContentView(pageScroll)
     }
 
     private fun loadStorySequence(selectedId: String, selectedData: Map<String, Any>) {
@@ -376,10 +392,24 @@ class StoryActivity : Activity() {
                 card.addView(preview, LinearLayout.LayoutParams(dp(76), dp(128)))
                 val previewUrl = (doc.getString("thumbnailUrl") ?: doc.getString("mediaUrl")).orEmpty()
                 if (previewUrl.isNotBlank()) io.execute {
+                    var connection: HttpURLConnection? = null
                     try {
-                        val bitmap = URL(previewUrl).openStream().use { BitmapFactory.decodeStream(it) }
-                        if (bitmap != null) runOnUiThread { if (preview.parent != null) preview.setImageBitmap(bitmap) }
-                    } catch (_: Exception) {}
+                        connection = (URL(previewUrl).openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 10000
+                            readTimeout = 12000
+                            instanceFollowRedirects = true
+                            connect()
+                        }
+                        val options = BitmapFactory.Options().apply { inSampleSize = 4 }
+                        val bitmap = connection.inputStream.use { BitmapFactory.decodeStream(it, null, options) }
+                        if (bitmap != null) runOnUiThread {
+                            if (!isFinishing && preview.parent != null) preview.setImageBitmap(bitmap)
+                            else if (!bitmap.isRecycled) bitmap.recycle()
+                        }
+                    } catch (_: Exception) {
+                    } finally {
+                        connection?.disconnect()
+                    }
                 }
                 card.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
                 val nameRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
