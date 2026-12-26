@@ -5196,10 +5196,10 @@ class MainActivity : Activity() {
             background = shape(C.panel, C.panel, 0)
         }
         header.addView(topIcon("‹") { privateMessagesScreen() })
-        header.addView(action("⚙") { chatSettingsDialog(chatId, false) },
-            LinearLayout.LayoutParams(dp(48), dp(42)).apply { marginEnd = dp(4) })
-        header.addView(action("📞") { requestAudioCall(otherUid, otherName.text.toString()) },
-            LinearLayout.LayoutParams(dp(48), dp(42)).apply { marginEnd = dp(6) })
+        header.addView(iconAction("ic_settings", "إعدادات المحادثة") { chatSettingsDialog(chatId, false) },
+            LinearLayout.LayoutParams(dp(44), dp(42)).apply { marginEnd = dp(4) })
+        header.addView(iconAction("ic_phone_call", "اتصال صوتي") { requestAudioCall(otherUid, otherName.text.toString()) },
+            LinearLayout.LayoutParams(dp(44), dp(42)).apply { marginEnd = dp(6) })
         header.addView(friendAvatar(otherUid, 44) { },
             LinearLayout.LayoutParams(dp(56), dp(56)).apply { marginEnd = dp(9) })
         val headerInfo = LinearLayout(this).apply {
@@ -7111,13 +7111,31 @@ class MainActivity : Activity() {
             else -> "ic_more"
         }
         return FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(34), dp(38))
+            layoutParams = LinearLayout.LayoutParams(dp(40), dp(42))
             isClickable = true
             isFocusable = true
-            addView(iconImage(iconName, 19, if (C.darkMode) Color.WHITE else Color.BLACK), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+            contentDescription = when (symbol) {
+                "⚙" -> "الإعدادات"
+                "♟" -> "الأصدقاء"
+                "⌕" -> "بحث"
+                else -> symbol
+            }
+            addView(iconImage(iconName, 22, if (C.darkMode) Color.WHITE else Color.BLACK),
+                FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
             setOnClickListener { click() }
         }
     }
+
+    private fun iconAction(iconName: String, description: String, click: () -> Unit): View =
+        FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(42))
+            isClickable = true
+            isFocusable = true
+            contentDescription = description
+            addView(iconImage(iconName, 22, if (C.darkMode) Color.WHITE else 0xFF17212B.toInt()),
+                FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+            setOnClickListener { click() }
+        }
 
     private fun action(text: String, click: () -> Unit): View =
         TextView(this).apply {
