@@ -31,6 +31,7 @@ class DooshatMediaPickerActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var tabs: LinearLayout
     private var currentKind = "all"
+    private var visualOnly = false
     private val green = 0xFF65D6A0.toInt()
     private val dark = 0xFF101820.toInt()
     private val panel = 0xFF1B2936.toInt()
@@ -50,6 +51,7 @@ class DooshatMediaPickerActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         currentKind = intent.getStringExtra("kind") ?: "visual"
+        visualOnly = currentKind == "visual"
         buildUi()
         if (hasAccess()) loadItems() else requestPermissions(permissions, 8010)
     }
@@ -116,7 +118,7 @@ class DooshatMediaPickerActivity : Activity() {
         searchBox?.visibility = if (currentKind == "audio") View.VISIBLE else View.GONE
         grid.numColumns = if (currentKind == "audio") 1 else 3
         tabs.removeAllViews()
-        (if (currentKind == "visual") listOf("visual" to "الكل", "image" to "الصور", "video" to "الفيديو") else listOf("all" to "الكل", "image" to "الصور", "video" to "الفيديو", "audio" to "الصوت")).forEach { pair ->
+        (if (visualOnly) listOf("visual" to "الكل", "image" to "الصور", "video" to "الفيديو") else listOf("all" to "الكل", "image" to "الصور", "video" to "الفيديو", "audio" to "الصوت")).forEach { pair ->
             val selected = currentKind == pair.first
             val b = TextView(this).apply {
                 text = pair.second; textSize = 13f; gravity = Gravity.CENTER
