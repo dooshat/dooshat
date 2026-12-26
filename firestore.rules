@@ -669,13 +669,22 @@ service cloud.firestore {
           'overlaySticker', 'overlayTypeface', 'overlayBackground', 'overlayAlignment',
           'overlayRotation', 'overlayBold', 'overlayItalic', 'storyFilter', 'musicVolume',
           'visibility', 'createdAt', 'expiresAt', 'updatedAt',
-          'likesCount', 'viewsCount', 'musicUrl', 'musicName', 'musicStartMs', 'musicDurationMs'
+          'likesCount', 'viewsCount', 'musicUrl', 'musicName', 'musicStartMs', 'musicDurationMs',
+          'mediaPublicId', 'mediaResourceType', 'thumbnailPublicId', 'thumbnailResourceType'
         ])
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.authorName is string
         && request.resource.data.mediaUrl is string
         && request.resource.data.mediaUrl.matches('https://res\\.cloudinary\\.com/.*')
         && request.resource.data.mediaType in ['image', 'video']
+        && (!('mediaPublicId' in request.resource.data) || request.resource.data.mediaPublicId is string)
+        && (!('mediaResourceType' in request.resource.data) || request.resource.data.mediaResourceType in ['image', 'video', 'raw'])
+        && (!('thumbnailPublicId' in request.resource.data) || request.resource.data.thumbnailPublicId is string)
+        && (!('thumbnailResourceType' in request.resource.data) || request.resource.data.thumbnailResourceType == 'image')
+        && (!('mediaPublicId' in request.resource.data) || request.resource.data.mediaPublicId is string)
+        && (!('mediaResourceType' in request.resource.data) || request.resource.data.mediaResourceType in ['image', 'video', 'raw'])
+        && (!('thumbnailPublicId' in request.resource.data) || request.resource.data.thumbnailPublicId is string)
+        && (!('thumbnailResourceType' in request.resource.data) || request.resource.data.thumbnailResourceType == 'image')
         && (!('thumbnailUrl' in request.resource.data) || (request.resource.data.thumbnailUrl is string && request.resource.data.thumbnailUrl.matches('https://res\\.cloudinary\\.com/.*')))
         && request.resource.data.caption is string
         && request.resource.data.caption.size() <= 1500
@@ -703,7 +712,8 @@ service cloud.firestore {
           'overlayColor', 'overlaySize', 'overlaySticker', 'overlayTypeface',
           'overlayBackground', 'overlayAlignment', 'overlayRotation', 'overlayBold',
           'overlayItalic', 'storyFilter', 'musicVolume', 'visibility', 'expiresAt', 'updatedAt',
-          'musicUrl', 'musicName', 'musicStartMs', 'musicDurationMs'
+          'musicUrl', 'musicName', 'musicStartMs', 'musicDurationMs',
+          'mediaPublicId', 'mediaResourceType', 'thumbnailPublicId', 'thumbnailResourceType'
         ])
         && request.resource.data.mediaUrl is string
         && request.resource.data.mediaUrl.matches('https://res\\.cloudinary\\.com/.*')
@@ -716,7 +726,8 @@ service cloud.firestore {
         && request.resource.data.visibility in ['public', 'friends', 'private']
         && request.resource.data.updatedAt == request.time
         && request.resource.data.expiresAt is timestamp
-        && request.resource.data.expiresAt > request.time
+        && (request.resource.data.expiresAt > request.time
+          || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['expiresAt', 'updatedAt']))
         && (!('musicName' in request.resource.data)
           || (request.resource.data.musicName is string && request.resource.data.musicName.size() <= 200));
 
