@@ -59,6 +59,7 @@ class StoryActivity : Activity() {
     private var mediaUrl: String? = null
     private var coverUri: Uri? = null
     private var coverUrl: String? = null
+    private var coverSelectionStatus: TextView? = null
     private var musicUrl: String? = null
     private var musicName: String = ""
     private var musicBadge: TextView? = null
@@ -1219,12 +1220,13 @@ class StoryActivity : Activity() {
             if (!mime.startsWith("image/")) { toast("اختار صورة للغلاف"); return }
             coverUri = uri
             coverUrl = null
-            toast("تم اختيار صورة الغلاف")
-        } else if (requestCode == 7203) {
-            val mime = contentResolver.getType(uri).orEmpty()
-            if (!mime.startsWith("image/")) { toast("اختار صورة للغلاف"); return }
-            coverUri = uri
-            coverUrl = null
+            coverSelectionStatus?.text = "✓ تم اختيار صورة غلاف من المعرض"
+            io.execute {
+                try {
+                    val bitmap = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                    runOnUiThread { if (bitmap != null) { /* update the active cover preview when dialog remains open */ } }
+                } catch (_: Exception) {}
+            }
             toast("تم اختيار صورة الغلاف")
         } else if (requestCode == 7202) {
             val mime = contentResolver.getType(uri).orEmpty()
@@ -1664,8 +1666,6 @@ class StoryActivity : Activity() {
         saveStudioDraft()
         if (mediaUri == null && mediaUrl.isNullOrBlank()) { toast("اختار صورة أو فيديو أولًا"); return }
         if (mediaType == "video") { showVideoPublishDialog(); return }
-        save()
-        return
         val input = EditText(this).apply {
             typeface = dooshatSymbolTypeface
             hint = "اكتب النص المصاحب للستوري (اختياري)"
@@ -1715,12 +1715,35 @@ class StoryActivity : Activity() {
             val timeLabel = TextView(this).apply { setTextColor(0xFF31516B.toInt()); textSize = 12f; gravity = Gravity.CENTER }
             val seek = SeekBar(this).apply { max = 1000; progress = 0 }
             val captionInput = EditText(this).apply {
-            typeface = dooshatSymbolTypeface
+                typeface = Typeface.create("sans-serif", Typeface.NORMAL)
                 hint = "اكتب كلامًا مصاحبًا للستوري (اختياري)"
                 setText(caption?.text?.toString().orEmpty())
                 minLines = 2
                 setPadding(dp(12), dp(10), dp(12), dp(10))
                 background = GradientDrawable().apply { setColor(0xFFEAF3FF.toInt()); cornerRadius = dp(12).toFloat(); setStroke(dp(1), 0xFFC5DDF2.toInt()) }
+            }
+            val coverPickerButton = TextView(this).apply {
+                text = "🖼 اختيار صورة غلاف من المعرض"
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setTextColor(0xFF1769A6.toInt())
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+                background = GradientDrawable().apply {
+                    setColor(0xFFDCEEFF.toInt()); cornerRadius = dp(14).toFloat()
+                    setStroke(dp(1), 0xFF9CC9EC.toInt())
+                }
+                setOnClickListener {
+                    val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "image/*"
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                    }
+                    startActivityForResult(pick, 7203)
+                }
+            }
+            coverSelectionStatus = TextView(this).apply {
+                text = if (coverUri != null || !coverUrl.isNullOrBlank()) "✓ تم تحديد غلاف مخصص" else "أو اختَر لقطة من الفيديو بالشريط أعلاه"
+                textSize = 12f; setTextColor(0xFF52718C.toInt()); gravity = Gravity.CENTER
             }
             val audience = Spinner(this).apply {
                 adapter = ArrayAdapter(this@StoryActivity, android.R.layout.simple_spinner_dropdown_item, listOf("الجميع", "الأصدقاء فقط", "أنا فقط"))
@@ -1748,9 +1771,11 @@ class StoryActivity : Activity() {
                 addView(timeLabel, LinearLayout.LayoutParams(-1, dp(30)))
                 addView(seek, LinearLayout.LayoutParams(-1, dp(42)))
                 addView(TextView(this@StoryActivity).apply {
-                    text = "حرّك المؤشر على شريط الفيديو، واللقطة الظاهرة هي صورة الغلاف."
+                    text = "حرّك المؤشر على شريط الفيديو لاختيار لقطة، أو اختَر صورة غلاف من المعرض."
                     setTextColor(0xFF607D94.toInt()); textSize = 12f
                 }, LinearLayout.LayoutParams(-1, dp(34)))
+                addView(coverPickerButton, LinearLayout.LayoutParams(-1, dp(46)))
+                addView(coverSelectionStatus, LinearLayout.LayoutParams(-1, dp(28)))
                 addView(captionInput, LinearLayout.LayoutParams(-1, dp(76)))
                 addView(TextView(this@StoryActivity).apply {
                     text = "مين يقدر يشوف الستوري؟"; textSize = 12f; setTextColor(0xFF31516B.toInt())
@@ -1771,8 +1796,10 @@ class StoryActivity : Activity() {
                         val frame = selectedFrame ?: throw Exception("لم يتم تجهيز لقطة الغلاف")
                         val file = File(cacheDir, "story_cover_" + System.currentTimeMillis() + ".jpg")
                         FileOutputStream(file).use { frame.compress(Bitmap.CompressFormat.JPEG, 90, it) }
-                        coverUri = Uri.fromFile(file)
-                        coverUrl = null
+                        if (coverUri == null) {
+                            coverUri = Uri.fromFile(file)
+                            coverUrl = null
+                        }
                         caption?.setText(captionInput.text.toString())
                         privacy?.setSelection(audience.selectedItemPosition)
                         save()
@@ -2016,7 +2043,7 @@ class StoryActivity : Activity() {
         val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         val vertical = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(30), dp(12), dp(28))
+            setPadding(dp(12), dp(30), dp(12), dp(4))
             isClickable = false
         }
 
@@ -2084,8 +2111,7 @@ class StoryActivity : Activity() {
         stage.addView(imageView, FrameLayout.LayoutParams(-1, -1))
         stage.addView(playerView, FrameLayout.LayoutParams(-1, -1))
         stage.addView(overlayText, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
-        stage.addView(caption, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
-        
+
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -2123,8 +2149,11 @@ class StoryActivity : Activity() {
         val closeButton = outlineButton("إغلاق") { dialog.dismiss() }
         controls.addView(closeButton, LinearLayout.LayoutParams(0, dp(46), 1f))
         vertical.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
+        vertical.addView(caption, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(8); bottomMargin = dp(8)
+        })
         vertical.addView(stats, LinearLayout.LayoutParams(-1, dp(22)))
-        vertical.addView(controls)
+        vertical.addView(controls, LinearLayout.LayoutParams(-1, dp(56)))
         root.addView(vertical, FrameLayout.LayoutParams(-1, -1))
 
         var player: ExoPlayer? = null
