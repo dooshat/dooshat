@@ -703,6 +703,9 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time
         && request.resource.data.expiresAt is timestamp
         && request.resource.data.expiresAt > request.time
+        && request.resource.data.durationMs is int
+        && request.resource.data.durationMs >= 1000
+        && request.resource.data.durationMs <= 30000
         && request.resource.data.likesCount == 0
         && request.resource.data.viewsCount == 0
         && (!('musicUrl' in request.resource.data)
@@ -720,7 +723,7 @@ service cloud.firestore {
           'overlayColor', 'overlaySize', 'overlaySticker', 'overlayTypeface',
           'overlayBackground', 'overlayAlignment', 'overlayRotation', 'overlayBold',
           'overlayItalic', 'storyFilter', 'musicVolume', 'visibility', 'expiresAt', 'updatedAt',
-          'musicUrl', 'musicName', 'musicStartMs', 'musicDurationMs'
+          'musicUrl', 'musicName', 'musicStartMs', 'musicDurationMs', 'durationMs'
         ])
         && request.resource.data.mediaUrl is string
         && request.resource.data.mediaUrl.matches('https://res\\.cloudinary\\.com/.*')
