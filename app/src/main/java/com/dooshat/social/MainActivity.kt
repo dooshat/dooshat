@@ -2914,7 +2914,7 @@ class MainActivity : Activity() {
                         val fingerX = event.rawX.toInt()
                         val index = if (pickerView != null && pickerWidth > 0 &&
                             fingerX >= location[0] && fingerX < location[0] + pickerWidth) {
-                            (((fingerX - location[0]).toFloat() / pickerWidth) * reactionViews.size)
+                            reactionViews.lastIndex - (((fingerX - location[0]).toFloat() / pickerWidth) * reactionViews.size)
                                 .toInt().coerceIn(0, reactionViews.lastIndex)
                         } else -1
                         if (index != selectedReactionIndex) {
@@ -2922,12 +2922,10 @@ class MainActivity : Activity() {
                             reactionViews.forEachIndexed { i, emojiView ->
                                 emojiView.background = null
                                 emojiView.alpha = 1f
-                                emojiView.animate()
-                                    .scaleX(if (i == index) 1.48f else 1f)
-                                    .scaleY(if (i == index) 1.48f else 1f)
-                                    .translationY(if (i == index) -dp(11).toFloat() else 0f)
-                                    .setInterpolator(android.view.animation.OvershootInterpolator(1.5f))
-                                    .setDuration(120).start()
+                                emojiView.animate().cancel()
+                                emojiView.scaleX = 1f
+                                emojiView.scaleY = 1f
+                                emojiView.translationY = 0f
                             }
                         }
                     }
@@ -3150,22 +3148,6 @@ class MainActivity : Activity() {
                 setOnClickListener {
                     applyPostReaction(postId, button, values[emojiIndex])
                     popup.dismiss()
-                }
-                setOnTouchListener { v, event ->
-                    when (event.actionMasked) {
-                        MotionEvent.ACTION_DOWN -> {
-                            v.alpha = 1f
-                            v.animate().scaleX(1.42f).scaleY(1.42f)
-                                .translationY(-dp(9).toFloat())
-                                .setInterpolator(android.view.animation.OvershootInterpolator(1.5f))
-                                .setDuration(130).start()
-                        }
-                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                            v.animate().scaleX(1f).scaleY(1f).translationY(0f)
-                                .setDuration(150).start()
-                        }
-                    }
-                    false
                 }
             }
             emojiViews.add(emojiView)
