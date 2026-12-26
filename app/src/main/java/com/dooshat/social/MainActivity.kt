@@ -146,6 +146,7 @@ class MainActivity : Activity() {
     private var voiceRecordingFile: File? = null
     private var activeChatMicButton: TextView? = null
     private var activeChatRecordingBar: View? = null
+    private var activeChatRecordingCancelView: View? = null
     private var activeChatRecordingTime: TextView? = null
     private var activeChatWaveform: VoiceWaveformView? = null
     private var voiceUiRunnable: Runnable? = null
@@ -4817,6 +4818,90 @@ class MainActivity : Activity() {
     }
 
 
+    private fun writeCallLog(callId: String, call: com.google.firebase.firestore.DocumentSnapshot, peerUid: String) {
+        val currentUid = auth.currentUser?.uid ?: return
+        val callerUid = call.getString("callerUid") ?: return
+        val calleeUid = call.getString("calleeUid") ?: return
+        if (currentUid != callerUid && currentUid != calleeUid) return
+        val chatId = listOf(callerUid, calleeUid).sorted().joinToString("_")
+        val status = call.getString("status") ?: "ringing"
+        val acceptedAt = call.getLong("acceptedAtMillis") ?: 0L
+        val endedAt = call.getLong("endedAtMillis") ?: 0L
+        val duration = if (acceptedAt > 0L) (((if (endedAt > 0L) endedAt else System.currentTimeMillis()) - acceptedAt) / 1000L).coerceAtLeast(0L) else 0L
+        val label = when (status) {
+            "ringing" -> if (currentUid == callerUid) "مكالمة صادرة — جارٍ الاتصال" else "مكالمة واردة"
+            "accepted" -> "مكالمة متصلة"
+            "rejected" -> "مكالمة مرفوضة"
+            "missed" -> if (currentUid == callerUid) "لم يتم الرد" else "مكالمة فائتة"
+            "ended" -> if (acceptedAt > 0L) "انتهت المكالمة" else "لم يتم الرد"
+            else -> "مكالمة"
+        }
+        val message = hashMapOf<String, Any>(
+            "senderUid" to callerUid, "recipientUid" to calleeUid, "text" to label,
+            "mediaType" to "call", "callId" to callId, "callStatus" to status,
+            "callDirection" to if (currentUid == callerUid) "outgoing" else "incoming",
+            "callDurationSeconds" to duration,
+            "createdAt" to (call.getTimestamp("createdAt") ?: com.google.firebase.firestore.FieldValue.serverTimestamp())
+        )
+        val chatRef = db.collection("chats").document(chatId)
+        chatRef.set(mapOf(
+            "participantUids" to listOf(callerUid, calleeUid).sorted(),
+            "lastMessage" to label,
+            "lastMessageAt" to (call.getTimestamp("createdAt") ?: com.google.firebase.firestore.FieldValue.serverTimestamp()),
+            "lastSenderUid" to callerUid
+        ), com.google.firebase.firestore.SetOptions.merge())
+        chatRef.collection("messages").document("call_$callId")
+            .set(message, com.google.firebase.firestore.SetOptions.merge())
+    }
+
+    private fun observeCallForChatLog(callId: String, peerUid: String) {
+        activeCallLogListener?.remove()
+        activeCallLogListener = db.collection("calls").document(callId).addSnapshotListener { call, error ->
+            if (error == null && call != null && call.exists()) {
+                writeCallLog(callId, call, peerUid)
+                when (call.getString("status")) {
+                    "accepted", "ended", "missed", "rejected" -> stopCallTone()
+                }
+                if (call.getString("status") in listOf("missed", "rejected", "ended")) activeCallDialog?.dismiss()
+            }
+        }
+        handler.postDelayed({
+            db.collection("calls").document(callId).get().addOnSuccessListener { call ->
+                if (call.getString("status") == "ringing") {
+                    db.collection("calls").document(callId).update(mapOf(
+                        "status" to "missed", "endedAtMillis" to System.currentTimeMillis(),
+                        "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                    ))
+                    stopCallTone()
+                }
+            }
+        }, 35000L)
+    }
+
+    private fun startCallTone(incoming: Boolean) {
+        stopCallTone()
+        if (!getSharedPreferences("dooshat_sound_settings", MODE_PRIVATE).getBoolean("enabled", true)) return
+        val toneType = if (incoming) android.media.ToneGenerator.TONE_SUP_RINGTONE else android.media.ToneGenerator.TONE_SUP_CALL_WAITING
+        callToneGenerator = android.media.ToneGenerator(android.media.AudioManager.STREAM_RING, 80)
+        val pulse = object : Runnable {
+            override fun run() {
+                val generator = callToneGenerator ?: return
+                generator.startTone(toneType, 1800)
+                callToneRunnable = this
+                handler.postDelayed(this, 3000L)
+            }
+        }
+        callToneRunnable = pulse
+        handler.post(pulse)
+    }
+
+    private fun stopCallTone() {
+        callToneRunnable?.let { handler.removeCallbacks(it) }
+        callToneRunnable = null
+        try { callToneGenerator?.stopTone(); callToneGenerator?.release() } catch (_: Exception) {}
+        callToneGenerator = null
+    }
+
     private fun requestAudioCall(targetUid: String, targetName: String) {
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             pendingCallTargetUid = targetUid
@@ -4833,6 +4918,7 @@ class MainActivity : Activity() {
         return AudioCallManager(this, db, current.uid) { status ->
             runOnUiThread {
                 activeCallStatusText?.text = status
+                if (status == "المكالمة متصلة" || status == "انتهت المكالمة" || status == "الطرف الآخر رفض المكالمة") stopCallTone()
                 if (status == "انتهت المكالمة" || status == "الطرف الآخر رفض المكالمة") {
                     handler.postDelayed({
                         activeCallDialog?.dismiss()
@@ -4948,6 +5034,11 @@ class MainActivity : Activity() {
                     activeCallStatusText = null
                 } else {
                     activeCallStatusText?.text = "بيرن عند $targetName..."
+                    val callId = message.orEmpty()
+                    if (callId.isNotBlank()) {
+                        observeCallForChatLog(callId, targetUid)
+                        startCallTone(false)
+                    }
                 }
             }
         }
@@ -4966,6 +5057,8 @@ class MainActivity : Activity() {
                     if (call.getString("status") != "ringing") return@forEach
                     if (!shownIncomingCallIds.add(call.id)) return@forEach
                     val callerUid = call.getString("callerUid") ?: return@forEach
+                    observeCallForChatLog(call.id, callerUid)
+                    startCallTone(true)
                     db.collection("users").document(callerUid).get().addOnSuccessListener { profile ->
                         if (isFinishing || isDestroyed || activeCallManager != null) return@addOnSuccessListener
                         val callerName = profile.getString("displayName") ?: "مستخدم DOOSHAT"
@@ -5021,8 +5114,10 @@ class MainActivity : Activity() {
         }
         reject.setOnClickListener {
             db.collection("calls").document(callId).update(
-                mapOf("status" to "rejected", "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())
+                mapOf("status" to "rejected", "endedAtMillis" to System.currentTimeMillis(),
+                    "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())
             )
+            stopCallTone()
             shownIncomingCallIds.remove(callId)
             dialog.dismiss()
         }
@@ -5305,6 +5400,21 @@ class MainActivity : Activity() {
                                         }
                                     }
                                     "audio" -> addChatAudioBubble(this, item.getString("audioData"), theme.text)
+                                    "call" -> {
+                                        val callStatus = item.getString("callStatus") ?: "ended"
+                                        val seconds = item.getLong("callDurationSeconds") ?: 0L
+                                        val durationText = if (seconds > 0L) String.format(java.util.Locale.US, "%02d:%02d", seconds / 60, seconds % 60) else ""
+                                        val direction = item.getString("callDirection")
+                                        val callLabel = when (callStatus) {
+                                            "ringing" -> if (direction == "outgoing") "📞 مكالمة صادرة..." else "📲 مكالمة واردة"
+                                            "accepted" -> "📞 مكالمة متصلة"
+                                            "rejected" -> "📵 مكالمة مرفوضة"
+                                            "missed" -> if (direction == "outgoing") "📞 لم يتم الرد" else "📵 مكالمة فائتة"
+                                            else -> if (seconds > 0L) "📞 انتهت المكالمة" else "📵 لم يتم الرد"
+                                        }
+                                        addView(txt(callLabel + if (durationText.isNotBlank()) "\\nالمدة $durationText" else "", 14f,
+                                            if (callStatus == "missed" || callStatus == "rejected") 0xFFE05252.toInt() else theme.text, true))
+                                    }
                                     "file" -> addView(action("📎 ${item.getString("fileName") ?: "ملف مرفق"}") {
                                         openChatFile(item.getString("fileData"), item.getString("fileName"), item.getString("mimeType"))
                                     })
