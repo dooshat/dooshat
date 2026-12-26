@@ -42,3 +42,8 @@ The gateway also accepts an authenticated test request:
 4. Deploy → Manage deployments → Edit the existing Web App deployment and publish a new version so the server uses the updated code.
 
 The cleanup queries Firestore stories with `expiresAt` at or before the current time, removes their Cloudinary image/video and thumbnail assets when the Cloudinary API credentials are present, then deletes the Firestore story document. Without the Cloudinary API key and secret, the server logs a warning and leaves the media asset in Cloudinary; the story document is still removed. The app independently hides expired stories immediately at the 12-hour cutoff.
+
+
+## Important: publish the updated Firestore rules
+
+The Android app repository's root `firestore.rules` file was updated to allow the story `durationMs` field and its edit updates. Those rules do not go live just because the file was committed to GitHub. Open Firebase Console → Firestore Database → Rules, replace the rules with the current root `firestore.rules`, then click **Publish**. Until this is published, Firebase can continue rejecting new stories with `PERMISSION_DENIED`.
