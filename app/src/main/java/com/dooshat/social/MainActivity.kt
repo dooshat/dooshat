@@ -2532,12 +2532,13 @@ class MainActivity : Activity() {
         val uid = auth.currentUser?.uid
         if (uid != null) {
             val seenStoryIds = mutableSetOf<String>()
+            val seenOwners = mutableSetOf<String>()
             fun addStories(snapshot: com.google.firebase.firestore.QuerySnapshot) {
-                // Oldest first so a tap on the first story can play the owner's sequence in order.
+                // Keep one home tile per author; the viewer loads and plays all active stories for that author.
                 snapshot.documents.sortedBy { it.getTimestamp("createdAt")?.toDate()?.time ?: 0L }.forEach { doc ->
                     val expiry = doc.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
                     val owner = doc.getString("ownerUid") ?: return@forEach
-                    if (expiry <= System.currentTimeMillis() || !seenStoryIds.add(doc.id)) return@forEach
+                    if (expiry <= System.currentTimeMillis() || !seenStoryIds.add(doc.id) || !seenOwners.add(owner)) return@forEach
                     val media = doc.getString("mediaUrl")
                     val cover = doc.getString("thumbnailUrl")
                         ?: doc.getString("coverUrl")
