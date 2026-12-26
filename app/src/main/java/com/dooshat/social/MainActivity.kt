@@ -4198,7 +4198,10 @@ class MainActivity : Activity() {
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this).apply { addView(list) }
 
-        fun renderChatRows(chats: List<com.google.firebase.firestore.DocumentSnapshot>) {
+        var chatListGeneration = 0L
+        var privateChatsListener: com.google.firebase.firestore.ListenerRegistration? = null
+
+        fun renderChatRows(chats: List<com.google.firebase.firestore.DocumentSnapshot>, generation: Long) {
             list.removeAllViews()
             val sorted = chats.sortedByDescending { it.getTimestamp("lastMessageAt")?.seconds ?: 0L }
             if (sorted.isEmpty()) {
@@ -4213,7 +4216,7 @@ class MainActivity : Activity() {
                     ?: return@forEach
                 db.collection("users").document(otherUid).get()
                     .addOnSuccessListener { profile ->
-                        if (!profile.exists()) return@addOnSuccessListener
+                        if (generation != chatListGeneration || !profile.exists()) return@addOnSuccessListener
                         val row = LinearLayout(this).apply {
                             orientation = LinearLayout.HORIZONTAL
                             gravity = Gravity.CENTER_VERTICAL
@@ -4272,26 +4275,30 @@ class MainActivity : Activity() {
         })
 
         fun loadPrivateChats() {
+            chatListGeneration += 1L
+            val generation = chatListGeneration
+            privateChatsListener?.remove()
+            privateChatsListener = null
             list.removeAllViews()
             list.addView(txt("جاري تحميل المحادثات...", 13f, C.muted).apply {
                 setPadding(dp(8), dp(18), dp(8), dp(18))
             })
-            // اعرض كل محادثة يكون المستخدم طرفًا فيها، وليس الأصدقاء فقط.
-            // الاستماع المباشر يضيف المحادثة فور إرسال أول رسالة ويحدّث آخر رسالة تلقائيًا.
-            db.collection("chats")
+            // استعلام مقيد بالطرف الحالي؛ مستمع واحد فقط لكل عرض، مع تجاهل أي نتيجة قديمة.
+            privateChatsListener = db.collection("chats")
                 .whereArrayContains("participantUids", current.uid)
                 .addSnapshotListener { snapshot, error ->
+                    if (generation != chatListGeneration) return@addSnapshotListener
                     if (error != null) {
                         android.util.Log.e("DOOSHAT_CHAT_LIST", "Private chat list listener failed", error)
                         list.removeAllViews()
-                        list.addView(txt("تعذر تحميل المحادثات: " + (error.localizedMessage ?: "راجع اتصالك وصلاحيات الحساب"), 13f, C.muted).apply {
+                        list.addView(txt("تعذر تحميل المحادثات. اسحب للتحديث أو تحقق من اتصالك.", 13f, C.muted).apply {
                             setTextIsSelectable(true)
                             setPadding(dp(8), dp(12), dp(8), dp(12))
                         })
                         return@addSnapshotListener
                     }
                     if (snapshot == null) return@addSnapshotListener
-                    renderChatRows(snapshot.documents)
+                    renderChatRows(snapshot.documents, generation)
                 }
         }
 
@@ -4938,35 +4945,58 @@ class MainActivity : Activity() {
         val currentUid = auth.currentUser?.uid ?: return
         val callerUid = call.getString("callerUid") ?: return
         val calleeUid = call.getString("calleeUid") ?: return
-        if (currentUid != callerUid && currentUid != calleeUid) return
+        // الكاتب الوحيد للسجل هو المتصل؛ الطرف الآخر يقرأ نفس المستند ولا ينشئ نسخة متعارضة.
+        if (currentUid != callerUid || peerUid != calleeUid) return
         val chatId = listOf(callerUid, calleeUid).sorted().joinToString("_")
         val status = call.getString("status") ?: "ringing"
         val acceptedAt = call.getLong("acceptedAtMillis") ?: 0L
         val endedAt = call.getLong("endedAtMillis") ?: 0L
         val duration = if (acceptedAt > 0L) (((if (endedAt > 0L) endedAt else System.currentTimeMillis()) - acceptedAt) / 1000L).coerceAtLeast(0L) else 0L
         val label = when (status) {
-            "ringing" -> if (currentUid == callerUid) "مكالمة صادرة — جارٍ الاتصال" else "مكالمة واردة"
+            "ringing" -> "مكالمة صادرة — جارٍ الاتصال"
             "accepted" -> "مكالمة متصلة"
             "rejected" -> "مكالمة مرفوضة"
-            "missed" -> if (currentUid == callerUid) "لم يتم الرد" else "مكالمة فائتة"
+            "missed" -> "لم يتم الرد"
             "ended" -> if (acceptedAt > 0L) "انتهت المكالمة" else "لم يتم الرد"
             else -> "مكالمة"
         }
-        val message = hashMapOf<String, Any>(
-            "senderUid" to callerUid, "recipientUid" to calleeUid, "text" to label,
-            "mediaType" to "call", "callId" to callId, "callStatus" to status,
-            "callDurationSeconds" to duration,
-            "createdAt" to (call.getTimestamp("createdAt") ?: com.google.firebase.firestore.FieldValue.serverTimestamp())
-        )
         val chatRef = db.collection("chats").document(chatId)
         chatRef.set(mapOf(
             "participantUids" to listOf(callerUid, calleeUid).sorted(),
             "lastMessage" to label,
-            "lastMessageAt" to (call.getTimestamp("createdAt") ?: com.google.firebase.firestore.FieldValue.serverTimestamp()),
-            "lastSenderUid" to callerUid
+            "lastMessageAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+            "lastSenderUid" to currentUid
         ), com.google.firebase.firestore.SetOptions.merge())
-        chatRef.collection("messages").document("call_$callId")
-            .set(message, com.google.firebase.firestore.SetOptions.merge())
+            .addOnSuccessListener {
+                val messageRef = chatRef.collection("messages").document("call_$callId")
+                messageRef.get().addOnSuccessListener { existing ->
+                    val updates = mapOf(
+                        "text" to label,
+                        "callStatus" to status,
+                        "callDurationSeconds" to duration
+                    )
+                    if (existing.exists()) {
+                        messageRef.update(updates)
+                    } else {
+                        val message = hashMapOf<String, Any>(
+                            "senderUid" to callerUid,
+                            "recipientUid" to calleeUid,
+                            "text" to label,
+                            "mediaType" to "call",
+                            "callId" to callId,
+                            "callStatus" to status,
+                            "callDurationSeconds" to duration,
+                            "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                        )
+                        messageRef.set(message)
+                    }
+                }.addOnFailureListener { error ->
+                    android.util.Log.e("DOOSHAT_CALL_LOG", "Could not check call record", error)
+                }
+            }
+            .addOnFailureListener { error ->
+                android.util.Log.e("DOOSHAT_CALL_LOG", "Could not update chat summary", error)
+            }
     }
 
     private fun observeCallForChatLog(callId: String, peerUid: String) {
