@@ -2821,10 +2821,71 @@ class MainActivity : Activity() {
             likeButton.textSize = 29f
             likeButton.setTextColor(if (liked.exists()) reactionColor(reaction) else C.muted)
         }
-        likeButton.setOnClickListener { toggleLike(postId, likeButton) }
-        likeButton.setOnLongClickListener {
-            showReactionPicker(postId, likeButton)
-            true
+        var reactionPopup: android.widget.PopupWindow? = null
+        var reactionViews: List<TextView> = emptyList()
+        var reactionValues = arrayOf("like", "love", "haha", "wow", "sad", "angry")
+        var longPressStarted = false
+        var selectedReactionIndex = -1
+        val reactionHandler = android.os.Handler(mainLooper)
+        val openReactionPicker = Runnable {
+            longPressStarted = true
+            showReactionPicker(postId, likeButton) { popup, views, values ->
+                reactionPopup = popup
+                reactionViews = views
+                reactionValues = values
+            }
+        }
+        likeButton.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    longPressStarted = false
+                    selectedReactionIndex = -1
+                    reactionHandler.postDelayed(openReactionPicker, 430L)
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (longPressStarted && reactionViews.isNotEmpty()) {
+                        val index = reactionViews.indexOfFirst { emojiView ->
+                            val rect = android.graphics.Rect()
+                            emojiView.getGlobalVisibleRect(rect)
+                            rect.contains(event.rawX.toInt(), event.rawY.toInt())
+                        }
+                        if (index != selectedReactionIndex) {
+                            selectedReactionIndex = index
+                            reactionViews.forEachIndexed { i, emojiView ->
+                                emojiView.background = if (i == index) GradientDrawable().apply {
+                                    shape = GradientDrawable.OVAL
+                                    setColor(if (C.darkMode) 0xFF385675.toInt() else 0xFFE8F1FC.toInt())
+                                } else null
+                                emojiView.animate().scaleX(if (i == index) 1.35f else 1f)
+                                    .scaleY(if (i == index) 1.35f else 1f).setDuration(90).start()
+                            }
+                        }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    reactionHandler.removeCallbacks(openReactionPicker)
+                    if (longPressStarted) {
+                        val chosen = selectedReactionIndex
+                        reactionPopup?.dismiss()
+                        reactionPopup = null
+                        if (chosen in reactionValues.indices) {
+                            applyPostReaction(postId, likeButton, reactionValues[chosen])
+                        }
+                    } else {
+                        toggleLike(postId, likeButton)
+                    }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    reactionHandler.removeCallbacks(openReactionPicker)
+                    reactionPopup?.dismiss()
+                    reactionPopup = null
+                    true
+                }
+                else -> true
+            }
         }
         actions.addView(likeButton, LinearLayout.LayoutParams(0, dp(42), 1f))
         val commentLabel = LinearLayout(this).apply {
@@ -2963,7 +3024,11 @@ class MainActivity : Activity() {
             }.addOnFailureListener { toast("تعذر تسجيل التفاعل. انشر قواعد Firestore الجديدة") }
     }
 
-    private fun showReactionPicker(postId: String, button: TextView) {
+    private fun showReactionPicker(
+        postId: String,
+        button: TextView,
+        onReady: (android.widget.PopupWindow, List<TextView>, Array<String>) -> Unit
+    ) {
         val values = arrayOf("like", "love", "haha", "wow", "sad", "angry")
         val emojis = arrayOf("👍", "❤️", "😂", "😮", "😢", "😡")
         val bubble = LinearLayout(this).apply {
@@ -2977,27 +3042,28 @@ class MainActivity : Activity() {
             }
             elevation = dp(16).toFloat()
         }
-        val popup = android.widget.PopupWindow(bubble, dp(292), dp(58), true).apply {
-            isOutsideTouchable = true
+        val popup = android.widget.PopupWindow(bubble, dp(292), dp(58), false).apply {
+            isFocusable = false
+            isTouchable = false
+            isOutsideTouchable = false
             setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
             elevation = dp(16).toFloat()
             animationStyle = android.R.style.Animation_Dialog
         }
-        emojis.forEachIndexed { index, emoji ->
-            bubble.addView(TextView(this).apply {
+        val emojiViews = mutableListOf<TextView>()
+        emojis.forEach { emoji ->
+            val emojiView = TextView(this).apply {
                 text = emoji
                 textSize = 25f
                 gravity = Gravity.CENTER
-                setOnClickListener {
-                    popup.dismiss()
-                    applyPostReaction(postId, button, values[index])
-                }
-            }, LinearLayout.LayoutParams(0, dp(46), 1f))
+            }
+            emojiViews.add(emojiView)
+            bubble.addView(emojiView, LinearLayout.LayoutParams(0, dp(46), 1f))
         }
-        // Closing the bubble without selecting an emoji performs no action.
         button.post {
             if (button.isAttachedToWindow) {
                 popup.showAsDropDown(button, 0, -dp(70), Gravity.CENTER_HORIZONTAL)
+                onReady(popup, emojiViews, values)
             }
         }
     }
@@ -3006,8 +3072,17 @@ class MainActivity : Activity() {
         val user = auth.currentUser ?: run { loginScreen(); return }
         val ref = db.collection("posts").document(postId).collection("likes").document(user.uid)
         ref.get().addOnSuccessListener { doc ->
-            if (doc.exists()) showReactionPicker(postId, button)
-            else applyPostReaction(postId, button, "love")
+            if (doc.exists()) {
+                ref.delete().addOnSuccessListener {
+                    button.text = "♡"
+                    button.setTextColor(C.muted)
+                    button.animate().scaleX(0.86f).scaleY(0.86f).setDuration(90).withEndAction {
+                        button.animate().scaleX(1f).scaleY(1f).setDuration(110).start()
+                    }.start()
+                }.addOnFailureListener { toast("تعذر إلغاء الإعجاب: ${it.localizedMessage ?: "خطأ غير معروف"}") }
+            } else {
+                applyPostReaction(postId, button, "love")
+            }
         }.addOnFailureListener { toast("تعذر التحقق من التفاعل: ${it.localizedMessage ?: "خطأ غير معروف"}") }
     }
 
