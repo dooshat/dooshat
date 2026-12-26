@@ -150,6 +150,14 @@ class MainActivity : Activity() {
     private var activeChatWaveform: VoiceWaveformView? = null
     private var voiceUiRunnable: Runnable? = null
     private var voiceRecordingStartedAt: Long = 0L
+    private var voiceHoldRunnable: Runnable? = null
+    private var voiceHoldTriggered = false
+    private var voiceDeleteArmed = false
+    private var voiceTouchDownX = 0f
+    private var activeChatComposerRow: View? = null
+    private var activeCallLogListener: com.google.firebase.firestore.ListenerRegistration? = null
+    private var callToneGenerator: android.media.ToneGenerator? = null
+    private var callToneRunnable: Runnable? = null
     private val callPermissionRequest = 4115
     private var pendingCallTargetUid: String? = null
     private var pendingCallTargetName: String = "صديقك"
@@ -4468,6 +4476,12 @@ class MainActivity : Activity() {
         val timer = txt("00:00", 12f, C.white, true).apply { gravity = Gravity.CENTER }
         activeChatRecordingTime = timer
         bar.addView(timer, LinearLayout.LayoutParams(dp(42), -2))
+        val delete = txt("🗑", 20f, 0xFFE53935.toInt(), true).apply {
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+        }
+        activeChatRecordingCancelView = delete
+        bar.addView(delete, LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginStart = dp(5) })
         activeChatRecordingBar = bar
         return bar
     }
@@ -4475,6 +4489,8 @@ class MainActivity : Activity() {
     private fun startVoiceRecordingUi() {
         voiceRecordingStartedAt = android.os.SystemClock.elapsedRealtime()
         activeChatRecordingBar?.visibility = View.VISIBLE
+        activeChatComposerRow?.visibility = View.GONE
+        activeChatRecordingCancelView?.visibility = View.VISIBLE
         activeChatWaveform?.setActive(true)
         voiceUiRunnable?.let { handler.removeCallbacks(it) }
         val tick = object : Runnable {
@@ -4495,6 +4511,10 @@ class MainActivity : Activity() {
         voiceUiRunnable = null
         activeChatWaveform?.setActive(false)
         activeChatRecordingBar?.visibility = View.GONE
+        activeChatRecordingCancelView?.visibility = View.GONE
+        activeChatRecordingBar?.background = shape(if (C.darkMode) 0xFF263449.toInt() else 0xFFEAF5EF.toInt(), if (C.darkMode) 0xFF355C7D.toInt() else 0xFFC8E5D5.toInt(), 1)
+        activeChatComposerRow?.visibility = View.VISIBLE
+        voiceDeleteArmed = false
     }
 
     private fun startChatVoiceRecording(chatId: String, recipientUid: String, button: TextView) {
@@ -4530,6 +4550,18 @@ class MainActivity : Activity() {
             voiceRecorder = null
             toast("تعذر بدء التسجيل: ${e.localizedMessage ?: "تحقق من إذن الميكروفون"}")
         }
+    }
+
+    private fun cancelChatVoiceRecording(button: TextView) {
+        val recorder = voiceRecorder
+        voiceRecorder = null
+        try { recorder?.stop() } catch (_: Exception) {}
+        try { recorder?.release() } catch (_: Exception) {}
+        voiceRecordingFile?.delete()
+        voiceRecordingFile = null
+        stopVoiceRecordingUi()
+        button.text = "🎙"
+        toast("تم حذف التسجيل الصوتي")
     }
 
     private fun stopChatVoiceRecording(chatId: String, recipientUid: String, button: TextView) {
@@ -5150,8 +5182,69 @@ class MainActivity : Activity() {
         }
         activeChatMicButton = micButton as TextView
         composerRow.addView(micButton, LinearLayout.LayoutParams(dp(58), dp(58)).apply { marginStart = dp(8) })
+        activeChatComposerRow = composerRow
+        (micButton as TextView).setOnTouchListener { view, event ->
+            val label = view as TextView
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    voiceTouchDownX = event.rawX
+                    voiceHoldTriggered = false
+                    voiceDeleteArmed = false
+                    voiceHoldRunnable?.let { handler.removeCallbacks(it) }
+                    val hold = Runnable {
+                        if (voiceRecorder == null) {
+                            voiceHoldTriggered = true
+                            startChatVoiceRecording(chatId, otherUid, label)
+                        }
+                    }
+                    voiceHoldRunnable = hold
+                    handler.postDelayed(hold, 260L)
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (voiceHoldTriggered && voiceRecorder != null) {
+                        val dx = event.rawX - voiceTouchDownX
+                        val armed = dx < -dp(70)
+                        if (armed != voiceDeleteArmed) {
+                            voiceDeleteArmed = armed
+                            activeChatRecordingCancelView?.let { it.visibility = View.VISIBLE; it.alpha = if (armed) 1f else .55f }
+                            activeChatRecordingBar?.background = shape(
+                                if (armed) 0xFFFFE3E3.toInt() else if (C.darkMode) 0xFF263449.toInt() else 0xFFEAF5EF.toInt(),
+                                if (armed) 0xFFFF3030.toInt() else if (C.darkMode) 0xFF355C7D.toInt() else 0xFFC8E5D5.toInt(), 1)
+                            activeChatRecordingTime?.text = if (armed) "احذف" else String.format(java.util.Locale.US, "%02d:%02d",
+                                ((android.os.SystemClock.elapsedRealtime() - voiceRecordingStartedAt) / 1000L) / 60,
+                                ((android.os.SystemClock.elapsedRealtime() - voiceRecordingStartedAt) / 1000L) % 60)
+                        }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    voiceHoldRunnable?.let { handler.removeCallbacks(it) }
+                    voiceHoldRunnable = null
+                    if (voiceHoldTriggered) {
+                        if (voiceDeleteArmed) cancelChatVoiceRecording(label)
+                        else if (voiceRecorder != null) stopChatVoiceRecording(chatId, otherUid, label)
+                    } else if (event.actionMasked == MotionEvent.ACTION_UP) {
+                        if (voiceRecorder == null) startChatVoiceRecording(chatId, otherUid, label)
+                        else stopChatVoiceRecording(chatId, otherUid, label)
+                    }
+                    true
+                }
+                else -> true
+            }
+        }
         root.addView(createVoiceRecordingBar(), LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
         content.addView(composerRow, LinearLayout.LayoutParams(-1, dp(64)).apply { topMargin = dp(4) })
+        input.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                val hasText = !s.isNullOrBlank()
+                attachButton.visibility = if (hasText) View.GONE else View.VISIBLE
+                cameraButton.visibility = if (hasText) View.GONE else View.VISIBLE
+                micButton.visibility = if (hasText) View.GONE else View.VISIBLE
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
         root.addView(content, FrameLayout.LayoutParams(-1, -1))
         showScreen(root, rememberCurrent)
         val chatRef = db.collection("chats").document(chatId)
