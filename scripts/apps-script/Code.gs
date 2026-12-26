@@ -23,6 +23,11 @@ function doPost(e) {
       if (!callerUid) return output({ok:false,error:"unauthorized"},401);
       return sendPostEvent_(body, callerUid);
     }
+    if (action === "friend_event") {
+      const callerUid = verifyFirebaseUser_(idToken);
+      if (!callerUid) return output({ok:false,error:"unauthorized"},401);
+      return sendFriendEvent_(body, callerUid);
+    }
 
     const chatId = String(body.chatId || "");
     const messageId = String(body.messageId || "");
@@ -180,6 +185,49 @@ function firestoreCreateNotification_(uid, notificationId, data) {
   if (status < 200 || status >= 300) {
     if (status !== 409) throw new Error("Notification write failed (" + status + "): " + response.getContentText());
   }
+}
+
+function sendFriendEvent_(body, callerUid) {
+  const requestId = String(body.requestId || "");
+  const eventType = String(body.eventType || "");
+  if (!requestId || ["friend_request", "friend_accepted"].indexOf(eventType) < 0) {
+    return output({ok:false,error:"invalid_friend_event"},400);
+  }
+  const request = firestoreGet_("friendRequests/" + encodeURIComponent(requestId));
+  const senderUid = fieldString_(request, "senderUid");
+  const recipientUid = fieldString_(request, "recipientUid");
+  const status = fieldString_(request, "status");
+  let targetUid = "";
+  if (eventType === "friend_request" && senderUid === callerUid && status === "pending") targetUid = recipientUid;
+  if (eventType === "friend_accepted" && recipientUid === callerUid && status === "accepted") targetUid = senderUid;
+  if (!targetUid || targetUid === callerUid) return output({ok:false,error:"friend_event_mismatch"},403);
+
+  const sender = firestoreGet_("users/" + encodeURIComponent(callerUid));
+  const senderName = fieldString_(sender, "displayName") || fieldString_(sender, "username") || "مستخدم DOOSHAT";
+  const bodyText = eventType === "friend_request" ? "أرسل لك طلب صداقة" : "قبل طلب الصداقة";
+  firestoreCreateNotification_(targetUid, eventType + "_" + requestId, {
+    type:eventType, title:senderName, body:bodyText, senderUid:callerUid,
+    targetId:requestId, read:false
+  });
+  const tokenDocs = firestoreList_("userDevices/" + encodeURIComponent(targetUid) + "/tokens");
+  const tokens = tokenDocs.map(d => fieldString_(d, "token")).filter(Boolean);
+  let sent = 0, failed = 0;
+  tokens.forEach(token => {
+    const payload = {message:{
+      token:token,
+      data:{type:eventType,title:senderName,body:bodyText,targetId:requestId,senderUid:callerUid},
+      android:{priority:"HIGH"}
+    }};
+    const res = UrlFetchApp.fetch(FCM_SEND, {
+      method:"post", contentType:"application/json",
+      headers:{Authorization:"Bearer " + ScriptApp.getOAuthToken()},
+      payload:JSON.stringify(payload), muteHttpExceptions:true
+    });
+    const status = res.getResponseCode();
+    if (status >= 200 && status < 300) sent++;
+    else failed++;
+  });
+  return output({ok:true,sent:sent,failed:failed,saved:true});
 }
 
 
