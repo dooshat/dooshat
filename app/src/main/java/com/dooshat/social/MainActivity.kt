@@ -4624,15 +4624,26 @@ class MainActivity : Activity() {
                             val status = connection.responseCode
                             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
                             val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                            val result = try { JSONObject(response) } catch (_: Exception) { JSONObject() }
+                            val ok = result.optBoolean("ok", false)
+                            val sent = result.optBoolean("sent", false)
+                            val error = result.optString("error", "")
                             runOnUiThread {
-                                if (status in 200..299 && response.contains("\"sent\"\\s*:\\s*true".toRegex())) {
-                                    toast("تم إرسال الإشعار التجريبي")
-                                } else if (response.contains("admin_only")) {
-                                    toast("هذا الاختبار متاح للسوبر أدمن فقط")
-                                } else {
-                                    toast("فشل إرسال الإشعار (HTTP $status)")
-                                    android.util.Log.e("DOOSHAT_PUSH", "Admin test response: $response")
+                                when {
+                                    status in 200..299 && ok && sent ->
+                                        toast("تم إرسال الإشعار التجريبي إلى FCM")
+                                    error == "admin_only" ->
+                                        toast("هذا الاختبار متاح للسوبر أدمن فقط")
+                                    error == "unauthorized" ->
+                                        toast("انتهت جلسة تسجيل الدخول؛ سجّل الدخول مرة أخرى")
+                                    error == "fcm_send_failed" ->
+                                        toast("فشل FCM في الإرسال (رمز ${result.optInt("status", 0)})")
+                                    error.isNotBlank() ->
+                                        toast("فشل الاختبار: $error")
+                                    else ->
+                                        toast("رد غير مفهوم من خدمة الإشعارات (HTTP $status)")
                                 }
+                                android.util.Log.i("DOOSHAT_PUSH", "Admin test HTTP $status response: $response")
                             }
                         } catch (e: Exception) {
                             android.util.Log.e("DOOSHAT_PUSH", "Admin test request failed", e)
