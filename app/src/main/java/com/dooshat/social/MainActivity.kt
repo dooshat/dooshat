@@ -2833,6 +2833,19 @@ class MainActivity : Activity() {
             }
             card.addView(video, LinearLayout.LayoutParams(-1, dp(260)).apply { topMargin = dp(8); bottomMargin = dp(8) })
         }
+        if (mediaType == "image" && !mediaUrl.isNullOrBlank()) {
+            val remoteImage = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.FIT_CENTER; adjustViewBounds = true; setBackgroundColor(C.panel)
+                setOnClickListener { try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(mediaUrl))) } catch (_: Exception) {} }
+            }
+            card.addView(remoteImage, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); bottomMargin = dp(8); marginStart = -dp(14); marginEnd = -dp(14) })
+            Thread {
+                try {
+                    val bitmap = URL(mediaUrl).openStream().use { BitmapFactory.decodeStream(it) }
+                    runOnUiThread { if (remoteImage.parent != null && bitmap != null) remoteImage.setImageBitmap(bitmap) }
+                } catch (_: Exception) {}
+            }.start()
+        }
         decodeProfileImage(imageData)?.let { bitmap ->
             // Match the card's real measured width; let Android derive height from bitmap ratio.
             // This avoids screen-width/DP mismatches and keeps the complete image visible.
