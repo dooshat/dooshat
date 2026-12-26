@@ -2904,23 +2904,30 @@ class MainActivity : Activity() {
                 MotionEvent.ACTION_MOVE -> {
                     view.parent?.requestDisallowInterceptTouchEvent(true)
                     if (longPressStarted && reactionViews.isNotEmpty()) {
-                        val index = reactionViews.indexOfFirst { emojiView ->
-                            val rect = android.graphics.Rect()
-                            emojiView.getGlobalVisibleRect(rect)
-                            rect.contains(event.rawX.toInt(), event.rawY.toInt())
-                        }
+                        // Track the finger against the popup's screen-space horizontal bounds.
+                        // The picker is intentionally non-touchable so the original press target
+                        // receives the entire DOWN -> MOVE -> UP gesture without interruption.
+                        val pickerView = reactionPopup?.contentView
+                        val location = IntArray(2)
+                        pickerView?.getLocationOnScreen(location)
+                        val pickerWidth = pickerView?.width ?: 0
+                        val fingerX = event.rawX.toInt()
+                        val index = if (pickerView != null && pickerWidth > 0 &&
+                            fingerX >= location[0] && fingerX < location[0] + pickerWidth) {
+                            (((fingerX - location[0]).toFloat() / pickerWidth) * reactionViews.size)
+                                .toInt().coerceIn(0, reactionViews.lastIndex)
+                        } else -1
                         if (index != selectedReactionIndex) {
                             selectedReactionIndex = index
                             reactionViews.forEachIndexed { i, emojiView ->
-                                // Facebook-style preview: keep the emoji's native colors, without a pale selection wash.
                                 emojiView.background = null
                                 emojiView.alpha = 1f
                                 emojiView.animate()
-                                    .scaleX(if (i == index) 1.55f else 1f)
-                                    .scaleY(if (i == index) 1.55f else 1f)
-                                    .translationY(if (i == index) -dp(12).toFloat() else 0f)
-                                    .setInterpolator(android.view.animation.OvershootInterpolator(1.6f))
-                                    .setDuration(170).start()
+                                    .scaleX(if (i == index) 1.48f else 1f)
+                                    .scaleY(if (i == index) 1.48f else 1f)
+                                    .translationY(if (i == index) -dp(11).toFloat() else 0f)
+                                    .setInterpolator(android.view.animation.OvershootInterpolator(1.5f))
+                                    .setDuration(120).start()
                             }
                         }
                     }
@@ -3109,11 +3116,11 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setPadding(dp(7), dp(5), dp(7), dp(5))
-            // Transparent dark glass keeps the emoji glyphs fully saturated; no white wash.
+            // Soft neutral glass panel; emoji glyphs remain fully saturated and unwashed.
             background = GradientDrawable().apply {
-                setColor(0xCC20242C.toInt())
+                setColor(0xEEF4F6FA.toInt())
                 cornerRadius = dp(30).toFloat()
-                setStroke(dp(1), 0x667F8A99)
+                setStroke(dp(1), 0x667B8794)
             }
             elevation = dp(16).toFloat()
         }
