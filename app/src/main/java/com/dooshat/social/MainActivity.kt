@@ -2636,7 +2636,7 @@ class MainActivity : Activity() {
                                 val author = doc.getString("authorName") ?: "مستخدم DOOSHAT"
                                 val content = doc.getString("content") ?: ""
                                 val item = post(doc.id, author, content, doc.getString("ownerUid"),
-                                    doc.getString("imageData"), doc.getString("visibility") ?: "public", doc.getString("mediaUrl") ?: doc.getString("imageUrl"), doc.getString("mediaType"))
+                                    doc.getString("imageData"), doc.getString("visibility") ?: "public", doc.getString("mediaUrl") ?: doc.getString("imageUrl"), doc.getString("mediaType"), doc.getString("thumbnailUrl") ?: doc.getString("coverUrl"))
                                 val created = doc.getTimestamp("createdAt")?.toDate()?.time ?: Long.MIN_VALUE
                                 feedItems.add(created to item)
                             }
@@ -2667,7 +2667,7 @@ class MainActivity : Activity() {
                             visiblePosts.forEach { doc ->
                                 feed.addView(post(doc.id, doc.getString("authorName") ?: "مستخدم DOOSHAT",
                                     doc.getString("content") ?: "", doc.getString("ownerUid"),
-                                    doc.getString("imageData"), doc.getString("visibility") ?: "public", doc.getString("mediaUrl") ?: doc.getString("imageUrl"), doc.getString("mediaType")))
+                                    doc.getString("imageData"), doc.getString("visibility") ?: "public", doc.getString("mediaUrl") ?: doc.getString("imageUrl"), doc.getString("mediaType"), doc.getString("thumbnailUrl") ?: doc.getString("coverUrl")))
                             }
                         }
                 }
@@ -2724,7 +2724,7 @@ class MainActivity : Activity() {
         return banner
     }
 
-    private fun post(postId: String, author: String, message: String, ownerUid: String? = null, imageData: String? = null, visibility: String = "public", mediaUrl: String? = null, mediaType: String? = null): View {
+    private fun post(postId: String, author: String, message: String, ownerUid: String? = null, imageData: String? = null, visibility: String = "public", mediaUrl: String? = null, mediaType: String? = null, thumbnailUrl: String? = null): View {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(C.bg)
@@ -2774,13 +2774,49 @@ class MainActivity : Activity() {
         }
         if (message.isNotBlank()) card.addView(txt(message, 14f, C.silver).apply { setPadding(0, dp(14), 0, dp(8)) })
         if (mediaType == "video" && !mediaUrl.isNullOrBlank()) {
+            val videoFrame = FrameLayout(this).apply {
+                setBackgroundColor(Color.BLACK)
+                clipToOutline = true
+                background = GradientDrawable().apply { setColor(Color.BLACK); cornerRadius = dp(14).toFloat() }
+            }
+            val cover = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                visibility = if (thumbnailUrl.isNullOrBlank()) View.GONE else View.VISIBLE
+            }
             val video = android.widget.VideoView(this).apply {
-                setVideoURI(Uri.parse(mediaUrl)); setBackgroundColor(Color.BLACK)
-                setOnPreparedListener { player -> player.isLooping = true; player.setVolume(0f, 0f) }
+                setBackgroundColor(Color.BLACK)
+                visibility = View.GONE
+                setOnPreparedListener { player -> player.isLooping = true; player.setVolume(0f, 0f); start() }
                 setOnClickListener { if (isPlaying) pause() else start() }
                 setOnCompletionListener { seekTo(0); start() }
             }
-            card.addView(video, LinearLayout.LayoutParams(-1, dp(260)).apply { topMargin = dp(8); bottomMargin = dp(8) })
+            val play = TextView(this).apply {
+                text = "▶"; textSize = 28f; gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xCC0B1724.toInt()); setStroke(dp(1), 0xFF8FCFFF.toInt()) }
+            }
+            videoFrame.addView(cover, FrameLayout.LayoutParams(-1, -1))
+            videoFrame.addView(video, FrameLayout.LayoutParams(-1, -1))
+            videoFrame.addView(play, FrameLayout.LayoutParams(dp(64), dp(64), Gravity.CENTER))
+            fun startPostVideo() {
+                if (video.visibility != View.VISIBLE) {
+                    cover.visibility = View.GONE
+                    play.visibility = View.GONE
+                    video.visibility = View.VISIBLE
+                    video.setVideoURI(Uri.parse(mediaUrl))
+                } else if (video.isPlaying) video.pause() else video.start()
+            }
+            videoFrame.setOnClickListener { startPostVideo() }
+            if (!thumbnailUrl.isNullOrBlank()) Thread {
+                try {
+                    val connection = URL(thumbnailUrl).openConnection() as java.net.HttpURLConnection
+                    connection.connectTimeout = 8000; connection.readTimeout = 10000
+                    val bitmap = connection.inputStream.use { BitmapFactory.decodeStream(it) }
+                    connection.disconnect()
+                    runOnUiThread { if (cover.parent != null && bitmap != null) cover.setImageBitmap(bitmap) }
+                } catch (_: Exception) {}
+            }.start()
+            card.addView(videoFrame, LinearLayout.LayoutParams(-1, dp(260)).apply { topMargin = dp(8); bottomMargin = dp(8) })
         }
         if (mediaType == "image" && !mediaUrl.isNullOrBlank()) {
             val remoteImage = ImageView(this).apply {
