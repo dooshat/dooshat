@@ -5068,7 +5068,6 @@ class MainActivity : Activity() {
             setTextColor(0xFF173B69.toInt())
         }
         composer.addView(emojiButton, LinearLayout.LayoutParams(dp(42), dp(46)))
-        composer.addView(dooshatCharacterKey(input), LinearLayout.LayoutParams(dp(38), dp(42)))
         val input = EditText(this).apply {
             hint = "اكتب رسالة..."
             setTextColor(0xFF18365F.toInt()); setHintTextColor(0xFF8998B1.toInt()); textSize = 16f
@@ -5085,6 +5084,7 @@ class MainActivity : Activity() {
             }
         }
         emojiButton.setOnClickListener { showChatEmojiBar(input) }
+        composer.addView(dooshatCharacterKey(input), LinearLayout.LayoutParams(dp(38), dp(42)))
         composer.addView(input, LinearLayout.LayoutParams(0, dp(46), 1f))
         val attachButton = iconImage("ic_share", 25, 0xFF173B69.toInt()).apply {
             setPadding(dp(7), dp(7), dp(7), dp(7))
