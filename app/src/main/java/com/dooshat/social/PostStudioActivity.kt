@@ -103,7 +103,7 @@ class PostStudioActivity : Activity() {
             setOnItemSelectedListener(object : android.widget.AdapterView.OnItemSelectedListener {
                 override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
                 override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                    visibility = when(position) { 1 -> "friends"; 2 -> "private"; else -> "public" }
+                    this@PostStudioActivity.visibility = when(position) { 1 -> "friends"; 2 -> "private"; else -> "public" }
                 }
             })
         }
