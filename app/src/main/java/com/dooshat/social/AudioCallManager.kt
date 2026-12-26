@@ -198,6 +198,7 @@ class AudioCallManager(
                                     callRef?.update(
                                         mapOf(
                                             "status" to "accepted",
+                                            "acceptedAtMillis" to System.currentTimeMillis(),
                                             "answerSdp" to answer.description,
                                             "answerType" to "answer",
                                             "updatedAt" to FieldValue.serverTimestamp()
@@ -335,7 +336,8 @@ class AudioCallManager(
 
     fun rejectCall(incomingCallId: String) {
         db.collection("calls").document(incomingCallId).update(
-            mapOf("status" to "rejected", "updatedAt" to FieldValue.serverTimestamp())
+            mapOf("status" to "rejected", "endedAtMillis" to System.currentTimeMillis(),
+                "updatedAt" to FieldValue.serverTimestamp())
         )
     }
 
@@ -351,7 +353,8 @@ class AudioCallManager(
         val ref = callRef
         if (ref != null && !ended) {
             ended = true
-            ref.update(mapOf("status" to "ended", "updatedAt" to FieldValue.serverTimestamp()))
+            ref.update(mapOf("status" to "ended", "endedAtMillis" to System.currentTimeMillis(),
+                "updatedAt" to FieldValue.serverTimestamp()))
                 .addOnCompleteListener { cleanup() }
         } else cleanup()
     }
