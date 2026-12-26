@@ -90,17 +90,30 @@ class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private fun playUiSound(kind: String) {
         if (!getSharedPreferences("dooshat_sound_settings", MODE_PRIVATE).getBoolean("enabled", true)) return
-        val tone = android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, 70)
-        val toneType = when (kind) {
-            "like" -> android.media.ToneGenerator.TONE_PROP_ACK
-            "comment" -> android.media.ToneGenerator.TONE_PROP_BEEP2
-            "send" -> android.media.ToneGenerator.TONE_PROP_BEEP
-            "receive" -> android.media.ToneGenerator.TONE_PROP_PROMPT
-            "voice" -> android.media.ToneGenerator.TONE_CDMA_PIP
-            else -> android.media.ToneGenerator.TONE_PROP_ACK
+        val resourceName = when (kind) {
+            "like" -> "like_pop"
+            "comment" -> "notification"
+            "send" -> "message_sent"
+            "receive" -> "message_received"
+            "voice_start" -> "voice_record_start"
+            "voice_stop", "voice_sent", "voice" -> "voice_record_stop"
+            "camera" -> "camera_shutter"
+            "error" -> "error_soft"
+            "note" -> "note_add"
+            "success" -> "purchase_success"
+            else -> "toggle_click"
         }
-        tone.startTone(toneType, 115)
-        handler.postDelayed({ tone.release() }, 250)
+        val resourceId = resources.getIdentifier(resourceName, "raw", packageName)
+        if (resourceId == 0) return
+        try {
+            android.media.MediaPlayer.create(this, resourceId)?.let { player ->
+                player.setOnCompletionListener { it.release() }
+                player.setOnErrorListener { media, _, _ -> media.release(); true }
+                player.start()
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("DOOSHAT_SOUND", "Could not play $resourceName", e)
+        }
     }
     private lateinit var auth: FirebaseAuth
     private lateinit var db: FirebaseFirestore
@@ -4452,7 +4465,7 @@ class MainActivity : Activity() {
                 chatRef.collection("messages").add(data)
                     .addOnSuccessListener { messageRef ->
                         sendPushNotificationViaAppsScript(user, chatId, messageRef.id)
-                        playUiSound(if (extra["mediaType"] == "audio") "voice" else "send")
+                        playUiSound(if (extra["mediaType"] == "audio") "voice_sent" else "send")
                         done?.invoke()
                         toast("تم الإرسال")
                     }
@@ -4537,7 +4550,7 @@ class MainActivity : Activity() {
             recorder.setOutputFile(file.absolutePath)
             recorder.prepare()
             recorder.start()
-            playUiSound("voice")
+            playUiSound("voice_start")
             voiceRecorder = recorder
             voiceRecordingFile = file
             button.text = "■"
@@ -5316,7 +5329,9 @@ class MainActivity : Activity() {
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     voiceHoldRunnable?.let { handler.removeCallbacks(it) }
                     voiceHoldRunnable = null
-                    if (voiceHoldTriggered) {
+                    if (event.actionMasked == MotionEvent.ACTION_CANCEL && voiceRecorder != null) {
+                        cancelChatVoiceRecording(label)
+                    } else if (voiceHoldTriggered) {
                         if (voiceDeleteArmed) cancelChatVoiceRecording(label)
                         else if (voiceRecorder != null) stopChatVoiceRecording(chatId, otherUid, label)
                     } else if (event.actionMasked == MotionEvent.ACTION_UP) {
