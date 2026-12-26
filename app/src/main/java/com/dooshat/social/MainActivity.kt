@@ -2405,39 +2405,71 @@ class MainActivity : Activity() {
         val horizontal = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(strip) }
         var ownPlaceholder: FrameLayout? = null
 
-        fun storyBubble(title: String, storyId: String?, own: Boolean, mediaUrl: String? = null, ownerUid: String? = null) {
+        fun storyBubble(title: String, storyId: String?, own: Boolean, coverUrl: String? = null, isVideo: Boolean = false, ownerUid: String? = null) {
+            val hasStory = !storyId.isNullOrBlank()
             val tile = FrameLayout(this).apply {
                 background = GradientDrawable().apply {
-                    setColor(if (own && storyId == null) Color.BLACK else if (C.darkMode) 0xFF263545.toInt() else 0xFFE4EAF0.toInt())
+                    setColor(if (!hasStory && own) Color.BLACK else 0xFF172330.toInt())
                     cornerRadius = dp(18).toFloat()
-                    setStroke(dp(1), if (own && storyId == null) 0xFF333333.toInt() else 0x22334455)
+                    setStroke(dp(1), if (!hasStory && own) 0xFF444444.toInt() else 0x33445566)
                 }
                 clipToOutline = true
                 setOnClickListener {
-                    if (storyId == null) startActivity(Intent(this@MainActivity, StoryActivity::class.java))
+                    if (!hasStory) startActivity(Intent(this@MainActivity, StoryActivity::class.java))
                     else startActivity(Intent(this@MainActivity, StoryActivity::class.java).putExtra("openStoryId", storyId))
                 }
             }
-            if (own && storyId == null) ownPlaceholder = tile
+            if (own && !hasStory) ownPlaceholder = tile
 
-            if (!mediaUrl.isNullOrBlank()) {
+            if (hasStory) {
                 val cover = ImageView(this).apply {
                     scaleType = ImageView.ScaleType.CENTER_CROP
-                    setBackgroundColor(0xFF202020.toInt())
+                    setBackgroundColor(0xFF172330.toInt())
                 }
                 tile.addView(cover, FrameLayout.LayoutParams(-1, -1))
-                Thread {
+                if (!coverUrl.isNullOrBlank()) Thread {
+                    var bitmap: Bitmap? = null
                     try {
-                        val bitmap = URL(mediaUrl).openStream().use { BitmapFactory.decodeStream(it) }
-                        if (bitmap != null) runOnUiThread { if (!isFinishing && cover.parent != null) cover.setImageBitmap(bitmap) }
-                    } catch (_: Exception) {}
+                        if (isVideo) {
+                            val retriever = android.media.MediaMetadataRetriever()
+                            try {
+                                retriever.setDataSource(coverUrl, HashMap())
+                                bitmap = retriever.getFrameAtTime(0, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                            } finally { retriever.release() }
+                        } else {
+                            val connection = URL(coverUrl).openConnection() as java.net.HttpURLConnection
+                            connection.connectTimeout = 15000
+                            connection.readTimeout = 20000
+                            connection.instanceFollowRedirects = true
+                            connection.connect()
+                            connection.inputStream.use { bitmap = BitmapFactory.decodeStream(it) }
+                            connection.disconnect()
+                        }
+                    } catch (_: Exception) { }
+                    val loaded = bitmap
+                    if (loaded != null) runOnUiThread {
+                        if (!isFinishing && cover.parent != null) cover.setImageBitmap(loaded)
+                    }
                 }.start()
+
                 tile.addView(View(this).apply {
                     background = android.graphics.drawable.GradientDrawable(
                         android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                        intArrayOf(0x99000000.toInt(), 0x00000000, 0x77000000)
+                        intArrayOf(0xAA000000.toInt(), 0x00000000, 0x88000000.toInt())
                     )
                 }, FrameLayout.LayoutParams(-1, -1))
+            }
+
+            if (!hasStory && own) {
+                tile.addView(TextView(this).apply {
+                    text = "＋\nإضافة ستوري"
+                    textSize = 16f
+                    gravity = Gravity.CENTER
+                    setTextColor(Color.WHITE)
+                    typeface = Typeface.DEFAULT_BOLD
+                    setShadowLayer(3f, 1f, 1f, Color.BLACK)
+                }, FrameLayout.LayoutParams(-1, -1))
+            } else {
                 val header = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
@@ -2467,7 +2499,7 @@ class MainActivity : Activity() {
                         decodeProfileImage(profile.getString("photoData"))?.let { avatar.setImageBitmap(it) }
                     }
                 }
-                if (own) {
+                if (own && hasStory) {
                     val add = TextView(this).apply {
                         text = "+"
                         textSize = 24f
@@ -2480,14 +2512,6 @@ class MainActivity : Activity() {
                     }
                     tile.addView(add, FrameLayout.LayoutParams(dp(38), dp(38), Gravity.BOTTOM or Gravity.START).apply { marginStart = dp(9); bottomMargin = dp(9) })
                 }
-            } else {
-                tile.addView(TextView(this).apply {
-                    text = if (own) "إضافة\nستوري" else ""
-                    textSize = 15f
-                    gravity = Gravity.CENTER
-                    setTextColor(Color.WHITE)
-                    typeface = Typeface.DEFAULT_BOLD
-                }, FrameLayout.LayoutParams(-1, -1))
             }
             val params = LinearLayout.LayoutParams(dp(148), dp(204)).apply { marginStart = dp(5); marginEnd = dp(5) }
             if (own) strip.addView(tile, 0, params) else strip.addView(tile, params)
@@ -2507,16 +2531,19 @@ class MainActivity : Activity() {
                     val expiry = doc.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
                     val owner = doc.getString("ownerUid") ?: return@forEach
                     if (expiry <= System.currentTimeMillis() || !seenOwners.add(owner)) return@forEach
+                    val media = doc.getString("mediaUrl")
                     val cover = doc.getString("thumbnailUrl")
                         ?: doc.getString("coverUrl")
                         ?: doc.getString("coverImageUrl")
-                        ?: if (doc.getString("mediaType") == "image") doc.getString("mediaUrl") else null
+                        ?: doc.getString("cover")
+                        ?: media
+                    val video = doc.getString("mediaType")?.contains("video", true) == true
                     if (owner == uid) {
                         ownPlaceholder?.let { strip.removeView(it) }
                         ownPlaceholder = null
-                        storyBubble("قصتك", doc.id, true, cover, owner)
+                        storyBubble("قصتك", doc.id, true, cover, video, owner)
                     } else {
-                        storyBubble(doc.getString("authorName") ?: "صديق", doc.id, false, cover, owner)
+                        storyBubble(doc.getString("authorName") ?: "صديق", doc.id, false, cover, video, owner)
                     }
                 }
             }
@@ -2534,9 +2561,9 @@ class MainActivity : Activity() {
                     }
                 }
             }
-            db.collection("friendRequests").whereEqualTo("senderUid", uid).get()
+            db.collection("friendRequests").whereEqualTo("senderUid", uid).whereEqualTo("status", "accepted").get()
                 .addOnSuccessListener { addAcceptedFriends(it, true) }
-            db.collection("friendRequests").whereEqualTo("recipientUid", uid).get()
+            db.collection("friendRequests").whereEqualTo("recipientUid", uid).whereEqualTo("status", "accepted").get()
                 .addOnSuccessListener { addAcceptedFriends(it, false) }
         }
         return card
