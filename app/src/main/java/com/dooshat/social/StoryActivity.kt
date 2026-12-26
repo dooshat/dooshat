@@ -111,6 +111,8 @@ class StoryActivity : Activity() {
     private var recordLimit: Runnable? = null
     private var closeAfterStoryViewer = false
     private var publishingStory = false
+    private var publishDialog: Dialog? = null
+    private var publishStageLabel: TextView? = null
     private fun playUiSound(kind: String) {
         if (!getSharedPreferences("dooshat_sound_settings", MODE_PRIVATE).getBoolean("enabled", true)) return
         val tone = android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, 70)
@@ -188,6 +190,67 @@ class StoryActivity : Activity() {
 
     private fun btn(s: String, click: () -> Unit) = Button(this).apply {
         text = s; isAllCaps = false; setOnClickListener { click() }
+    }
+
+    private fun showPublishLoading(stage: String) {
+        runOnUiThread {
+            publishStageLabel?.text = stage
+            if (publishDialog?.isShowing == true) return@runOnUiThread
+            val content = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(26), dp(26), dp(26), dp(24))
+                background = GradientDrawable().apply {
+                    setColor(0xFF172B3B.toInt())
+                    cornerRadius = dp(26).toFloat()
+                    setStroke(dp(1), 0xFF4A7898.toInt())
+                }
+            }
+            val spinner = ProgressBar(this, null, android.R.attr.progressBarStyleLarge).apply {
+                isIndeterminate = true
+                indeterminateTintList = android.content.res.ColorStateList.valueOf(0xFF72BDFF.toInt())
+            }
+            content.addView(spinner, LinearLayout.LayoutParams(dp(58), dp(58)).apply { gravity = Gravity.CENTER })
+            content.addView(label("DOOSHAT", 18f, Color.WHITE, true).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, dp(14), 0, dp(5))
+            })
+            val stageView = label(stage, 13f, 0xFFD6E8F5.toInt()).apply {
+                gravity = Gravity.CENTER
+                textAlignment = View.TEXT_ALIGNMENT_CENTER
+            }
+            publishStageLabel = stageView
+            content.addView(stageView, LinearLayout.LayoutParams(-1, dp(44)))
+            content.addView(label("من فضلك ما تقفلش الاستوديو لحد ما يكتمل النشر", 10f, 0xFF9FB8CC.toInt()).apply {
+                gravity = Gravity.CENTER
+                textAlignment = View.TEXT_ALIGNMENT_CENTER
+            })
+            publishDialog = Dialog(this).apply {
+                setContentView(content)
+                setCancelable(false)
+                window?.setBackgroundDrawableResource(android.R.color.transparent)
+                show()
+                window?.setBackgroundDrawableResource(android.R.color.transparent)
+                window?.setLayout((resources.displayMetrics.widthPixels - dp(52)).coerceAtLeast(dp(250)), -2)
+            }
+        }
+    }
+
+    private fun updatePublishLoading(stage: String) {
+        runOnUiThread { publishStageLabel?.text = stage }
+    }
+
+    private fun hidePublishLoading() {
+        runOnUiThread {
+            try { publishDialog?.dismiss() } catch (_: Exception) {}
+            publishDialog = null
+            publishStageLabel = null
+        }
+    }
+
+    private fun storyDateText(value: Timestamp?): String {
+        if (value == null) return "غير متاح"
+        return java.text.SimpleDateFormat("dd/MM  hh:mm a", java.util.Locale.getDefault()).format(value.toDate())
     }
 
     private fun page(title: String) {
@@ -353,8 +416,14 @@ class StoryActivity : Activity() {
         fun renderStories() {
             if (completed < 2) return
             loading.visibility = View.GONE
-                // Private archive: every story created by the signed-in user, including expired stories.
-            val items = storyDocs.values.sortedByDescending { it.getTimestamp("createdAt")?.toDate()?.time ?: 0L }
+                // The archive contains active published stories only. Expired entries are removed locally and deleted from Firestore when owned by this account.
+            val now = System.currentTimeMillis()
+            storyDocs.values.filter { (it.getTimestamp("expiresAt")?.toDate()?.time ?: 0L) <= now }
+                .filter { it.getString("ownerUid") == uid }
+                .forEach { expired -> expired.reference.delete() }
+            val items = storyDocs.values.filter {
+                (it.getTimestamp("expiresAt")?.toDate()?.time ?: 0L) > now
+            }.sortedByDescending { it.getTimestamp("createdAt")?.toDate()?.time ?: 0L }
             if (items.isEmpty() && listFrame.childCount <= 1) {
                 val empty = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
@@ -441,8 +510,14 @@ class StoryActivity : Activity() {
 
                 val captionText = doc.getString("caption").orEmpty().ifBlank { "ستوري بدون وصف" }
                 details.addView(label(captionText, 12f, muted).apply {
-                    setPadding(dp(2), dp(10), dp(2), dp(10))
+                    setPadding(dp(2), dp(10), dp(2), dp(6))
                 })
+                val createdAt = doc.getTimestamp("createdAt")
+                val expiresAt = doc.getTimestamp("expiresAt")
+                details.addView(label(
+                    "الحالة: نشط  •  نُشرت: ${storyDateText(createdAt)}  •  تنتهي: ${storyDateText(expiresAt)}",
+                    10f, accent
+                ).apply { setPadding(dp(2), 0, dp(2), dp(8)) })
                 val buttons = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER
@@ -469,6 +544,22 @@ class StoryActivity : Activity() {
                 listFrame.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
                     if (listFrame.childCount > 1) topMargin = dp(10)
                 })
+            }
+            val savedDraft = getSharedPreferences("story_studio_draft", MODE_PRIVATE).getString("draft", null)
+            if (!savedDraft.isNullOrBlank()) {
+                val draftCard = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                    background = framed(0xFFE4E8E9.toInt(), 16)
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener { editor(null) }
+                }
+                draftCard.addView(label("مسودة محفوظة  •  غير منشورة", 14f, 0xFF8A6428.toInt(), true))
+                draftCard.addView(label("هذه الستوري محفوظة على جهازك ولم تظهر لأي شخص.", 11f, muted).apply {
+                    setPadding(0, dp(5), 0, 0)
+                })
+                listFrame.addView(draftCard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
             }
         }
         db.collection("stories").whereEqualTo("ownerUid", uid).get()
@@ -1922,6 +2013,7 @@ class StoryActivity : Activity() {
         if (mediaUri == null && mediaUrl.isNullOrBlank()) { toast("اختار صورة أو فيديو"); return }
         if (mediaType == "video" && coverUri == null && coverUrl.isNullOrBlank()) { showVideoPublishDialog(); return }
         publishingStory = true
+        showPublishLoading("جاري تجهيز الستوري للنشر…")
         val captionText = caption?.text?.toString()?.trim().orEmpty().take(1500)
         val overlayText = overlay?.getText()?.toString()?.trim().orEmpty().take(120)
         val visibility = when (privacy?.selectedItemPosition ?: 0) { 1 -> "friends"; 2 -> "private"; else -> "public" }
@@ -1929,7 +2021,7 @@ class StoryActivity : Activity() {
         if (hasMusic) {
             val sourceMedia = mediaUri ?: Uri.parse(mediaUrl!!)
             val sourceAudio = musicUri ?: Uri.parse(musicUrl!!)
-            toast("جاري تحويل الصورة والأغنية إلى فيديو MP4…")
+            updatePublishLoading("جاري تحويل الصورة والأغنية إلى فيديو…")
             exportStoryVideo(sourceMedia, mediaType, sourceAudio) { output ->
                 io.execute {
                     try {
@@ -1961,7 +2053,7 @@ class StoryActivity : Activity() {
             }
             return
         }
-        toast("جاري رفع الوسائط وصورة الغلاف…")
+        updatePublishLoading("جاري رفع الصورة أو الفيديو وصورة الغلاف…")
         io.execute {
             try {
                 if (coverUri != null) coverUrl = upload(coverUri!!, "image")
@@ -2095,6 +2187,7 @@ class StoryActivity : Activity() {
 
     private fun recoverAfterPublishFailure(message: String) {
         publishingStory = false
+        hidePublishLoading()
         saveStudioDraft()
         if (mediaType == "video" && mediaUri != null) {
             showPreview(mediaUri!!, true)
@@ -2113,6 +2206,7 @@ class StoryActivity : Activity() {
     ) {
         val uid = auth.currentUser?.uid ?: return
         db.collection("users").document(uid).get().addOnSuccessListener { profile ->
+            updatePublishLoading("تم الرفع — جاري حفظ الستوري على السيرفر…")
             val now = Timestamp.now()
             val payload = hashMapOf<String, Any>(
                 "ownerUid" to uid, "authorName" to (profile.getString("displayName") ?: "مستخدم DOOSHAT"),
@@ -2133,6 +2227,7 @@ class StoryActivity : Activity() {
             if (editingId == null) {
                 payload["likesCount"] = 0L; payload["viewsCount"] = 0L
                 db.collection("stories").add(payload).addOnSuccessListener { created ->
+                    hidePublishLoading()
                     getSharedPreferences("story_studio_draft", MODE_PRIVATE).edit().clear().apply()
                     closeAfterStoryViewer = false
                     playUiSound("send")
