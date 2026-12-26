@@ -43,7 +43,7 @@ internal class DooshatCinematicSplashView(context: Context) : View(context) {
     private var completion: (() -> Unit)? = null
     private var started = false
     private val animator = ValueAnimator.ofFloat(0f, 1f).apply {
-        duration = 4900L
+        duration = 5900L
         interpolator = DecelerateInterpolator(0.72f)
         addUpdateListener {
             progress = it.animatedValue as Float
@@ -83,7 +83,8 @@ internal class DooshatCinematicSplashView(context: Context) : View(context) {
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
         val cx = w * 0.5f
-        val cy = h * 0.455f
+        val landscape = w > h
+        val cy = if (landscape) h * 0.39f else h * 0.405f
         val unit = min(w, h)
         val entrance = smooth(0.05f, 0.62f, progress)
         val settle = smooth(0.58f, 0.88f, progress)
@@ -113,26 +114,27 @@ internal class DooshatCinematicSplashView(context: Context) : View(context) {
         glowPaint.alpha = 255
 
         // Two tilted orbital rings create a dimensional gyroscope around the logo.
-        val orbit = dp(112f) * (0.72f + 0.28f * entrance)
+        val orbitX = min(if (landscape) w * 0.19f else w * 0.34f, dp(if (landscape) 156f else 132f)) * (0.72f + 0.28f * entrance)
+        val orbitY = min(if (landscape) h * 0.17f else h * 0.105f, dp(if (landscape) 66f else 48f)) * (0.72f + 0.28f * entrance)
         val tilt = -24f + 9f * sin(progress * PI.toFloat())
         canvas.save()
         canvas.rotate(tilt, cx, cy)
         ringPaint.strokeWidth = dp(1.35f)
         ringPaint.color = 0x668BDFFF
-        ringPaint.shader = LinearGradient(cx - orbit, cy, cx + orbit, cy,
+        ringPaint.shader = LinearGradient(cx - orbitX, cy, cx + orbitX, cy,
             intArrayOf(0x0049BFFF, 0xCC73D5FF.toInt(), 0xFFFFD58B.toInt(), 0x0073D5FF),
             null, Shader.TileMode.CLAMP)
-        canvas.drawOval(cx - orbit, cy - orbit * 0.43f, cx + orbit, cy + orbit * 0.43f, ringPaint)
+        canvas.drawOval(cx - orbitX, cy - orbitY, cx + orbitX, cy + orbitY, ringPaint)
         ringPaint.shader = null
         ringPaint.strokeWidth = dp(0.8f)
         ringPaint.color = 0x5579BCEB
-        canvas.drawOval(cx - orbit * 0.84f, cy - orbit * 0.29f, cx + orbit * 0.84f, cy + orbit * 0.29f, ringPaint)
+        canvas.drawOval(cx - orbitX * 0.84f, cy - orbitY * 0.68f, cx + orbitX * 0.84f, cy + orbitY * 0.68f, ringPaint)
         canvas.restore()
 
         // A small luminous satellite travels around the orbit.
         val angle = progress * PI.toFloat() * 4.6f - 1.2f
-        val satelliteX = cx + cos(angle) * orbit
-        val satelliteY = cy + sin(angle) * orbit * 0.43f
+        val satelliteX = cx + cos(angle) * orbitX
+        val satelliteY = cy + sin(angle) * orbitY
         glowPaint.shader = RadialGradient(satelliteX, satelliteY, dp(15f),
             intArrayOf(0xFFFFF0C8.toInt(), 0x99FFD58B.toInt(), 0x00FFD58B), null, Shader.TileMode.CLAMP)
         canvas.drawCircle(satelliteX, satelliteY, dp(15f), glowPaint)
@@ -143,10 +145,8 @@ internal class DooshatCinematicSplashView(context: Context) : View(context) {
         // Logo enters with a 3D Y-axis reveal, then settles with a soft scale pulse.
         val logoBitmap = logo
         if (logoBitmap != null && !logoBitmap.isRecycled) {
-            val logoSize = min(unit * 0.36f, dp(158f))
-            val scale = (0.58f + 0.42f * entrance) * (1f + 0.035f * sin(settle * PI.toFloat()))
-            val halfW = logoSize * scale * 0.5f
-            val halfH = logoSize * scale * 0.5f
+            val logoSize = min(unit * if (landscape) 0.27f else 0.32f, dp(if (landscape) 126f else 148f))
+            val scale = (0.58f + 0.42f * entrance) * (1f + 0.025f * sin(settle * PI.toFloat()))
             val rotationY = 78f * (1f - entrance)
             camera.save()
             camera.rotateY(rotationY)
@@ -154,38 +154,37 @@ internal class DooshatCinematicSplashView(context: Context) : View(context) {
             camera.getMatrix(matrix)
             camera.restore()
             matrix.preTranslate(-logoBitmap.width / 2f, -logoBitmap.height / 2f)
-            matrix.postScale(logoSize / logoBitmap.width, logoSize / logoBitmap.height)
-            matrix.postTranslate(cx, cy - dp(6f))
-            canvas.save()
-            canvas.concat(matrix)
+            matrix.postScale((logoSize * scale) / logoBitmap.width, (logoSize * scale) / logoBitmap.height)
+            matrix.postTranslate(cx, cy)
             glowPaint.color = Color.WHITE
-            glowPaint.alpha = (210f * entrance).toInt()
-            canvas.drawBitmap(logoBitmap, -logoBitmap.width / 2f, -logoBitmap.height / 2f, glowPaint)
-            canvas.restore()
+            glowPaint.alpha = (225f * entrance).toInt()
+            canvas.drawBitmap(logoBitmap, matrix, glowPaint)
         }
 
         // Brand typography fades in after the mark locks into place.
         val titleAlpha = (smooth(0.36f, 0.66f, progress) * 255f).toInt()
+        val titleSize = if (landscape) dp(25f) else dp(29f)
+        val titleY = cy + if (landscape) dp(91f) else dp(112f)
         textPaint.color = Color.WHITE
         textPaint.alpha = titleAlpha
-        textPaint.textSize = dp(31f)
+        textPaint.textSize = titleSize
         textPaint.letterSpacingCompat = 0.18f
-        canvas.drawText("DOOSHAT", cx, cy + dp(137f), textPaint)
-        textPaint.textSize = dp(10.5f)
+        canvas.drawText("DOOSHAT", cx, titleY, textPaint)
+        textPaint.textSize = dp(if (landscape) 9f else 10f)
         textPaint.color = 0xFFD1E6F5.toInt()
         textPaint.alpha = (titleAlpha * 0.82f).toInt()
         textPaint.letterSpacingCompat = 0.24f
-        canvas.drawText("YOUR WORLD. YOUR MOMENT.", cx, cy + dp(160f), textPaint)
+        canvas.drawText("YOUR WORLD. YOUR MOMENT.", cx, titleY + dp(22f), textPaint)
 
-        textPaint.textSize = dp(12f)
+        textPaint.textSize = dp(if (landscape) 10f else 11f)
         textPaint.color = 0xFFE7F4FF.toInt()
         textPaint.alpha = (smooth(0.64f, 0.82f, progress) * 210f).toInt()
         textPaint.letterSpacingCompat = 0f
-        canvas.drawText("عالمك.. على مزاجك", cx, cy + dp(190f), textPaint)
+        canvas.drawText("عالمك.. على مزاجك", cx, titleY + dp(47f), textPaint)
 
         // Premium loading rail with a moving highlight.
-        val railW = min(w * 0.54f, dp(236f))
-        val railY = h * 0.84f
+        val railW = min(w * if (landscape) 0.38f else 0.54f, dp(236f))
+        val railY = if (landscape) h * 0.86f else h * 0.84f
         linePaint.color = 0x447DA5C8
         linePaint.strokeWidth = dp(3f)
         canvas.drawLine(cx - railW / 2f, railY, cx + railW / 2f, railY, linePaint)
