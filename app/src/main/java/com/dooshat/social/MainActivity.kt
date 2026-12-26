@@ -7663,7 +7663,6 @@ private class ProfileCropView(
         return Bitmap.createBitmap(source, left, top, right - left, bottom - top)
     }
 }
-}
 
 
 private class VoiceWaveformView(context: android.content.Context) : View(context) {
