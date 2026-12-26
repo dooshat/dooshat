@@ -91,7 +91,8 @@ service cloud.firestore {
       allow create: if isActiveMember()
         && request.resource.data.keys().hasOnly([
           'ownerUid', 'authorName', 'content',
-          'visibility', 'createdAt', 'imageData'
+          'visibility', 'createdAt', 'imageData', 'mediaUrl', 'mediaType',
+          'imageUrl', 'thumbnailUrl', 'coverUrl'
         ])
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.authorName is string
@@ -105,7 +106,23 @@ service cloud.firestore {
             request.resource.data.imageData is string
             && request.resource.data.imageData.size() <= 320000
           )
-        );
+        )
+        && (!('mediaUrl' in request.resource.data)
+          || (request.resource.data.mediaUrl is string
+            && request.resource.data.mediaUrl.size() <= 2048))
+        && (!('mediaType' in request.resource.data)
+          || request.resource.data.mediaType in ['image', 'video'])
+        && (!('mediaType' in request.resource.data)
+          || 'mediaUrl' in request.resource.data)
+        && (!('imageUrl' in request.resource.data)
+          || (request.resource.data.imageUrl is string
+            && request.resource.data.imageUrl.size() <= 2048))
+        && (!('thumbnailUrl' in request.resource.data)
+          || (request.resource.data.thumbnailUrl is string
+            && request.resource.data.thumbnailUrl.size() <= 2048))
+        && (!('coverUrl' in request.resource.data)
+          || (request.resource.data.coverUrl is string
+            && request.resource.data.coverUrl.size() <= 2048));
 
       allow update: if false;
       allow delete: if isActiveMember()
