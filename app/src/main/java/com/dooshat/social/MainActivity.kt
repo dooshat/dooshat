@@ -4852,7 +4852,6 @@ class MainActivity : Activity() {
         val message = hashMapOf<String, Any>(
             "senderUid" to callerUid, "recipientUid" to calleeUid, "text" to label,
             "mediaType" to "call", "callId" to callId, "callStatus" to status,
-            "callDirection" to if (currentUid == callerUid) "outgoing" else "incoming",
             "callDurationSeconds" to duration,
             "createdAt" to (call.getTimestamp("createdAt") ?: com.google.firebase.firestore.FieldValue.serverTimestamp())
         )
@@ -5419,7 +5418,7 @@ class MainActivity : Activity() {
                                         val callStatus = item.getString("callStatus") ?: "ended"
                                         val seconds = item.getLong("callDurationSeconds") ?: 0L
                                         val durationText = if (seconds > 0L) String.format(java.util.Locale.US, "%02d:%02d", seconds / 60, seconds % 60) else ""
-                                        val direction = item.getString("callDirection")
+                                        val direction = if (mine) "outgoing" else "incoming"
                                         val callLabel = when (callStatus) {
                                             "ringing" -> if (direction == "outgoing") "📞 مكالمة صادرة..." else "📲 مكالمة واردة"
                                             "accepted" -> "📞 مكالمة متصلة"
@@ -7375,6 +7374,9 @@ class MainActivity : Activity() {
         handler.removeCallbacksAndMessages(null)
         incomingCallsListener?.remove()
         incomingCallsListener = null
+        activeCallLogListener?.remove()
+        activeCallLogListener = null
+        stopCallTone()
         activeCallManager?.endCall()
         activeCallManager = null
         updateExecutor.shutdownNow()
