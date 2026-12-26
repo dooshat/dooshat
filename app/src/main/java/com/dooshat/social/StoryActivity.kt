@@ -1221,12 +1221,6 @@ class StoryActivity : Activity() {
             coverUri = uri
             coverUrl = null
             coverSelectionStatus?.text = "✓ تم اختيار صورة غلاف من المعرض"
-            io.execute {
-                try {
-                    val bitmap = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
-                    runOnUiThread { if (bitmap != null) { /* update the active cover preview when dialog remains open */ } }
-                } catch (_: Exception) {}
-            }
             toast("تم اختيار صورة الغلاف")
         } else if (requestCode == 7202) {
             val mime = contentResolver.getType(uri).orEmpty()
