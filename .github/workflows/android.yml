@@ -53,7 +53,7 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.10.73
+          tag_name: v1.10.74
           name: DOOSHAT 1.10.73
           generate_release_notes: true
           make_latest: true
