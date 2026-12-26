@@ -686,7 +686,7 @@ service cloud.firestore {
           'overlaySticker', 'overlayTypeface', 'overlayBackground', 'overlayAlignment',
           'overlayRotation', 'overlayBold', 'overlayItalic', 'storyFilter', 'musicVolume',
           'visibility', 'createdAt', 'expiresAt', 'updatedAt',
-          'likesCount', 'viewsCount', 'musicUrl', 'musicName', 'musicStartMs', 'musicDurationMs'
+          'likesCount', 'viewsCount', 'musicUrl', 'musicName', 'musicStartMs', 'musicDurationMs', 'durationMs'
         ])
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.authorName is string
