@@ -7349,11 +7349,17 @@ class MainActivity : Activity() {
             }
         } else if (view is TextView) {
             val raw = view.text?.toString().orEmpty()
-            val styled = android.text.SpannableString(view.text)
+            val styled = android.text.SpannableStringBuilder(view.text)
             if (raw.contains("DOOSHAT", ignoreCase = true)) {
-                Regex("DOOSHAT", RegexOption.IGNORE_CASE).findAll(raw).forEach { match ->
+                Regex("DOOSHAT", RegexOption.IGNORE_CASE).findAll(raw).toList().asReversed().forEach { match ->
                     styled.setSpan(android.text.style.ForegroundColorSpan(0xFFE32636.toInt()),
                         match.range.first, match.range.first + 3, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    // Isolate the Latin brand word from surrounding Arabic RTL text.
+                    // This keeps the custom D glyph at the beginning of DOOSHAT.
+                    if (match.range.first == 0 || raw.getOrNull(match.range.first - 1) != '\\u2066') {
+                        styled.insert(match.range.last + 1, "\\u2069")
+                        styled.insert(match.range.first, "\\u2066")
+                    }
                 }
             }
             applyDooshatLetterSpans(styled)
