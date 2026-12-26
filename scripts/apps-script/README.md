@@ -29,3 +29,16 @@ The gateway also accepts an authenticated test request:
 - The Firebase UID from the verified token must have an `admins/{uid}` document with `role: "super_admin"` and `active: true`.
 - It sends a clearly labeled test notification to the `dooshat_updates` topic.
 - Do not expose a service-account key or GitHub token to the browser. The Apps Script owner OAuth token is used server-side.
+
+
+## 12-hour story expiry cleanup
+
+1. Copy the latest `Code.gs` and `appsscript.json` from this folder into the existing **DOOSHAT Push Gateway** Apps Script project.
+2. In **Project Settings → Script Properties**, add:
+   - `CLOUDINARY_API_KEY`
+   - `CLOUDINARY_API_SECRET`
+   - `CLOUDINARY_CLOUD_NAME` = `udivymfz` (optional; this is the current app cloud name)
+3. In the Apps Script editor, select and run `installStoryExpiryCleanupTrigger` once. Approve the requested permissions. It installs an hourly trigger.
+4. Deploy → Manage deployments → Edit the existing Web App deployment and publish a new version so the server uses the updated code.
+
+The cleanup queries Firestore stories with `expiresAt` at or before the current time, removes their Cloudinary image/video and thumbnail assets when the Cloudinary API credentials are present, then deletes the Firestore story document. Without the Cloudinary API key and secret, the server logs a warning and leaves the media asset in Cloudinary; the story document is still removed. The app independently hides expired stories immediately at the 12-hour cutoff.
