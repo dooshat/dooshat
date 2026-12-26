@@ -307,7 +307,7 @@ service cloud.firestore {
         && (!('latitude' in request.resource.data)
           || (request.resource.data.latitude is number && request.resource.data.latitude >= -90 && request.resource.data.latitude <= 90))
         && (!('longitude' in request.resource.data)
-          || (request.resource.data.longitude is number && request.resource.data.longitude >= -180 && request.resource.data.longitude <= 180));
+          || (request.resource.data.longitude is number && request.resource.data.longitude >= -180 && request.resource.data.longitude <= 180))
         && (!('callId' in request.resource.data)
           || (request.resource.data.mediaType == 'call'
             && request.resource.data.callId == messageId
@@ -322,7 +322,8 @@ service cloud.firestore {
             && request.resource.data.callDurationSeconds is int
             && request.resource.data.callDurationSeconds >= 0
             && request.resource.data.callDurationSeconds <= 86400))
-        && (request.resource.data.mediaType != 'call'
+        && (!('mediaType' in request.resource.data)
+          || request.resource.data.mediaType != 'call'
           || ('callId' in request.resource.data
             && 'callStatus' in request.resource.data
             && 'callDurationSeconds' in request.resource.data
