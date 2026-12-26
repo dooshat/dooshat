@@ -552,18 +552,24 @@ service cloud.firestore {
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.updatedAt == request.time
         && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['status', 'answerSdp', 'answerType', 'updatedAt'])
+          .hasOnly(['status', 'answerSdp', 'answerType', 'updatedAt', 'acceptedAtMillis', 'endedAtMillis'])
         && (
           (request.resource.data.status == 'accepted'
             && request.auth.uid == resource.data.calleeUid
             && request.resource.data.answerSdp is string
             && request.resource.data.answerSdp.size() <= 20000
-            && request.resource.data.answerType == 'answer')
+            && request.resource.data.answerType == 'answer'
+            && request.resource.data.acceptedAtMillis is int
+            && request.resource.data.acceptedAtMillis > 0)
           || (request.resource.data.status == 'rejected'
-            && request.auth.uid == resource.data.calleeUid)
+            && request.auth.uid == resource.data.calleeUid
+            && request.resource.data.endedAtMillis is int
+            && request.resource.data.endedAtMillis > 0)
           || (request.resource.data.status in ['ended', 'missed']
             && (request.auth.uid == resource.data.callerUid
-              || request.auth.uid == resource.data.calleeUid))
+              || request.auth.uid == resource.data.calleeUid)
+            && request.resource.data.endedAtMillis is int
+            && request.resource.data.endedAtMillis > 0)
         );
 
       allow delete: if false;

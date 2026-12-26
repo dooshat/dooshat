@@ -4291,7 +4291,9 @@ class MainActivity : Activity() {
                     if (error != null) {
                         android.util.Log.e("DOOSHAT_CHAT_LIST", "Private chat list listener failed", error)
                         list.removeAllViews()
-                        list.addView(txt("تعذر تحميل المحادثات. اسحب للتحديث أو تحقق من اتصالك.", 13f, C.muted).apply {
+                        val code = (error as? com.google.firebase.firestore.FirebaseFirestoreException)?.code?.name ?: "UNKNOWN"
+                        val detail = error.localizedMessage?.takeIf { it.isNotBlank() } ?: error.message ?: "سبب غير معروف"
+                        list.addView(txt("تعذر تحميل المحادثات ($code)\\n$detail\\nتحقق من صلاحيات Firestore واتصال الإنترنت ثم اسحب للتحديث.", 12f, C.muted).apply {
                             setTextIsSelectable(true)
                             setPadding(dp(8), dp(12), dp(8), dp(12))
                         })
