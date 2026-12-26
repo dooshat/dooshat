@@ -618,11 +618,11 @@ class MainActivity : Activity() {
             }
     }
 
-    private fun requestNotificationPermissionIfNeeded(force: Boolean = false) {
+    private fun requestNotificationPermissionIfNeeded() {
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             val prefs = getSharedPreferences("dooshat_settings", MODE_PRIVATE)
-            if (force || !prefs.getBoolean("notification_permission_requested", false)) {
+            if (!prefs.getBoolean("notification_permission_requested", false)) {
                 prefs.edit().putBoolean("notification_permission_requested", true).apply()
                 requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 4117)
             }
@@ -1237,6 +1237,7 @@ class MainActivity : Activity() {
                 auth.createUserWithEmailAndPassword(mail, p).addOnCompleteListener(this) { task ->
                     if (task.isSuccessful) {
                         val user = auth.currentUser!!
+                        requestNotificationPermissionIfNeeded()
                         auth.setLanguageCode("ar")
                         user.sendEmailVerification().addOnCompleteListener(this) { verifyTask ->
                             db.collection("users").document(user.uid).set(hashMapOf("uid" to user.uid, "email" to mail, "emailVerified" to false, "profileComplete" to false, "termsAccepted" to true, "termsVersion" to "2026-12-25"))
@@ -6128,11 +6129,16 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(12), dp(18), dp(18)); setBackgroundColor(C.bg) }
         root.addView(homeShortcut())
         root.addView(txt("الإشعارات", 23f, C.white, true))
-        root.addView(action("تفعيل إشعارات الهاتف") {
-            registerFcmDevice()
-            requestNotificationPermissionIfNeeded(force = true)
-            toast("تم تجهيز التطبيق لاستقبال إشعارات DOOSHAT بعد تفعيل الإذن")
-        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8); bottomMargin = dp(10) })
+        val notificationsAllowed = if (android.os.Build.VERSION.SDK_INT >= 33) {
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        } else {
+            (getSystemService(android.app.NotificationManager::class.java)?.areNotificationsEnabled() == true)
+        }
+        root.addView(txt(
+            if (notificationsAllowed) "إشعارات الهاتف مفعّلة على هذا الجهاز."
+            else "سيطلب DOOSHAT إذن إشعارات الهاتف تلقائيًا عند أول تسجيل أو إنشاء حساب. لو رفضت الإذن، يمكنك تفعيله من إعدادات الهاتف.",
+            13f, C.silver
+        ).apply { setPadding(0, dp(8), 0, dp(12)) })
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this).apply { addView(list) }
         root.addView(pullToRefresh(scroll) { loadNotifications(list, current.uid) }, LinearLayout.LayoutParams(-1, 0, 1f))
