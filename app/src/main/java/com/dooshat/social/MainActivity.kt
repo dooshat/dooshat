@@ -2415,8 +2415,10 @@ class MainActivity : Activity() {
                 }
                 clipToOutline = true
                 setOnClickListener {
-                    if (!hasStory) startActivity(Intent(this@MainActivity, StoryActivity::class.java))
-                    else startActivity(Intent(this@MainActivity, StoryActivity::class.java).putExtra("openStoryId", storyId))
+                    val intent = Intent(this@MainActivity, StoryActivity::class.java)
+                    // Tapping your own active story opens story management; friends' stories open directly in the viewer.
+                    if (!(own && hasStory) && hasStory) intent.putExtra("openStoryId", storyId)
+                    startActivity(intent)
                 }
             }
             if (own && !hasStory) ownPlaceholder = tile
@@ -2519,10 +2521,6 @@ class MainActivity : Activity() {
 
         storyBubble("قصتك", null, true)
         card.addView(horizontal)
-        card.addView(action("إدارة القصص وإنشاء ستوري") {
-            startActivity(Intent(this, StoryActivity::class.java))
-        }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
-
         val uid = auth.currentUser?.uid
         if (uid != null) {
             val seenOwners = mutableSetOf<String>()
