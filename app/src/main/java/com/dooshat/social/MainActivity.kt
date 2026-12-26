@@ -2636,7 +2636,7 @@ class MainActivity : Activity() {
                 if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_GO ||
                     actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE || enterPressed) {
                     pendingPostText = view.text.toString()
-                    startActivity(Intent(this, PostStudioActivity::class.java).putExtra("initialText", view.text.toString()))
+                    startActivity(Intent(this@MainActivity, PostStudioActivity::class.java).putExtra("initialText", view.text.toString()))
                     true
                 } else false
             }
