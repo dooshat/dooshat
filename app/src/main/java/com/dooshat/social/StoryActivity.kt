@@ -170,8 +170,14 @@ class StoryActivity : Activity() {
                 // Start with the selected story, then allow swiping through every active story visible to this account.
                 closeAfterStoryViewer = true
                 db.collection("stories").document(openId).get().addOnSuccessListener { selected ->
-                    if (selected.exists()) loadStorySequence(selected.id, selected.data ?: emptyMap())
-                    else { toast("الستوري انتهت أو لم تعد متاحة"); finish() }
+                    val expiresAt = selected.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
+                    if (selected.exists() && expiresAt > System.currentTimeMillis()) {
+                        loadStorySequence(selected.id, selected.data ?: emptyMap())
+                    } else {
+                        if (selected.exists() && selected.getString("ownerUid") == auth.currentUser?.uid) selected.reference.delete()
+                        toast("الستوري انتهت أو لم تعد متاحة")
+                        finish()
+                    }
                 }.addOnFailureListener { error ->
                     toast("تعذر فتح الستوري: ${error.localizedMessage ?: "خطأ اتصال"}")
                     finish()
@@ -201,7 +207,7 @@ class StoryActivity : Activity() {
                 gravity = Gravity.CENTER
                 setPadding(dp(26), dp(26), dp(26), dp(24))
                 background = GradientDrawable().apply {
-                    setColor(0xFF172B3B.toInt())
+                    setColor(0xFF101B27.toInt())
                     cornerRadius = dp(26).toFloat()
                     setStroke(dp(1), 0xFF4A7898.toInt())
                 }
@@ -231,7 +237,7 @@ class StoryActivity : Activity() {
                 window?.setBackgroundDrawableResource(android.R.color.transparent)
                 show()
                 window?.setBackgroundDrawableResource(android.R.color.transparent)
-                window?.setLayout((resources.displayMetrics.widthPixels - dp(52)).coerceAtLeast(dp(250)), -2)
+                window?.setLayout(-1, -1)
             }
         }
     }
