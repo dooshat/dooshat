@@ -5120,6 +5120,7 @@ class MainActivity : Activity() {
             if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                 pendingIncomingCallId = callId
                 pendingIncomingCallName = callerName
+                pendingIncomingCallerUid = callerUid
                 requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), incomingCallPermissionRequest)
                 return@setOnClickListener
             }
@@ -5380,7 +5381,8 @@ class MainActivity : Activity() {
                             if (initialMessageSnapshot) initialMessageSnapshot = false
                             else if (snapshot.documentChanges.any { change ->
                                 change.type == com.google.firebase.firestore.DocumentChange.Type.ADDED &&
-                                    change.document.getString("senderUid") != current.uid
+                                    change.document.getString("senderUid") != current.uid &&
+                                    change.document.getString("mediaType") != "call"
                             }) playUiSound("receive")
                         }
                         messages.removeAllViews()
