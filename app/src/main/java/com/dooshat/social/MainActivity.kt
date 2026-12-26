@@ -5120,6 +5120,7 @@ class MainActivity : Activity() {
             if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                 pendingIncomingCallId = callId
                 pendingIncomingCallName = callerName
+                pendingIncomingCallerUid = callerUid
                 requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), incomingCallPermissionRequest)
                 return@setOnClickListener
             }
