@@ -2923,13 +2923,16 @@ class MainActivity : Activity() {
                 shape = GradientDrawable.RECTANGLE
                 setColor(C.bg)
                 cornerRadius = dp(26).toFloat()
-                setStroke(dp(1), C.silver)
+                setStroke(dp(2), if (C.darkMode) 0xFF8AA9C5.toInt() else 0xFF91A9BF.toInt())
             }
-            setPadding(dp(16), dp(6), dp(16), dp(6))
+            setPadding(dp(16), dp(8), dp(16), dp(8))
             textSize = 14f
             maxLines = 3
+            minHeight = dp(46)
+            gravity = Gravity.CENTER_VERTICAL
+            includeFontPadding = true
         }
-        commentRow.addView(commentInput, LinearLayout.LayoutParams(0, dp(44), 1f))
+        commentRow.addView(commentInput, LinearLayout.LayoutParams(0, dp(46), 1f))
         val sendComment = action("إرسال") {
             val user = auth.currentUser ?: run { loginScreen(); return@action }
             val value = commentInput.text.toString().trim()
@@ -2947,8 +2950,16 @@ class MainActivity : Activity() {
                     .addOnFailureListener { e -> toast(e.localizedMessage ?: "تعذر إضافة التعليق") }
             }.addOnFailureListener { toast("تعذر قراءة ملفك الشخصي") }
         }
-        commentRow.addView(sendComment, LinearLayout.LayoutParams(dp(70), dp(44)).apply { marginStart = dp(7) })
-        commentsPanel.addView(commentRow, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(1) })
+        sendComment.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(15).toFloat()
+            setColor(if (C.darkMode) 0xFF28669A.toInt() else 0xFF287FC0.toInt())
+            setStroke(dp(1), if (C.darkMode) 0xFF5795C5.toInt() else 0xFF1D6EA8.toInt())
+        }
+        sendComment.setTextColor(Color.WHITE)
+        sendComment.setPadding(dp(12), 0, dp(12), 0)
+        commentRow.addView(sendComment, LinearLayout.LayoutParams(dp(82), dp(44)).apply { marginStart = dp(8) })
+        commentsPanel.addView(commentRow, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(4) })
         card.addView(commentsPanel)
         card.addView(View(this).apply {
             setBackgroundColor(if (C.darkMode) 0xFF344B48.toInt() else 0xFFDCE6E0.toInt())
@@ -7291,12 +7302,15 @@ class MainActivity : Activity() {
             typeface = Typeface.create("sans-serif", Typeface.NORMAL)
             hint = "اكتب تعليقك على الصورة..."
             setTextColor(C.white); setHintTextColor(C.muted)
-            background = GradientDrawable().apply { shape = GradientDrawable.RECTANGLE; setColor(C.bg); cornerRadius = dp(26).toFloat(); setStroke(dp(1), C.silver) }
-            setPadding(dp(16), dp(6), dp(16), dp(6))
+            background = GradientDrawable().apply { shape = GradientDrawable.RECTANGLE; setColor(C.bg); cornerRadius = dp(18).toFloat(); setStroke(dp(2), if (C.darkMode) 0xFF8AA9C5.toInt() else 0xFF91A9BF.toInt()) }
+            setPadding(dp(16), dp(8), dp(16), dp(8))
             textSize = 14f
+            minHeight = dp(46)
+            gravity = Gravity.CENTER_VERTICAL
+            includeFontPadding = true
         }
         commentRow.addView(commentInput, LinearLayout.LayoutParams(0, dp(46), 1f))
-        commentRow.addView(action("إرسال") {
+        val sendImageComment = action("إرسال") {
             if (postId.isBlank()) { toast("التعليقات متاحة لصور المنشورات فقط"); return@action }
             val user = auth.currentUser ?: run { loginScreen(); return@action }
             val value = commentInput.text.toString().trim()
@@ -7312,8 +7326,17 @@ class MainActivity : Activity() {
                     .addOnSuccessListener { commentInput.setText(""); loadImagePostComments(postId, commentList); toast("تم إضافة تعليقك") }
                     .addOnFailureListener { e -> toast(e.localizedMessage ?: "تعذر إضافة التعليق") }
             }.addOnFailureListener { toast("تعذر قراءة ملفك الشخصي") }
-        }, LinearLayout.LayoutParams(dp(76), dp(46)).apply { marginStart = dp(7) })
-        root.addView(commentRow, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+        }
+        sendImageComment.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(15).toFloat()
+            setColor(if (C.darkMode) 0xFF28669A.toInt() else 0xFF287FC0.toInt())
+            setStroke(dp(1), if (C.darkMode) 0xFF5795C5.toInt() else 0xFF1D6EA8.toInt())
+        }
+        sendImageComment.setTextColor(Color.WHITE)
+        sendImageComment.setPadding(dp(12), 0, dp(12), 0)
+        commentRow.addView(sendImageComment, LinearLayout.LayoutParams(dp(82), dp(46)).apply { marginStart = dp(8) })
+        root.addView(commentRow, LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(8) })
 
         val dialog = android.app.Dialog(this, android.R.style.Theme_Material_NoActionBar_Fullscreen)
         root.setTag(dialog)

@@ -543,7 +543,6 @@ class StoryActivity : Activity() {
             resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
             setShutterBackgroundColor(Color.TRANSPARENT)
             setBackgroundColor(Color.TRANSPARENT)
-            setSurfaceType(PlayerView.SURFACE_TYPE_TEXTURE_VIEW)
         }
         previewFrame.addView(videoPreview, FrameLayout.LayoutParams(-1, -1))
         val videoControls = LinearLayout(this).apply {
