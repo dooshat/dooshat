@@ -2120,10 +2120,22 @@ class StoryActivity : Activity() {
         data: Map<String, Any>,
         queue: List<Pair<String, Map<String, Any>>> = emptyList()
     ) {
-        val stories = (queue.ifEmpty { listOf(id to data) }).filter { (storyId, story) ->
+        val visibleStories = (queue.ifEmpty { listOf(id to data) }).filter { (storyId, story) ->
             storyId == id || story["ownerUid"] == auth.currentUser?.uid || (story["visibility"] != "private")
-        }.sortedBy { (storyId, story) ->
-            (story["createdAt"] as? com.google.firebase.Timestamp)?.toDate()?.time ?: if (storyId == id) Long.MIN_VALUE else 0L
+        }
+        val selectedOwner = data["ownerUid"] as? String ?: ""
+        val ownerOrder = visibleStories.groupBy { it.second["ownerUid"] as? String ?: "" }
+            .entries.sortedWith(compareBy<Map.Entry<String, List<Pair<String, Map<String, Any>>>>> {
+                if (it.key == selectedOwner) 0 else 1
+            }.thenBy { group ->
+                group.value.minOfOrNull { item ->
+                    (item.second["createdAt"] as? com.google.firebase.Timestamp)?.toDate()?.time ?: Long.MAX_VALUE
+                } ?: Long.MAX_VALUE
+            })
+        val stories = ownerOrder.flatMap { group ->
+            group.value.sortedBy { item ->
+                (item.second["createdAt"] as? com.google.firebase.Timestamp)?.toDate()?.time ?: 0L
+            }
         }
         var currentIndex = stories.indexOfFirst { it.first == id }.coerceAtLeast(0)
         val dialog = Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
@@ -2144,17 +2156,25 @@ class StoryActivity : Activity() {
             gravity = Gravity.CENTER
         }
         val progressBars = mutableListOf<ProgressBar>()
-        repeat(stories.size) { index ->
-            val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-                max = 1000
-                progress = if (index < currentIndex) 1000 else 0
-                progressTintList = android.content.res.ColorStateList.valueOf(white)
-                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0x66FFFFFF)
+        var progressOwnerUid = ""
+        fun rebuildOwnerProgress(ownerUid: String, activeStoryId: String) {
+            progressRow.removeAllViews()
+            progressBars.clear()
+            progressOwnerUid = ownerUid
+            val ownerStories = stories.filter { (it.second["ownerUid"] as? String ?: "") == ownerUid }
+            val activeLocalIndex = ownerStories.indexOfFirst { it.first == activeStoryId }.coerceAtLeast(0)
+            ownerStories.forEachIndexed { index, _ ->
+                val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                    max = 1000
+                    progress = if (index < activeLocalIndex) 1000 else 0
+                    progressTintList = android.content.res.ColorStateList.valueOf(white)
+                    progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0x66FFFFFF)
+                }
+                progressBars.add(progress)
+                progressRow.addView(progress, LinearLayout.LayoutParams(0, dp(3), 1f).apply {
+                    if (index > 0) marginStart = dp(4)
+                })
             }
-            progressBars.add(progress)
-            progressRow.addView(progress, LinearLayout.LayoutParams(0, dp(3), 1f).apply {
-                if (index > 0) marginStart = dp(4)
-            })
         }
         vertical.addView(progressRow, LinearLayout.LayoutParams(-1, dp(8)))
 
@@ -2261,8 +2281,36 @@ class StoryActivity : Activity() {
                 ref.collection("views").get().addOnSuccessListener { views ->
                     if (!dialog.isShowing) return@addOnSuccessListener
                     stats.text = "♥ ${likes.size()}     ◉ ${views.size()}"
+                    val isOwner = stories.firstOrNull { it.first == storyId }?.second?.get("ownerUid") == auth.currentUser?.uid
+                    stats.isClickable = isOwner
+                    stats.isFocusable = isOwner
+                    stats.setOnClickListener { if (isOwner) showStoryInsights(storyId) }
                 }
             }
+        }
+
+        fun animateLikeHeart() {
+            val heart = TextView(this).apply {
+                text = "♥"; textSize = 68f; gravity = Gravity.CENTER
+                setTextColor(0xFFFF5277.toInt())
+                setShadowLayer(dp(10).toFloat(), 0f, 0f, 0xAAFF1744.toInt())
+            }
+            val location = IntArray(2)
+            likeButton.getLocationOnScreen(location)
+            val rootLocation = IntArray(2)
+            root.getLocationOnScreen(rootLocation)
+            val size = dp(92)
+            val params = FrameLayout.LayoutParams(size, size).apply {
+                leftMargin = location[0] - rootLocation[0] + likeButton.width / 2 - size / 2
+                topMargin = location[1] - rootLocation[1] + likeButton.height / 2 - size / 2
+            }
+            root.addView(heart, params)
+            heart.scaleX = 0.35f; heart.scaleY = 0.35f; heart.alpha = 0f
+            heart.animate().alpha(1f).scaleX(1.18f).scaleY(1.18f).setDuration(170)
+                .withEndAction {
+                    heart.animate().alpha(0f).scaleX(1.65f).scaleY(1.65f).setDuration(430)
+                        .withEndAction { root.removeView(heart) }.start()
+                }.start()
         }
 
         fun setLikedVisual(value: Boolean) {
@@ -2300,16 +2348,7 @@ class StoryActivity : Activity() {
                         toast("تعذر تسجيل الإعجاب")
                     }
                 }
-                if (doubleTap) {
-                    val heart = TextView(this).apply {
-                        text = "♥"; textSize = 76f; setTextColor(0xFFFF5577.toInt())
-                        gravity = Gravity.CENTER
-                        setShadowLayer(12f, 0f, 0f, Color.BLACK)
-                    }
-                    stage.addView(heart, FrameLayout.LayoutParams(-1, -1))
-                    heart.animate().alpha(0f).scaleX(1.45f).scaleY(1.45f).setDuration(650)
-                        .withEndAction { stage.removeView(heart) }.start()
-                }
+                if (doubleTap) animateLikeHeart()
             }.addOnFailureListener {
                 likeInFlight = false
                 toast("تعذر تحميل حالة الإعجاب")
@@ -2326,7 +2365,9 @@ class StoryActivity : Activity() {
             caption.text = story["caption"] as? String ?: ""
             overlayText.text = story["overlayText"] as? String ?: ""
             setLikedVisual(false)
-            progressBars.forEachIndexed { i, bar -> bar.progress = if (i < index) 1000 else 0 }
+            val ownerUid = story["ownerUid"] as? String ?: ""
+            if (progressOwnerUid != ownerUid) rebuildOwnerProgress(ownerUid, storyId)
+            else progressBars.forEach { it.progress = 0 }
             val uid = auth.currentUser?.uid ?: return
             val likeRef = db.collection("stories").document(storyId).collection("likes").document(uid)
             likeRef.get().addOnSuccessListener { if (dialog.isShowing && currentIndex == index) setLikedVisual(it.exists()) }
@@ -2377,8 +2418,10 @@ class StoryActivity : Activity() {
                     } else ((story["durationMs"] as? Number)?.toLong()?.takeIf { it > 0L } ?: 15000L)
                     val elapsed = if (story["mediaType"] == "video") player?.currentPosition ?: 0L
                         else (System.currentTimeMillis() - imageStartedAt).coerceAtLeast(0L)
+                    val ownerStories = stories.filter { (it.second["ownerUid"] as? String ?: "") == (story["ownerUid"] as? String ?: "") }
+                    val localIndex = ownerStories.indexOfFirst { it.first == storyId }.coerceAtLeast(0)
                     progressBars.forEachIndexed { i, bar ->
-                        bar.progress = when { i < currentIndex -> 1000; i > currentIndex -> 0; else -> (elapsed * 1000L / duration.coerceAtLeast(1L)).toInt().coerceIn(0, 1000) }
+                        bar.progress = when { i < localIndex -> 1000; i > localIndex -> 0; else -> (elapsed * 1000L / duration.coerceAtLeast(1L)).toInt().coerceIn(0, 1000) }
                     }
                     if (story["mediaType"] != "video" && imageStartedAt > 0L && elapsed >= duration && currentIndex < stories.lastIndex) showStory(currentIndex + 1)
                     audioHandler.postDelayed(this, 50)
@@ -2387,7 +2430,11 @@ class StoryActivity : Activity() {
             audioHandler.post(progressTask!!)
         }
 
-        likeButton.setOnClickListener { toggleLike(false) }
+        likeButton.setOnClickListener {
+            animateLikeHeart()
+            playUiSound("like")
+            toggleLike(false)
+        }
         val gesture = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(event: MotionEvent): Boolean = true
             override fun onDoubleTap(event: MotionEvent): Boolean { toggleLike(true); return true }
@@ -2631,6 +2678,39 @@ class StoryActivity : Activity() {
             }.show()
     }
 
+    private fun showStoryInsights(storyId: String) {
+        val storyRef = db.collection("stories").document(storyId)
+        com.google.android.gms.tasks.Tasks.whenAllSuccess<com.google.firebase.firestore.QuerySnapshot>(
+            listOf(storyRef.collection("views").get(), storyRef.collection("likes").get())
+        ).addOnSuccessListener { snapshots ->
+            val views = snapshots.getOrNull(0)?.documents.orEmpty()
+            val likes = snapshots.getOrNull(1)?.documents.orEmpty()
+            val uids = (views + likes).mapNotNull { it.getString("uid") ?: it.id }.distinct()
+            val userTasks = uids.map { userId -> db.collection("users").document(userId).get() }
+            com.google.android.gms.tasks.Tasks.whenAllSuccess<com.google.firebase.firestore.DocumentSnapshot>(userTasks)
+                .addOnSuccessListener { profiles ->
+                    val names = profiles.mapIndexed { index, profile ->
+                        val userId = uids.getOrNull(index).orEmpty()
+                        userId to (profile.getString("displayName") ?: profile.getString("name") ?: "مستخدم")
+                    }.toMap()
+                    fun section(title: String, docs: List<com.google.firebase.firestore.DocumentSnapshot>): String {
+                        if (docs.isEmpty()) return title + ": لا يوجد حتى الآن"
+                        return title + " (" + docs.size + ")\n" + docs.mapIndexed { index, doc ->
+                            val userId = doc.getString("uid") ?: doc.id
+                            (index + 1).toString() + ". " + (names[userId] ?: "مستخدم")
+                        }.joinToString("\n")
+                    }
+                    val message = section("المشاهدات", views) + "\n\n" + section("الإعجابات", likes)
+                    AlertDialog.Builder(this).setTitle("تفاعل الناس مع الستوري")
+                        .setMessage(message).setPositiveButton("إغلاق", null).show()
+                }.addOnFailureListener {
+                    toast("تعذر تحميل أسماء أصحاب التفاعلات")
+                }
+        }.addOnFailureListener {
+            toast("تعذر تحميل المشاهدات والإعجابات")
+        }
+    }
+
     private fun ownerOptions(id: String) {
         val dialog = Dialog(this)
         val density = resources.displayMetrics.density
@@ -2689,10 +2769,8 @@ class StoryActivity : Activity() {
             card.addView(item, LinearLayout.LayoutParams(-1, d(62)).apply { bottomMargin = d(8) })
         }
         option("✎", "تعديل الستوري", "غيّر الصورة أو النص أو الموسيقى") { editor(id) }
-        option("◉", "المشاهدات", "اعرف عدد الأشخاص اللي شافوا الستوري") {
-            db.collection("stories").document(id).collection("views").get()
-                .addOnSuccessListener { toast("عدد المشاهدات: " + it.size()) }
-                .addOnFailureListener { toast("تعذر تحميل المشاهدات") }
+        option("◉", "المشاهدات والإعجابات", "اعرف مين شاف الستوري ومين عمل لايك") {
+            showStoryInsights(id)
         }
         option("⌫", "حذف الستوري", "حذف نهائي من حسابك", true) {
             AlertDialog.Builder(this).setTitle("حذف الستوري")
