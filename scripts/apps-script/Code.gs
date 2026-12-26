@@ -165,7 +165,7 @@ function output(obj) {
 
 /**
  * Removes stories whose 12-hour lifetime has ended.
- * Install the hourly trigger once by running installStoryExpiryCleanupTrigger()
+ * Install the 5-minute trigger once by running installStoryExpiryCleanupTrigger()
  * from the Apps Script editor.
  *
  * Optional Script Properties for deleting the matching Cloudinary assets:
@@ -175,7 +175,7 @@ function installStoryExpiryCleanupTrigger() {
   ScriptApp.getProjectTriggers().forEach(function(trigger) {
     if (trigger.getHandlerFunction() === "cleanupExpiredStories") ScriptApp.deleteTrigger(trigger);
   });
-  ScriptApp.newTrigger("cleanupExpiredStories").timeBased().everyHours(1).create();
+  ScriptApp.newTrigger("cleanupExpiredStories").timeBased().everyMinutes(5).create();
   return "تم تفعيل فحص انتهاء الستوري كل ساعة.";
 }
 
