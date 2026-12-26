@@ -91,16 +91,7 @@ class MainActivity : Activity() {
     private fun playUiSound(kind: String) {
         if (!getSharedPreferences("dooshat_sound_settings", MODE_PRIVATE).getBoolean("enabled", true)) return
         val resourceName = when (kind) {
-            "like" -> {
-                try {
-                    val tone = android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, 58)
-                    tone.startTone(android.media.ToneGenerator.TONE_PROP_ACK, 125)
-                    handler.postDelayed({ tone.release() }, 220L)
-                } catch (e: Exception) {
-                    android.util.Log.w("DOOSHAT_SOUND", "Could not play reaction chime", e)
-                }
-                return
-            }
+            "like" -> "like_pop"
             "comment" -> "notification"
             "send" -> "message_sent"
             "receive" -> "message_received"
@@ -2859,6 +2850,50 @@ class MainActivity : Activity() {
             })
         }
         card.addView(View(this).apply { setBackgroundColor(C.panel) }, LinearLayout.LayoutParams(-1, dp(1)))
+        // Live per-reaction totals are shown on the post itself, not inside the picker.
+        val reactionSummary = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+            clipChildren = false
+            clipToPadding = false
+        }
+        val reactionTypes = arrayOf("like", "love", "haha", "wow", "sad", "angry")
+        val reactionCounts = reactionTypes.associateWith { 0 }.toMutableMap()
+        val reactionCountLabels = mutableListOf<TextView>()
+        reactionTypes.forEach { type ->
+            val item = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(dp(2), 0, dp(2), 0) }
+            item.addView(TextView(this).apply { text = reactionEmoji(type); textSize = 16f; gravity = Gravity.CENTER; includeFontPadding = false })
+            val countLabel = TextView(this).apply {
+                text = "0"; textSize = 12f; typeface = Typeface.DEFAULT_BOLD
+                setTextColor(C.muted); gravity = Gravity.CENTER; includeFontPadding = false
+                setPadding(dp(2), 0, 0, 0)
+            }
+            reactionCountLabels.add(countLabel)
+            item.addView(countLabel)
+            reactionSummary.addView(item, LinearLayout.LayoutParams(0, dp(28), 1f))
+        }
+        val totalReactionLabel = TextView(this).apply {
+            text = "0"; textSize = 13f; typeface = Typeface.DEFAULT_BOLD
+            setTextColor(C.silver); gravity = Gravity.CENTER; includeFontPadding = false
+            setPadding(dp(5), 0, 0, 0); contentDescription = "إجمالي التفاعلات"
+        }
+        reactionSummary.addView(totalReactionLabel, LinearLayout.LayoutParams(dp(38), dp(28)))
+        card.addView(reactionSummary, LinearLayout.LayoutParams(-1, dp(40)))
+        db.collection("posts").document(postId).collection("likes").addSnapshotListener { snapshot, error ->
+            if (error != null || snapshot == null) {
+                android.util.Log.w("DOOSHAT_REACTIONS", "Could not update post reaction totals", error)
+            } else {
+                reactionTypes.forEach { reactionCounts[it] = 0 }
+                snapshot.documents.forEach { doc ->
+                    val reaction = doc.getString("reaction") ?: "love"
+                    if (reactionCounts.containsKey(reaction)) reactionCounts[reaction] = (reactionCounts[reaction] ?: 0) + 1
+                }
+                reactionTypes.forEachIndexed { index, type -> reactionCountLabels[index].text = (reactionCounts[type] ?: 0).toString() }
+                totalReactionLabel.text = snapshot.size().toString()
+            }
+        }
+
         val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -2923,10 +2958,10 @@ class MainActivity : Activity() {
                                 emojiView.animate().cancel()
                                 val active = i == index
                                 emojiView.animate()
-                                    .scaleX(if (active) 1.3f else 1f)
-                                    .scaleY(if (active) 1.3f else 1f)
-                                    .translationY(if (active) -dp(8).toFloat() else 0f)
-                                    .setDuration(115L)
+                                    .scaleX(if (active) 1.34f else 1f)
+                                    .scaleY(if (active) 1.34f else 1f)
+                                    .translationY(if (active) -dp(15).toFloat() else 0f)
+                                    .setDuration(120L)
                                     .start()
                             }
                         }
@@ -3112,78 +3147,41 @@ class MainActivity : Activity() {
     ) {
         val values = arrayOf("like", "love", "haha", "wow", "sad", "angry")
         val emojis = arrayOf("👍", "❤️", "😂", "😮", "😢", "😡")
+        val root = FrameLayout(this).apply { clipChildren = false; clipToPadding = false; setBackgroundColor(Color.TRANSPARENT) }
         val bubble = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(dp(7), dp(5), dp(7), dp(5))
+            setPadding(dp(7), dp(3), dp(7), dp(3))
+            clipChildren = false
+            clipToPadding = false
             background = GradientDrawable().apply {
-                setColor(0xEEF4F6FA.toInt())
-                cornerRadius = dp(30).toFloat()
+                setColor(0xEEF4F6FA.toInt()); cornerRadius = dp(30).toFloat()
                 setStroke(dp(1), 0x667B8794)
             }
             elevation = dp(16).toFloat()
         }
-        val popup = android.widget.PopupWindow(bubble, dp(330), dp(76), false).apply {
-            isFocusable = false
-            isTouchable = false
-            isOutsideTouchable = false
+        root.addView(bubble, FrameLayout.LayoutParams(-1, dp(58), Gravity.BOTTOM))
+        val popup = android.widget.PopupWindow(root, dp(330), dp(82), false).apply {
+            isFocusable = false; isTouchable = false; isOutsideTouchable = false
             setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
-            elevation = dp(16).toFloat()
-            animationStyle = android.R.style.Animation_Dialog
+            elevation = dp(16).toFloat(); animationStyle = android.R.style.Animation_Dialog
         }
         val emojiViews = mutableListOf<TextView>()
-        val countViews = mutableListOf<TextView>()
         emojis.forEachIndexed { emojiIndex, emoji ->
-            val cell = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                clipChildren = false
-                clipToPadding = false
-            }
             val emojiView = TextView(this).apply {
-                text = emoji
-                textSize = 29f
-                gravity = Gravity.CENTER
-                includeFontPadding = false
-                alpha = 1f
-                background = null
+                text = emoji; textSize = 30f; gravity = Gravity.CENTER
+                includeFontPadding = false; alpha = 1f; background = null
                 setPadding(0, 0, 0, 0)
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
                 contentDescription = "$emoji " + values[emojiIndex]
-            }
-            val countView = TextView(this).apply {
-                text = "0"
-                textSize = 13f
-                gravity = Gravity.CENTER
-                includeFontPadding = false
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(0xFF52677A.toInt())
-                setPadding(0, dp(1), 0, 0)
+                setOnClickListener { applyPostReaction(postId, button, values[emojiIndex]); popup.dismiss() }
             }
             emojiViews.add(emojiView)
-            countViews.add(countView)
-            cell.addView(emojiView, LinearLayout.LayoutParams(-1, dp(43)))
-            cell.addView(countView, LinearLayout.LayoutParams(-1, dp(19)))
-            bubble.addView(cell, LinearLayout.LayoutParams(0, dp(64), 1f))
+            bubble.addView(emojiView, LinearLayout.LayoutParams(0, dp(50), 1f))
         }
-        // Show all six totals, including zero, for this post.
-        db.collection("posts").document(postId).collection("likes").get()
-            .addOnSuccessListener { snapshot ->
-                val totals = values.associateWith { 0 }.toMutableMap()
-                snapshot.documents.forEach { doc ->
-                    val reaction = doc.getString("reaction") ?: "love"
-                    if (totals.containsKey(reaction)) totals[reaction] = (totals[reaction] ?: 0) + 1
-                }
-                countViews.forEachIndexed { index, countView ->
-                    countView.text = (totals[values[index]] ?: 0).toString()
-                }
-            }
-            .addOnFailureListener { error ->
-                android.util.Log.w("DOOSHAT_REACTIONS", "Could not load post reaction totals", error)
-            }
         button.post {
             if (button.isAttachedToWindow) {
-                popup.showAsDropDown(button, 0, -dp(86), Gravity.CENTER_HORIZONTAL)
+                popup.showAsDropDown(button, 0, -dp(92), Gravity.CENTER_HORIZONTAL)
                 onReady(popup, emojiViews, values)
             }
         }
@@ -3197,6 +3195,7 @@ class MainActivity : Activity() {
                 ref.delete().addOnSuccessListener {
                     button.text = "♡"
                     button.setTextColor(C.muted)
+                    playUiSound("like")
                     button.animate().scaleX(0.86f).scaleY(0.86f).setDuration(90).withEndAction {
                         button.animate().scaleX(1f).scaleY(1f).setDuration(110).start()
                     }.start()
