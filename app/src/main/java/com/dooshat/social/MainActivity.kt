@@ -2784,7 +2784,7 @@ class MainActivity : Activity() {
             }
             val cover = ImageView(this).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
-                visibility = if (thumbnailUrl.isNullOrBlank()) View.GONE else View.VISIBLE
+                this.visibility = if (thumbnailUrl.isNullOrBlank()) View.GONE else View.VISIBLE
             }
             val video = android.widget.VideoView(this).apply {
                 setBackgroundColor(Color.BLACK)
