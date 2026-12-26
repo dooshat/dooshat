@@ -4504,7 +4504,7 @@ class MainActivity : Activity() {
         voiceRecordingStartedAt = android.os.SystemClock.elapsedRealtime()
         activeChatRecordingBar?.visibility = View.VISIBLE
         activeChatComposerRow?.visibility = View.GONE
-        activeChatRecordingCancelView?.visibility = View.VISIBLE
+        activeChatRecordingCancelView?.visibility = View.GONE
         activeChatWaveform?.setActive(true)
         voiceUiRunnable?.let { handler.removeCallbacks(it) }
         val tick = object : Runnable {
@@ -5310,7 +5310,7 @@ class MainActivity : Activity() {
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    if (voiceHoldTriggered && voiceRecorder != null) {
+                    if (voiceRecorder != null) {
                         val dx = event.rawX - voiceTouchDownX
                         val armed = dx < -dp(70)
                         if (armed != voiceDeleteArmed) {
@@ -5335,6 +5335,8 @@ class MainActivity : Activity() {
                     voiceHoldRunnable = null
                     if (event.actionMasked == MotionEvent.ACTION_CANCEL && voiceRecorder != null) {
                         cancelChatVoiceRecording(label)
+                    } else if (voiceRecorder != null && voiceDeleteArmed) {
+                        cancelChatVoiceRecording(label)
                     } else if (voiceHoldTriggered) {
                         if (voiceDeleteArmed) cancelChatVoiceRecording(label)
                         else if (voiceRecorder != null) stopChatVoiceRecording(chatId, otherUid, label)
@@ -5347,7 +5349,7 @@ class MainActivity : Activity() {
                 else -> true
             }
         }
-        root.addView(createVoiceRecordingBar(), LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+        content.addView(createVoiceRecordingBar(), LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
         content.addView(composerRow, LinearLayout.LayoutParams(-1, dp(64)).apply { topMargin = dp(4) })
         input.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
