@@ -185,6 +185,9 @@ class MainActivity : Activity() {
     private var callSpeakerEnabled = true
     private var inAppMessageReceiverRegistered = false
     private var inAppMessageBanner: View? = null
+    private var notificationCountListener: com.google.firebase.firestore.ListenerRegistration? = null
+    private var unreadNotificationCount: Int = 0
+    private var notificationBadgeView: TextView? = null
     private val inAppMessageReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: android.content.Context?, intent: Intent?) {
             val data = intent ?: return
@@ -403,6 +406,8 @@ class MainActivity : Activity() {
         stopPresence()
         incomingCallsListener?.remove()
         incomingCallsListener = null
+        notificationCountListener?.remove()
+        notificationCountListener = null
         super.onPause()
     }
 
@@ -453,6 +458,7 @@ class MainActivity : Activity() {
                     }
                 }
                 registerFcmDevice()
+                listenForUnreadNotifications()
                 requestNotificationPermissionIfNeeded()
                 startPresence()
                 startIncomingCallListener()
@@ -593,6 +599,23 @@ class MainActivity : Activity() {
                     if (inAppMessageBanner === banner) inAppMessageBanner = null
                 }.start()
         }, 5000)
+    }
+
+    private fun listenForUnreadNotifications() {
+        val uid = authOrNull()?.currentUser?.uid ?: return
+        notificationCountListener?.remove()
+        notificationCountListener = db.collection("users").document(uid).collection("notifications")
+            .whereEqualTo("read", false).addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    android.util.Log.w("DOOSHAT_NOTIFICATIONS", "Unread notification count listener failed", error)
+                    return@addSnapshotListener
+                }
+                unreadNotificationCount = snapshot?.size() ?: 0
+                notificationBadgeView?.let { badge ->
+                    badge.text = if (unreadNotificationCount > 99) "99+" else unreadNotificationCount.toString()
+                    badge.visibility = if (unreadNotificationCount > 0) View.VISIBLE else View.GONE
+                }
+            }
     }
 
     private fun requestNotificationPermissionIfNeeded(force: Boolean = false) {
@@ -7451,6 +7474,26 @@ class MainActivity : Activity() {
             }
             addView(iconImage(iconName, 22, if (C.darkMode) Color.WHITE else Color.BLACK),
                 FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+            if (symbol == "♧") {
+                val badge = TextView(this@MainActivity).apply {
+                    text = if (unreadNotificationCount > 99) "99+" else unreadNotificationCount.toString()
+                    textSize = 8.5f
+                    typeface = Typeface.DEFAULT_BOLD
+                    gravity = Gravity.CENTER
+                    setTextColor(Color.WHITE)
+                    background = GradientDrawable().apply {
+                        setColor(0xFFE53935.toInt())
+                        cornerRadius = dp(10).toFloat()
+                        setStroke(dp(1), C.bg)
+                    }
+                    visibility = if (unreadNotificationCount > 0) View.VISIBLE else View.GONE
+                    minWidth = dp(16)
+                }
+                notificationBadgeView = badge
+                addView(badge, FrameLayout.LayoutParams(dp(22), dp(17), Gravity.TOP or Gravity.END).apply {
+                    topMargin = dp(1); rightMargin = dp(0)
+                })
+            }
             setOnClickListener { click() }
         }
     }
