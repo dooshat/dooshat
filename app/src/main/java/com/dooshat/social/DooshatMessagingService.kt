@@ -39,7 +39,9 @@ class DooshatMessagingService : FirebaseMessagingService() {
                 putExtra("body", body)
             })
         }
-        showNotification(title, body, type, targetId)
+        // In the foreground, the in-app banner replaces the system alert for chat messages.
+        if (type == "message" && MainActivity.isAppVisible) return
+        showNotification(title, body, type, targetId, data["senderUid"] ?: data["fromUid"])
     }
 
     private fun saveToken(token: String) {
@@ -50,7 +52,7 @@ class DooshatMessagingService : FirebaseMessagingService() {
                 "updatedAt" to FieldValue.serverTimestamp()))
     }
 
-    private fun showNotification(title: String, body: String, type: String?, targetId: String?) {
+    private fun showNotification(title: String, body: String, type: String?, targetId: String?, senderUid: String?) {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
@@ -73,6 +75,7 @@ class DooshatMessagingService : FirebaseMessagingService() {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra("notification_type", type ?: "general")
             putExtra("notification_target", targetId ?: "")
+            putExtra("notification_sender", senderUid ?: "")
         }
         val pendingIntent = PendingIntent.getActivity(this,
             (System.currentTimeMillis() % Int.MAX_VALUE).toInt(), openApp,
