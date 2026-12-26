@@ -5802,7 +5802,16 @@ class MainActivity : Activity() {
                 background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
                     intArrayOf(0xFF667B70.toInt(), 0xFFB7A68B.toInt(), 0xFF3D5147.toInt()))
             }
-            hero.addView(cover, FrameLayout.LayoutParams(-1, dp(232), Gravity.TOP))
+            hero.addView(cover, FrameLayout.LayoutParams(-1, dp(300), Gravity.TOP))
+            val pageBackground = if (C.darkMode) 0xFF101820.toInt() else 0xFFF5F0E7.toInt()
+            val coverFade = View(this).apply {
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(0x00000000, 0x00000000, (pageBackground and 0x00FFFFFF) or 0x99000000.toInt(), pageBackground)
+                )
+                isClickable = false
+            }
+            hero.addView(coverFade, FrameLayout.LayoutParams(-1, -1))
             val avatarFrame = FrameLayout(this).apply {
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
@@ -5832,10 +5841,16 @@ class MainActivity : Activity() {
             })
             body.addView(hero, LinearLayout.LayoutParams(-1, dp(300)))
 
-            body.addView(verifiedNameView(name, uid, 25f, C.white).apply {
+            val nameLine = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
                 setPadding(dp(12), dp(10), dp(12), dp(2))
+            }
+            nameLine.addView(txt("A", 12f, C.muted, true), LinearLayout.LayoutParams(-2, -2).apply {
+                marginEnd = dp(5)
             })
+            nameLine.addView(verifiedNameView(name, uid, 25f, C.white))
+            body.addView(nameLine)
             if (username.isNotBlank()) body.addView(txt("@$username", 13f, C.muted).apply { gravity = Gravity.CENTER })
             val stats = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -5906,10 +5921,18 @@ class MainActivity : Activity() {
                                     val visible = result.documents.filter { canViewPost(it, viewerUid, friends) }
                                         .filter { index == 0 || !it.getString("imageData").isNullOrBlank() }
                                     if (visible.isEmpty()) posts.addView(txt(if (index == 0) "لا توجد منشورات متاحة للعرض." else "لا توجد صور منشورة.", 13f, C.muted))
-                                    visible.forEach { item ->
+                                    visible.forEachIndexed { postIndex, item ->
                                         posts.addView(post(item.id, item.getString("authorName") ?: name,
                                             item.getString("content") ?: "", uid, item.getString("imageData"),
                                             item.getString("visibility") ?: "public"))
+                                        if (postIndex < visible.lastIndex) {
+                                            posts.addView(View(this).apply {
+                                                setBackgroundColor(if (C.darkMode) 0xFF46515A.toInt() else 0xFFB8BEC2.toInt())
+                                            }, LinearLayout.LayoutParams(-1, dp(1)).apply {
+                                                topMargin = dp(10)
+                                                bottomMargin = dp(10)
+                                            })
+                                        }
                                     }
                                 }
                             }.addOnFailureListener { posts.addView(txt("تعذر تحميل المحتوى.", 13f, C.muted)) }
