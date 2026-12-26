@@ -2560,6 +2560,7 @@ class MainActivity : Activity() {
             }
         }
         mainRow.addView(input, LinearLayout.LayoutParams(0, dp(54), 1f))
+        mainRow.addView(dooshatCharacterKey(input), LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(6) })
         card.addView(mainRow)
         auth.currentUser?.uid?.let { uid ->
             db.collection("users").document(uid).get().addOnSuccessListener { profile ->
