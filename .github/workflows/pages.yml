@@ -7,6 +7,7 @@ on:
       - "index.html"
       - "admin/**"
       - "ios/**"
+      - "web/**"
       - "assets/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
