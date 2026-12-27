@@ -12,6 +12,7 @@ android {
         applicationId = "com.dooshat.social"
         minSdk = 23
         targetSdk = 35
+        // Release tag is kept in sync with .github/workflows/android.yml.
         versionCode = 178
         versionName = "1.10.77"
     }
