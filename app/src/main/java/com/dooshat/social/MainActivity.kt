@@ -7138,7 +7138,8 @@ class MainActivity : Activity() {
         root.addView(homeShortcut())
         root.addView(txt("حول DOOSHAT", 23f, C.white, true))
         root.addView(txt("DOOSHAT — مساحتك للتواصل والمشاركة", 15f, C.silver, true).apply { setPadding(0, dp(12), 0, dp(8)) })
-        root.addView(txt("الإصدار " + "1.3.5", 13f, C.muted))
+        val installedVersion = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "غير معروف" } catch (_: Exception) { "غير معروف" }
+        root.addView(txt("الإصدار الجديد $installedVersion", 13f, C.muted))
         root.addView(txt("منصة للتواصل ومشاركة المنشورات والصور والرسائل.", 13f, C.silver).apply { setPadding(0, dp(10), 0, dp(16)) })
         root.addView(action("رجوع للإعدادات") { settingsScreen() }, LinearLayout.LayoutParams(-1, dp(48)))
         showScreen(root)

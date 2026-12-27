@@ -47,6 +47,7 @@ import java.net.URL
 import java.util.Date
 import java.util.concurrent.Executors
 
+@UnstableApi
 class StoryActivity : Activity() {
     private val dooshatSymbolTypeface: Typeface by lazy { Typeface.createFromAsset(assets, "fonts/DOOSHAT-Symbol.ttf") }
     private val auth by lazy { FirebaseAuth.getInstance() }
@@ -100,6 +101,8 @@ class StoryActivity : Activity() {
     private var overlayBold = false
     private var overlayItalic = false
     private var selectedFilter = "normal"
+    private var storyTone: StudioTone? = null
+    private var storyEnhancementFile: File? = null
     private var musicVolume = 100
     private var musicStartMs = 0
     private var musicDurationMs = 15000
@@ -584,6 +587,7 @@ class StoryActivity : Activity() {
     }
 
     private fun editor(id: String?) {
+        storyTone = null
         editingId = id; mediaUri = null; musicUri = null; mediaUrl = null; musicUrl = null; musicName = ""; mediaType = "image"
         if (id == null) {
             val draftText = getSharedPreferences("story_studio_draft", MODE_PRIVATE).getString("draft", null)
@@ -595,6 +599,8 @@ class StoryActivity : Activity() {
                             mediaUri = draft.optString("mediaUri").takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
                             mediaUrl = draft.optString("mediaUrl").takeIf { it.isNotBlank() }
                             mediaType = draft.optString("mediaType", "image")
+                            storyTone = if (draft.has("toneBrightness") && draft.has("toneContrast")) StudioTone(
+                                draft.optDouble("toneBrightness").toFloat(), draft.optDouble("toneContrast").toFloat()) else null
                             coverUri = draft.optString("coverUri").takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
                             coverUrl = draft.optString("coverUrl").takeIf { it.isNotBlank() }
                             musicUri = draft.optString("musicUri").takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
@@ -882,9 +888,8 @@ class StoryActivity : Activity() {
             toolbar.addView(item, LinearLayout.LayoutParams(-2, dp(48)).apply { leftMargin = dp(4); rightMargin = dp(4) })
         }
 
-        tool("اختيار صورة/فيديو", "＋") {
-            startActivityForResult(Intent(this, DooshatMediaPickerActivity::class.java), 7201)
-        }
+        tool("اختيار", "＋") { showStorySourceMenu() }
+        tool("تحسين", "✨") { openStoryEnhancer() }
         tool("النص", "T") { openTextStudio() }
         tool("المدة", "⏱") { showStoryDurationOptions() }
         tool("قص الصورة", "✂") { openStoryCropper() }
@@ -896,7 +901,6 @@ class StoryActivity : Activity() {
                 mediaPreview?.setColorFilter(storyColorFilter(selectedFilter))
             }.show()
         }
-        tool("مايك", "🎙") { if (storyRecorder == null) startStoryVoiceRecording() else stopStoryVoiceRecording() }
         tool("الصوت", "🔊") {
             val seek = SeekBar(this).apply { max = 100; progress = musicVolume }
             AlertDialog.Builder(this).setTitle("مستوى صوت الموسيقى")
@@ -1362,6 +1366,7 @@ class StoryActivity : Activity() {
                     toast("تعذر قراءة الفيديو. جرّب اختيار ملف MP4 من الجهاز"); return
                 } finally { try { retriever.release() } catch (_: Exception) {} }
             }
+            storyTone = null
             mediaUri = uri
             mediaUrl = null
             mediaType = if (isVideo) "video" else "image"
@@ -1457,6 +1462,40 @@ class StoryActivity : Activity() {
                 if(c.moveToFirst()) c.getString(0).orEmpty() else ""
             }.orEmpty()
         } catch (_:Exception) { "" }
+    }
+
+    private fun showStorySourceMenu() {
+        val recording = storyRecorder != null
+        val choices = arrayOf("اختيار صورة أو فيديو", if (recording) "إيقاف تسجيل الصوت" else "تسجيل صوتي", "اختيار موسيقى")
+        AlertDialog.Builder(this).setTitle("اختيار الوسائط").setItems(choices) { _, which ->
+            when (which) {
+                0 -> startActivityForResult(Intent(this, DooshatMediaPickerActivity::class.java), 7201)
+                1 -> if (storyRecorder == null) startStoryVoiceRecording() else stopStoryVoiceRecording()
+                2 -> chooseStoryMusic()
+            }
+        }.show()
+    }
+
+    private fun openStoryEnhancer() {
+        val uri = mediaUri ?: run { toast("اختار صورة أو فيديو من الجهاز أولًا"); return }
+        val isVideo = mediaType == "video"
+        val at = videoStartMs.toLong()
+        io.execute {
+            try {
+                val bitmap = StudioEnhancer.preview(this, uri, isVideo, at)
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed && mediaUri == uri && !publishingStory) {
+                        StudioEnhancer.show(this, bitmap, isVideo, storyTone, { tone ->
+                            storyTone = tone
+                            mediaStatus?.text = if (tone == null) "تم إلغاء التحسين" else "تم تطبيق التحسين على نسخة النشر"
+                            saveStudioDraft()
+                        })
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread { toast("تعذرت معاينة التحسين: " + (e.message ?: "خطأ في الملف")) }
+            }
+        }
     }
 
     private fun showMusicOptions() {
@@ -1839,6 +1878,7 @@ class StoryActivity : Activity() {
         draft.put("musicUri", musicUri?.toString().orEmpty()); draft.put("musicUrl", musicUrl.orEmpty())
         draft.put("musicName", musicName); draft.put("musicStartMs", musicStartMs); draft.put("musicDurationMs", musicDurationMs)
         draft.put("overlayText", overlay?.text?.toString().orEmpty())
+        storyTone?.let { draft.put("toneBrightness", it.brightness.toDouble()); draft.put("toneContrast", it.contrast.toDouble()) }
         draft.put("videoStartMs", videoStartMs); draft.put("videoDurationMs", videoDurationMs); draft.put("selectedStoryDurationMs", selectedStoryDurationMs)
         getSharedPreferences("story_studio_draft", MODE_PRIVATE).edit().putString("draft", draft.toString()).apply()
     }
@@ -2007,12 +2047,31 @@ class StoryActivity : Activity() {
         if (mediaType == "video" && coverUri == null && coverUrl.isNullOrBlank()) { showVideoPublishDialog(); return }
         publishingStory = true
         showPublishLoading("جاري تجهيز الستوري للنشر…")
+        val local = mediaUri
+        val tone = storyTone
+        if (mediaType == "image" && local != null && tone != null) {
+            io.execute {
+                try {
+                    val file = StudioEnhancer.exportImage(this, local, tone)
+                    runOnUiThread {
+                        storyEnhancementFile?.delete()
+                        storyEnhancementFile = file
+                        publishStoryMedia(Uri.fromFile(file))
+                    }
+                } catch (e: Exception) {
+                    runOnUiThread { recoverAfterPublishFailure("تعذر تحسين الصورة: " + (e.message ?: "خطأ")) }
+                }
+            }
+        } else publishStoryMedia(local ?: mediaUrl?.let { Uri.parse(it) })
+    }
+
+    private fun publishStoryMedia(sourceOverride: Uri?) {
         val captionText = caption?.text?.toString()?.trim().orEmpty().take(1500)
         val overlayText = overlay?.getText()?.toString()?.trim().orEmpty().take(120)
         val visibility = when (privacy?.selectedItemPosition ?: 0) { 1 -> "friends"; 2 -> "private"; else -> "public" }
         val hasMusic = musicUri != null || !musicUrl.isNullOrBlank()
         if (hasMusic) {
-            val sourceMedia = mediaUri ?: Uri.parse(mediaUrl!!)
+            val sourceMedia = sourceOverride ?: run { recoverAfterPublishFailure("الوسائط غير متاحة"); return }
             val sourceAudio = musicUri ?: Uri.parse(musicUrl!!)
             updatePublishLoading("جاري تحويل الصورة والأغنية إلى فيديو…")
             exportStoryVideo(sourceMedia, mediaType, sourceAudio) { output ->
@@ -2050,7 +2109,7 @@ class StoryActivity : Activity() {
         io.execute {
             try {
                 if (coverUri != null) coverUrl = upload(coverUri!!, "image")
-                val uploadedMedia = if (mediaUri != null) upload(mediaUri!!, mediaType) else mediaUrl!!
+                val uploadedMedia = if (sourceOverride != null) upload(sourceOverride, mediaType) else mediaUrl!!
                 runOnUiThread { persistStory(uploadedMedia, mediaType, captionText, overlayText, visibility, false) }
             } catch (e: Exception) {
                 runOnUiThread { recoverAfterPublishFailure("فشل الرفع: " + (e.message ?: "خطأ اتصال")) }
@@ -2069,7 +2128,7 @@ class StoryActivity : Activity() {
                         .setEndPositionMs((videoStartMs + clipDuration).toLong())
                         .build()
                 ).build()
-            val edited = EditedMediaItem.Builder(item).build()
+            val edited = EditedMediaItem.Builder(item).setEffects(StudioEnhancer.effects(storyTone)).build()
             val sequence = EditedMediaItemSequence.withAudioAndVideoFrom(listOf(edited))
             val composition = Composition.Builder(sequence).build()
             val output = File(cacheDir, "dooshat_story_compressed_${System.currentTimeMillis()}.mp4")
@@ -2126,8 +2185,10 @@ class StoryActivity : Activity() {
                     .build()
             }
             val editedVideo = EditedMediaItem.Builder(videoMediaItem)
-                .apply { if (sourceType == "image") setFrameRate(30) }
-                .build()
+                .apply {
+                    if (sourceType == "image") setFrameRate(30)
+                    else setEffects(StudioEnhancer.effects(storyTone))
+                }.build()
             val videoSequence = if (sourceType == "image") {
                 EditedMediaItemSequence.withVideoFrom(listOf(editedVideo))
             } else {
@@ -2263,7 +2324,7 @@ class StoryActivity : Activity() {
 
     private fun upload(uri: Uri, kind: String): String {
         val mime = contentResolver.getType(uri) ?: when (kind) {
-            "image" -> "image/jpeg"
+            "image" -> if (uri.path?.endsWith(".png", true) == true) "image/png" else "image/jpeg"
             "video" -> "video/mp4"
             else -> if (uri.toString().endsWith(".m4a", true)) "audio/mp4" else "audio/mpeg"
         }
@@ -3054,6 +3115,7 @@ class StoryActivity : Activity() {
 
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
     override fun onDestroy() {
+        try { storyEnhancementFile?.delete() } catch (_: Exception) {}
         releaseStudioVideo()
         try { previewMusicPlayer?.release() } catch (_: Exception) {}
         previewMusicPlayer = null

@@ -36,12 +36,16 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
 
+@UnstableApi
 class PostStudioActivity : Activity() {
     private val auth by lazy { FirebaseAuth.getInstance() }
     private val db by lazy { FirebaseFirestore.getInstance() }
     private val io = Executors.newSingleThreadExecutor()
     private var mediaUri: Uri? = null
     private var mediaKind = "image"
+    private var studioTone: StudioTone? = null
+    private val saveRequest = 9312
+    private var pendingSaveTone: StudioTone? = null
     private var durationMs = 0
     private var trimStartMs = 0
     private var trimEndMs = 0
@@ -123,7 +127,9 @@ class PostStudioActivity : Activity() {
         val actions = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         actions.addView(tool("＋ إضافة وسائط") { chooseMedia() },
             LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(5) })
-        actions.addView(tool("إزالة") { clearMedia() }, LinearLayout.LayoutParams(dp(90), dp(42)))
+        actions.addView(tool("✨ تحسين") { openEnhancer() },
+            LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(5) })
+        actions.addView(tool("إزالة") { clearMedia() }, LinearLayout.LayoutParams(dp(72), dp(42)))
         root.addView(actions)
 
         val scroll = ScrollView(this)
@@ -221,12 +227,84 @@ class PostStudioActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == saveRequest) {
+            if (resultCode == RESULT_OK) data?.data?.let { saveCopy(it) }
+            return
+        }
         if (requestCode != pickerRequest || resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
+        studioTone = null
+        image?.colorFilter = null
         mediaUri = uri
         mediaKind = data.getStringExtra("kind") ?: if (contentResolver.getType(uri)?.startsWith("video/") == true) "video" else "image"
         if (mediaKind == "video") prepareVideo(uri) else prepareImage(uri)
+    }
+
+    private fun openEnhancer() {
+        val uri = mediaUri ?: run { status.text = "اختار صورة أو فيديو الأول"; return }
+        if (publishing) return
+        val isVideo = mediaKind == "video"
+        val at = if (isVideo) coverTimeMs else 0L
+        io.execute {
+            try {
+                val bitmap = StudioEnhancer.preview(this, uri, isVideo, at)
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed && mediaUri == uri && !publishing) {
+                        StudioEnhancer.show(this, bitmap, isVideo, studioTone, { tone ->
+                            studioTone = tone
+                            if (!isVideo) image?.colorFilter = StudioEnhancer.filter(tone)
+                            status.text = if (tone == null) "تم إلغاء التحسين" else "تم تطبيق التحسين على النسخة التي ستُنشر"
+                        }, { tone -> requestEnhancedCopy(tone, isVideo) })
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread { status.text = "تعذرت معاينة التحسين: " + (e.message ?: "خطأ في الملف") }
+            }
+        }
+    }
+
+    private fun requestEnhancedCopy(tone: StudioTone?, isVideo: Boolean) {
+        pendingSaveTone = tone
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = if (isVideo) "video/mp4" else "image/png"
+            putExtra(Intent.EXTRA_TITLE, if (isVideo) "DOOSHAT-studio.mp4" else "DOOSHAT-studio.png")
+        }
+        try { startActivityForResult(intent, saveRequest) }
+        catch (_: Exception) { status.text = "تعذر فتح نافذة حفظ النسخة" }
+    }
+
+    private fun saveCopy(destination: Uri) {
+        val source = mediaUri ?: return
+        if (publishing) return
+        publishing = true
+        publish.isEnabled = false
+        progress.visibility = View.VISIBLE
+        status.text = "جاري تجهيز النسخة للحفظ…"
+        fun copy(file: File) {
+            io.execute {
+                try {
+                    contentResolver.openOutputStream(destination, "w")?.use { out ->
+                        file.inputStream().use { it.copyTo(out) }
+                    } ?: error("تعذر فتح وجهة الحفظ")
+                    runOnUiThread {
+                        publishing = false; publish.isEnabled = true
+                        progress.visibility = View.GONE; status.text = "تم حفظ النسخة"
+                    }
+                } catch (e: Exception) {
+                    recoverPublish("تعذر حفظ النسخة: " + (e.message ?: "خطأ في الملف"))
+                } finally { file.delete() }
+            }
+        }
+        if (mediaKind == "video") exportTrimmedVideo(source) { copy(it) }
+        else {
+            val tone = pendingSaveTone ?: StudioTone(0f, 0f)
+            io.execute {
+                try { copy(StudioEnhancer.exportImage(this, source, tone)) }
+                catch (e: Exception) { recoverPublish("تعذر تجهيز الصورة: " + (e.message ?: "خطأ")) }
+            }
+        }
     }
 
     private fun prepareImage(uri: Uri) {
@@ -340,6 +418,7 @@ class PostStudioActivity : Activity() {
 
     private fun clearMedia() {
         if (publishing) return
+        studioTone = null; pendingSaveTone = null; image?.colorFilter = null
         mediaUri = null; mediaKind = "image"; durationMs = 0; trimStartMs = 0; trimEndMs = 0
         image?.setImageDrawable(null); image?.visibility = View.GONE
         video?.stopPlayback(); video?.visibility = View.GONE
@@ -363,7 +442,15 @@ class PostStudioActivity : Activity() {
         publishing = true; publish.isEnabled = false; publish.text = "جاري التجهيز…"
         progress.visibility = View.VISIBLE
         status.text = "جاري تجهيز المنشور…"
-        if (uri != null && mediaKind == "video" && (trimStartMs > 0 || trimEndMs < durationMs)) {
+        if (uri != null && mediaKind == "image" && studioTone != null) {
+            val tone = studioTone!!
+            io.execute {
+                try {
+                    val file = StudioEnhancer.exportImage(this, uri, tone)
+                    runOnUiThread { startUpload(user.uid, message, file, null) }
+                } catch (e: Exception) { recoverPublish("تعذر تحسين الصورة: " + (e.message ?: "خطأ")) }
+            }
+        } else if (uri != null && mediaKind == "video" && (studioTone != null || trimStartMs > 0 || trimEndMs < durationMs)) {
             exportTrimmedVideo(uri) { file -> startUpload(user.uid, message, file, null) }
         } else startUpload(user.uid, message, null, uri)
     }
@@ -376,7 +463,7 @@ class PostStudioActivity : Activity() {
                     .setStartPositionMs(trimStartMs.toLong())
                     .setEndPositionMs(trimEndMs.toLong()).build()
             ).build()
-            val edited = EditedMediaItem.Builder(item).build()
+            val edited = EditedMediaItem.Builder(item).setEffects(StudioEnhancer.effects(studioTone)).build()
             val sequence = EditedMediaItemSequence.withAudioAndVideoFrom(listOf(edited))
             val composition = Composition.Builder(sequence).build()
             val output = File(cacheDir, "dooshat_post_" + System.currentTimeMillis() + ".mp4")
@@ -409,7 +496,7 @@ class PostStudioActivity : Activity() {
             try {
                 runOnUiThread { status.text = "جاري رفع الوسائط إلى التخزين…" }
                 val mediaUrl = when {
-                    file != null -> uploadFile(file, "video")
+                    file != null -> uploadFile(file, mediaKind, if (mediaKind == "image") "image/png" else "video/mp4")
                     uri != null && mediaKind == "image" -> uploadUri(uri, "image")
                     uri != null -> uploadUri(uri, "video")
                     else -> null
@@ -456,7 +543,7 @@ class PostStudioActivity : Activity() {
                     }
             } catch (e: Exception) {
                 recoverPublish("فشل رفع الوسائط: " + (e.localizedMessage ?: "خطأ اتصال"))
-            }
+            } finally { if (mediaKind == "image") file?.delete() }
         }
     }
 

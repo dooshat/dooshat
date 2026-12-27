@@ -1,0 +1,39 @@
+name: Build DOOSHAT Android
+
+on:
+  push:
+    branches: ["studio-intelligent-tools"]
+  pull_request:
+    branches: ["main"]
+    paths:
+      - "app/**"
+      - ".github/workflows/studio-tools-check.yml"
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Use installed Android SDK
+        run: |
+          if [ ! -d "$ANDROID_HOME/platforms/android-35" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          fi
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Build debug app
+        run: gradle :app:assembleDebug
+      - name: Prepare APK
+        run: |
+          mkdir -p artifacts
+          cp app/build/outputs/apk/debug/app-debug.apk artifacts/DOOSHAT-1.10.77-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DOOSHAT-1.10.77-new-version
+          path: artifacts/DOOSHAT-1.10.77-debug.apk
+          if-no-files-found: error
