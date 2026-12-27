@@ -8088,11 +8088,7 @@ class MainActivity : Activity() {
     }
 
     private fun applyDooshatLetterSpans(text: Spannable) {
-        text.getSpans(0, text.length, DooshatLogoLetterSpan::class.java).forEach { text.removeSpan(it) }
-        Regex("[Dd]").findAll(text).forEach { match ->
-            text.setSpan(DooshatLogoLetterSpan(dooshatSymbolTypeface), match.range.first, match.range.first + 1,
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
+        DooshatBranding.style(text, dooshatSymbolTypeface)
     }
 
     private fun applyBrandAccent(view: View) {
