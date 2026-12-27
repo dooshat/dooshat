@@ -1,7 +1,7 @@
 import http from "node:http";
 import {readFile} from "node:fs/promises";
 const root=new URL("./",import.meta.url);
-const types={"index.html":"text/html; charset=utf-8","styles.css":"text/css","app.js":"text/javascript","calls.js":"text/javascript","auth-ui.js":"text/javascript","terms.js":"text/javascript","brand.js":"text/javascript","firebase-config.js":"text/javascript","sw.js":"text/javascript","manifest.webmanifest":"application/manifest+json","icon.svg":"image/svg+xml","dooshat-logo-black.png":"image/png","dooshat-logo-white.png":"image/png","DOOSHAT-Symbol.ttf":"font/ttf"};
+const types={"index.html":"text/html; charset=utf-8","styles.css":"text/css","app.js":"text/javascript","calls.js":"text/javascript","auth-ui.js":"text/javascript","terms.js":"text/javascript","studio.js":"text/javascript","brand.js":"text/javascript","firebase-config.js":"text/javascript","sw.js":"text/javascript","manifest.webmanifest":"application/manifest+json","icon.svg":"image/svg+xml","dooshat-logo-black.png":"image/png","dooshat-logo-white.png":"image/png","DOOSHAT-Symbol.ttf":"font/ttf"};
 http.createServer(async(req,res)=>{
  const path=new URL(req.url,"http://localhost").pathname;
  const name=path==="/"?"index.html":path.slice(1);

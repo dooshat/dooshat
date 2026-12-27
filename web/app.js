@@ -4,12 +4,21 @@ import {getFirestore,collection,doc,getDoc,getDocs,query,where,orderBy,limit,onS
 import {firebaseConfig} from "./firebase-config.js";
 import {createCalls} from "./calls.js";
 import {createAuthUI} from "./auth-ui.js";
+import {editMedia} from "./studio.js";
 
 const app=initializeApp(firebaseConfig), auth=getAuth(app), db=getFirestore(app);
 const authUI=createAuthUI(auth,db);
 const el=id=>document.getElementById(id);
 let user=null, profile={}, unsubscribe=null, page="";
 let notificationStop=null,friendIds=new Set();
+let cleanups=[];
+const editedFiles=new WeakMap();
+const savedTheme=localStorage.getItem("dooshat-theme");
+if(savedTheme)document.documentElement.dataset.theme=savedTheme;
+el("themeToggle").onclick=()=>{
+ const dark=document.documentElement.dataset.theme?document.documentElement.dataset.theme==="dark":matchMedia("(prefers-color-scheme:dark)").matches;
+ const theme=dark?"light":"dark";document.documentElement.dataset.theme=theme;localStorage.setItem("dooshat-theme",theme);
+};
 const calls=createCalls(db,()=>user,fail);
 if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(fail));
 const notificationEndpoint="https://script.google.com/macros/s/AKfycby_Y7OsvHr0f1Vv7EPE6LNQn8dcCL6uc2rUS7zk2fApVY197QluFVAflGF315bMTmNAfw/exec";
@@ -24,7 +33,7 @@ async function notifyEvent(event){
 function node(tag,text){const n=document.createElement(tag); if(text!=null)n.textContent=text;return n;}
 function button(label,fn){const b=node("button",label);b.onclick=()=>Promise.resolve().then(fn).catch(fail);return b;}
 function fail(e){el("error").textContent=e.message||String(e);}
-function clear(){if(unsubscribe)unsubscribe();unsubscribe=null;el("view").replaceChildren();el("error").textContent="";}
+function clear(){if(unsubscribe)unsubscribe();unsubscribe=null;for(const stop of cleanups)stop();cleanups=[];el("view").replaceChildren();el("error").textContent="";}
 function watch(q,render){unsubscribe=onSnapshot(q,s=>render(s.docs),fail);}
 function labelTime(v){return v?.toDate? v.toDate().toLocaleString("ar-EG"):"";}
 function panel(){const p=node("section");p.className="panel";el("view").append(p);return p;}
@@ -62,13 +71,14 @@ function voiceControl(onFile){
  const b=node("button","تسجيل صوتي");
  b.onclick=async()=>{try{
   if(recorder?.state==="recording"){recorder.stop();return;}
-  stream=await navigator.mediaDevices.getUserMedia({audio:true});chunks=[];
+  stream=await navigator.mediaDevices.getUserMedia({audio:true});if(!b.isConnected){stream.getTracks().forEach(t=>t.stop());return;}chunks=[];
   const type=["audio/mp4","audio/webm;codecs=opus","audio/webm"].find(t=>MediaRecorder.isTypeSupported(t));
   recorder=new MediaRecorder(stream,type?{mimeType:type}:undefined);
   recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
   recorder.onstop=()=>{stream.getTracks().forEach(t=>t.stop());const blob=new Blob(chunks,{type:recorder.mimeType});onFile(new File([blob],"voice", {type:blob.type}));b.textContent="تسجيل صوتي جديد";};
   recorder.start();b.textContent="إيقاف التسجيل";
  }catch(e){stream?.getTracks().forEach(t=>t.stop());fail(e);}};
+ cleanups.push(()=>{if(recorder?.state==="recording"){recorder.onstop=null;recorder.stop();}stream?.getTracks().forEach(t=>t.stop());});
  return b;
 }
 function media(url,type){
@@ -84,7 +94,15 @@ async function upload(file){
  const r=await fetch("https://api.cloudinary.com/v1_1/udivymfz/"+kind+"/upload",{method:"POST",body});
  const data=await r.json();if(!r.ok||!data.secure_url)throw Error("تعذر رفع الوسائط");return data.secure_url;
 }
-function fileInput(){const f=node("input");f.type="file";f.accept="image/*,video/*";return f;}
+function fileInput(){const f=node("input");f.type="file";f.accept="image/*,video/*";f.onchange=()=>editedFiles.delete(f);return f;}
+function mediaTools(input){
+ const row=node("div"),status=node("small","");
+ input.addEventListener("change",()=>status.textContent="");
+ row.append(button("تحرير الصورة أو الفيديو",async()=>{
+  const file=await editMedia(editedFiles.get(input)||input.files[0]);
+  if(file){editedFiles.set(input,file);status.textContent="تم تجهيز النسخة المعدلة.";}
+ }),status);return row;
+}
 function visibility(){const s=node("select");for(const [v,t] of [["public","عام"],["friends","الأصدقاء"],["private","أنا فقط"]]){const o=node("option",t);o.value=v;s.append(o);}return s;}
 function storyCard(d){
  const p=d.data(),a=node("article");a.append(node("b",p.authorName||"قصة"),media(p.mediaUrl,p.mediaType),node("p",p.caption||""),button("عرض القصة",()=>viewStory(d)));
@@ -118,9 +136,9 @@ function extraPage(next){
  }else if(next==="stories"){
   const p=panel(),f=fileInput(),caption=node("textarea"),overlay=node("input"),color=node("input"),vis=visibility();
   caption.placeholder="وصف القصة";overlay.placeholder="نص فوق القصة";color.type="color";color.value="#ffffff";
-  p.append(node("h2","إنشاء قصة"),f,caption,overlay,color,vis,button("نشر القصة",async()=>{
-   if(!f.files[0])throw Error("اختر صورة أو فيديو");
-   const file=f.files[0],url=await upload(file);
+  p.append(node("h2","إنشاء قصة"),f,mediaTools(f),caption,overlay,color,vis,button("نشر القصة",async()=>{
+   const file=editedFiles.get(f)||f.files[0];if(!file)throw Error("اختر صورة أو فيديو");
+   const url=await upload(file);
    await addDoc(collection(db,"stories"),{ownerUid:user.uid,authorName:profile.displayName||"DOOSHAT",mediaUrl:url,mediaType:file.type.startsWith("video/")?"video":"image",caption:caption.value,overlayText:overlay.value,overlayColor:color.value,overlayX:0.5,overlayY:0.5,visibility:vis.value,durationMs:10000,createdAt:serverTimestamp(),expiresAt:Timestamp.fromMillis(Date.now()+12*3600000)});go("stories");
   }));
   const list=node("div");el("view").append(list);
@@ -224,11 +242,11 @@ function go(next){
    if(page!=="feed"||!notices.isConnected)return;
    for(const d of s.docs){const a=d.data();if(a.active){const card=node("article");card.className="announcement";card.append(node("b",a.title||"إعلان دوشات"),node("p",a.message||""));notices.append(card);}}
   }).catch(fail);
-  const box=panel(), input=node("textarea"),f=fileInput(),vis=visibility();input.placeholder="بتفكر في إيه؟";box.append(input,f,vis,button("نشر",async()=>{
-   const content=input.value.trim(),file=f.files[0];if(!content&&!file)return;
+  const box=panel(), input=node("textarea"),f=fileInput(),vis=visibility();input.placeholder="بتفكر في إيه؟";box.append(input,f,mediaTools(f),vis,button("نشر",async()=>{
+   const content=input.value.trim(),file=editedFiles.get(f)||f.files[0];if(!content&&!file)return;
    const data={ownerUid:user.uid,authorName:profile.displayName||"مستخدم DOOSHAT",content,visibility:profile.privateAccount&&vis.value==="public"?"friends":vis.value,createdAt:serverTimestamp()};
    if(file){data.mediaUrl=await upload(file);data.mediaType=file.type.startsWith("video/")?"video":"image";if(data.mediaType==="image")data.imageUrl=data.mediaUrl;}
-   await addDoc(collection(db,"posts"),data);input.value="";f.value="";
+   await addDoc(collection(db,"posts"),data);input.value="";f.value="";editedFiles.delete(f);
   }));
   const list=node("div");el("view").append(list);
   watch(query(collection(db,"posts"),orderBy("createdAt","desc"),limit(100)),docs=>{
@@ -267,20 +285,39 @@ function go(next){
 function openChat(id,chat){
  clear();el("view").append(button("رجوع للمحادثات",()=>go("chats")));
  const peer=chat.participantUids?.find(x=>x!==user.uid);
- const list=node("div"),input=node("textarea"),file=node("input");file.type="file";input.placeholder="اكتب رسالة";
+ const list=node("div"),input=node("textarea"),file=node("input");list.className="chat-list";file.type="file";input.placeholder="اكتب رسالة";
+ const wallKey="dooshat-wallpaper-"+user.uid+"-"+id,wall=node("input");wall.type="file";wall.accept="image/*";wall.hidden=true;
+ function applyWall(){const url=localStorage.getItem(wallKey);list.style.backgroundImage=url?'url("'+url+'")':"";}
+ applyWall();wall.onchange=async()=>{try{const f=wall.files[0];if(!f)return;if(f.size>500000)throw Error("اختر صورة أصغر من 500 كيلوبايت");
+  const bytes=await readFile(f);localStorage.setItem(wallKey,"data:"+f.type+";base64,"+bytes);applyWall();
+ }catch(e){fail(e);}};
+ async function sendData(data,preview){
+  if(!peer)return;
+  await setDoc(doc(db,"chats",id),{participantUids:chat.participantUids,lastMessage:preview,lastMessageAt:serverTimestamp(),lastSenderUid:user.uid},{merge:true});
+  const sent=await addDoc(collection(db,"chats",id,"messages"),{senderUid:user.uid,recipientUid:peer,createdAt:serverTimestamp(),deliveredTo:[],readBy:[],...data});
+  await notifyEvent({chatId:id,messageId:sent.id});
+ }
+ el("view").append(button("خلفية المحادثة",()=>wall.click()),wall,button("إزالة الخلفية",()=>{localStorage.removeItem(wallKey);applyWall();}),
+  button("مشاركة الموقع",async()=>{
+   if(!navigator.geolocation)throw Error("الموقع غير متاح");
+   const pos=await new Promise((r,j)=>navigator.geolocation.getCurrentPosition(r,j));
+   await sendData({mediaType:"location",text:"موقع",latitude:pos.coords.latitude,longitude:pos.coords.longitude},"موقع");
+  }),button("مشاركة جهة اتصال",async()=>{
+   const contactName=prompt("اسم جهة الاتصال");if(!contactName?.trim())return;
+   const contactPhone=prompt("رقم الهاتف");if(!contactPhone?.trim())return;
+   await sendData({mediaType:"contact",text:"جهة اتصال",contactName:contactName.trim().slice(0,100),contactPhone:contactPhone.trim().slice(0,40)},"جهة اتصال");
+  }));
  let voiceFile=null;const voiceStatus=node("small","");
  el("view").append(button("مكالمة صوتية",()=>calls.start(peer)),list,input,file,voiceControl(f=>{voiceFile=f;file.value="";voiceStatus.textContent="التسجيل جاهز للإرسال";}),voiceStatus,button("إرسال",async()=>{
   const text=input.value.trim(),f=voiceFile||file.files[0];if((!text&&!f)||!peer)return;
-  const data={senderUid:user.uid,recipientUid:peer,text,createdAt:serverTimestamp(),deliveredTo:[],readBy:[]};
+  const data={text};
   let preview=text;
   if(f){if(f.size>650000)throw Error("المرفق أكبر من الحجم المتاح للمحادثة");const bytes=await readFile(f);
    if(f.type.startsWith("image/")){data.mediaType="image";data.imageData=bytes;preview="صورة";}
    else if(f.type.startsWith("audio/")){data.mediaType="audio";data.audioData=bytes;data.mimeType=f.type;preview="رسالة صوتية";}
    else{data.mediaType="file";data.fileData=bytes;data.fileName=f.name;data.mimeType=f.type||"application/octet-stream";preview="ملف";}
   }
-  await setDoc(doc(db,"chats",id),{participantUids:chat.participantUids,lastMessage:preview,lastMessageAt:serverTimestamp(),lastSenderUid:user.uid},{merge:true});
-  const sent=await addDoc(collection(db,"chats",id,"messages"),data);input.value="";file.value="";voiceFile=null;voiceStatus.textContent="";
-  await notifyEvent({chatId:id,messageId:sent.id});
+  await sendData(data,preview);input.value="";file.value="";voiceFile=null;voiceStatus.textContent="";
  }));
  watch(query(collection(db,"chats",id,"messages"),orderBy("createdAt","asc"),limit(100)),docs=>{
   list.replaceChildren();for(const d of docs){const p=d.data();if(p.deletedFor?.includes(user.uid)&&!p.deleted)continue;
