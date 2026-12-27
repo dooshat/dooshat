@@ -1,3 +1,81 @@
 <!doctype html>
-<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f3f9ff"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><title>DOOSHAT</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="dooshat-logo-black.png"><link rel="stylesheet" href="styles.css"><style>.brand-doo{color:#e32636!important;font-weight:inherit}</style><script defer src="brand.js"></script></head>
-<body><header><a class="brand" href="./"><picture><source media="(prefers-color-scheme:dark)" srcset="dooshat-logo-white.png"><img src="dooshat-logo-black.png" alt=""></picture><strong class="brand-word">DOOSHAT</strong></a><div class="header-actions"><a href="https://dooshat.github.io/dooshat/admin/">مركز الإدارة</a><button id="logout" hidden>خروج</button></div></header><main><section id="welcome"><div><p class="eyebrow">عالمك الاجتماعي في مكان واحد</p><h1>خليك قريب مع <bdi class="brand-word">DOOSHAT</bdi></h1><p>تابع منشورات أصدقائك، شارك قصصك واتكلم مع مجتمعك من المتصفح.</p><button id="login">المتابعة باستخدام Google</button></div><div class="orbit-brand" aria-label="شعار DOOSHAT المتحرك"><picture><source media="(prefers-color-scheme:dark)" srcset="dooshat-logo-white.png"><img src="dooshat-logo-black.png" alt="DOOSHAT"></picture><span class="orbit-track"></span><span class="orbit-rotation"><span class="orbit-planet"></span></span></div></section><section id="workspace" hidden><nav id="tabs" aria-label="أقسام التطبيق"><button data-page="feed">الرئيسية</button><button data-page="chats">المحادثات</button><button data-page="notifications">الإشعارات</button><button data-page="profile">حسابي</button></nav><p id="status" role="status"></p><div id="view"></div></section><p id="error" role="alert"></p></main><script type="module" src="app.js"></script></body></html>
+<html lang="ar" dir="rtl">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+ <meta name="theme-color" content="#f3f9ff">
+ <meta name="mobile-web-app-capable" content="yes">
+ <meta name="apple-mobile-web-app-capable" content="yes">
+ <title>DOOSHAT | مجتمعك</title>
+ <link rel="manifest" href="manifest.webmanifest">
+ <link rel="icon" href="dooshat-logo-black.png">
+ <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+ <header>
+  <a class="wordmark" href="./" aria-label="DOOSHAT">
+   <span class="wordmark-text" dir="ltr"><span>DOO</span>SHAT</span>
+   <picture><source media="(prefers-color-scheme:dark)" srcset="dooshat-logo-white.png"><img src="dooshat-logo-black.png" alt=""></picture>
+  </a>
+  <div class="header-actions" id="headerActions" hidden>
+   <a href="https://dooshat.github.io/dooshat/admin/">مركز الإدارة</a>
+   <button id="logout">خروج</button>
+  </div>
+ </header>
+ <main>
+  <section id="welcome" class="auth-layout">
+   <div class="auth-intro">
+    <p class="eyebrow">عالمك الاجتماعي في مكان واحد</p>
+    <h1>خليك قريب من مجتمعك</h1>
+    <p>منشورات وقصص ومحادثات ومكالمات، كلها في دوشات.</p>
+    <div class="orbit-brand" aria-label="شعار دوشات المتحرك">
+     <picture><source media="(prefers-color-scheme:dark)" srcset="dooshat-logo-white.png"><img src="dooshat-logo-black.png" alt="DOOSHAT"></picture>
+     <span class="orbit-track"></span><span class="orbit-rotation"><span class="orbit-planet"></span></span>
+    </div>
+   </div>
+   <div class="auth-card">
+    <div class="auth-tabs" id="authTabs">
+     <button type="button" data-auth-mode="login" aria-current="true">تسجيل الدخول</button>
+     <button type="button" data-auth-mode="signup">إنشاء حساب</button>
+    </div>
+    <h2 id="authTitle">تسجيل الدخول</h2>
+    <form id="authForm">
+     <label for="email">البريد الإلكتروني</label>
+     <input id="email" type="email" autocomplete="email" required dir="ltr">
+     <div id="passwordFields">
+      <label for="password">كلمة المرور</label>
+      <input id="password" type="password" autocomplete="current-password" required dir="ltr">
+      <div id="confirmField" hidden>
+       <label for="confirmPassword">تأكيد كلمة المرور</label>
+       <input id="confirmPassword" type="password" autocomplete="new-password" dir="ltr">
+      </div>
+     </div>
+     <button class="primary" id="submitAuth" type="submit">دخول</button>
+    </form>
+    <button type="button" class="text-button" id="forgot">نسيت كلمة المرور؟</button>
+    <div class="divider"><span>أو</span></div>
+    <button type="button" class="google-button" id="googleLogin">
+     <svg width="21" height="21" viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M43.6 24.5c0-1.5-.1-2.8-.4-4.2H24v7.9h11.1a9.5 9.5 0 0 1-4.1 6.2v5.1h6.6c3.9-3.6 6-8.6 6-15z"/><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.9L31 34c-1.8 1.2-4.2 2-7 2-5.4 0-10-3.7-11.6-8.7H5.6v5.3A20.4 20.4 0 0 0 24 44z"/><path fill="#FBBC05" d="M12.4 27.3a12 12 0 0 1 0-6.6v-5.3H5.6a20.2 20.2 0 0 0 0 17.2z"/><path fill="#EA4335" d="M24 12c3 0 5.7 1 7.8 3.1l5.9-5.9A19.4 19.4 0 0 0 24 4 20.4 20.4 0 0 0 5.6 15.4l6.8 5.3C14 15.7 18.6 12 24 12z"/></svg>
+     المتابعة باستخدام Google
+    </button>
+    <p id="authMessage" role="status" aria-live="polite"></p>
+   </div>
+  </section>
+  <section id="accountSetup" class="setup-card" hidden></section>
+  <section id="workspace" hidden>
+   <nav id="tabs" aria-label="أقسام التطبيق">
+    <button data-page="feed">الرئيسية</button><button data-page="watch">الفيديوهات</button>
+    <button data-page="chats">المحادثات</button><button data-page="notifications">الإشعارات</button>
+    <button data-page="stories">القصص</button><button data-page="people">الأصدقاء</button>
+    <button data-page="groups">المجموعات</button><button data-page="profile">حسابي</button>
+    <button data-page="support">المساعدة والدعم</button>
+   </nav>
+   <p id="status" role="status"></p><div id="view"></div>
+   <aside id="rightRail" aria-label="اختصارات المجتمع"></aside>
+  </section>
+  <p id="error" role="alert"></p>
+ </main>
+ <footer class="site-footer"><a href="https://dooshat.github.io/dooshat/about.html">عن دوشات وتحميل التطبيق</a></footer>
+ <script type="module" src="app.js"></script>
+</body>
+</html>

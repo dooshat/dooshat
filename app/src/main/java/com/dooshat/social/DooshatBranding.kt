@@ -41,6 +41,26 @@ internal object DooshatBranding {
             canvas.drawText("\uE000", x, baseline, symbol)
         }
     }
+    private class TrailingBrandSpan(private val logoTypeface: Typeface) : ReplacementSpan() {
+        private fun logoPaint(base: Paint) = Paint(base).apply {
+            typeface = logoTypeface
+            textSize = base.textSize * 0.72f
+        }
+        override fun getSize(paint: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int {
+            val symbol = logoPaint(paint)
+            return ceil((paint.measureText(text.subSequence(start, end).toString()) +
+                paint.textSize * 0.12f + symbol.measureText("\uE000")).toDouble()).toInt()
+        }
+        override fun draw(canvas: Canvas, text: CharSequence, start: Int, end: Int, x: Float, top: Int, y: Int, bottom: Int, paint: Paint) {
+            val letter = text.subSequence(start, end).toString()
+            val symbol = logoPaint(paint)
+            val baseMetrics = paint.fontMetrics
+            val logoMetrics = symbol.fontMetrics
+            val baseline = y + ((baseMetrics.ascent + baseMetrics.descent) - (logoMetrics.ascent + logoMetrics.descent)) * 0.5f
+            canvas.drawText(letter, x, y.toFloat(), paint)
+            canvas.drawText("\uE000", x + paint.measureText(letter) + paint.textSize * 0.12f, baseline, symbol)
+        }
+    }
     private val attachedInputs = WeakHashMap<EditText, Boolean>()
     fun apply(root: View, context: Context) {
         val logoTypeface = Typeface.createFromAsset(context.assets, "fonts/DOOSHAT-Symbol.ttf")
@@ -68,8 +88,14 @@ internal object DooshatBranding {
     }
     private fun style(text: Spannable, logoTypeface: Typeface) {
         text.getSpans(0, text.length, LogoDSpan::class.java).forEach { text.removeSpan(it) }
+        text.getSpans(0, text.length, TrailingBrandSpan::class.java).forEach { text.removeSpan(it) }
+        val brands = Regex("DOOSHAT", RegexOption.IGNORE_CASE).findAll(text).toList()
         Regex("[Dd]").findAll(text).forEach { match ->
-            text.setSpan(LogoDSpan(logoTypeface), match.range.first, match.range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (brands.none { match.range.first in it.range })
+                text.setSpan(LogoDSpan(logoTypeface), match.range.first, match.range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        brands.forEach { match ->
+            text.setSpan(TrailingBrandSpan(logoTypeface), match.range.last, match.range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
     }
 }

@@ -5,6 +5,7 @@ on:
     branches: ["main"]
     paths:
       - "index.html"
+      - "about.html"
       - "admin/**"
       - "ios/**"
       - "web/**"

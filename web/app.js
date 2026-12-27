@@ -1,10 +1,12 @@
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import {getFirestore,collection,doc,getDoc,getDocs,query,where,orderBy,limit,onSnapshot,addDoc,setDoc,updateDoc,deleteDoc,deleteField,arrayUnion,serverTimestamp,Timestamp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import {getAuth,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {getFirestore,collection,doc,getDoc,getDocs,query,where,orderBy,limit,onSnapshot,addDoc,setDoc,updateDoc,deleteDoc,deleteField,arrayUnion,arrayRemove,serverTimestamp,Timestamp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import {firebaseConfig} from "./firebase-config.js";
 import {createCalls} from "./calls.js";
+import {createAuthUI} from "./auth-ui.js";
 
 const app=initializeApp(firebaseConfig), auth=getAuth(app), db=getFirestore(app);
+const authUI=createAuthUI(auth,db);
 const el=id=>document.getElementById(id);
 let user=null, profile={}, unsubscribe=null, page="";
 let notificationStop=null,friendIds=new Set();
@@ -26,6 +28,17 @@ function clear(){if(unsubscribe)unsubscribe();unsubscribe=null;el("view").replac
 function watch(q,render){unsubscribe=onSnapshot(q,s=>render(s.docs),fail);}
 function labelTime(v){return v?.toDate? v.toDate().toLocaleString("ar-EG"):"";}
 function panel(){const p=node("section");p.className="panel";el("view").append(p);return p;}
+function reactToPost(id){
+ const dialog=node("dialog"),title=node("h3","اختر تفاعلك");dialog.append(title);
+ const choices=[["like","👍"],["love","❤️"],["haha","😂"],["wow","😮"],["sad","😢"],["angry","😡"]];
+ for(const [reaction,emoji] of choices){const b=button(emoji,async()=>{
+  const ref=doc(db,"posts",id,"likes",user.uid);
+  await setDoc(ref,{uid:user.uid,reaction,createdAt:serverTimestamp()});dialog.close();dialog.remove();
+  await notifyEvent({action:"post_event",postId:id,eventType:"post_reaction",itemId:user.uid});
+ });b.setAttribute("aria-label",reaction);dialog.append(b);}
+ dialog.append(button("إلغاء التفاعل",async()=>{await deleteDoc(doc(db,"posts",id,"likes",user.uid));dialog.close();dialog.remove();}));
+ dialog.addEventListener("close",()=>dialog.remove());document.body.append(dialog);dialog.showModal();
+}
 async function loadFriends(uid){
  const snaps=await Promise.all(["senderUid","recipientUid"].map(k=>getDocs(query(collection(db,"friendRequests"),where(k,"==",uid),where("status","==","accepted")))));
  return new Set(snaps.flatMap(s=>s.docs.map(d=>d.data().senderUid===uid?d.data().recipientUid:d.data().senderUid)));
@@ -83,7 +96,26 @@ function viewStory(d){
  if(p.ownerUid===user.uid)a.append(button("حذف القصة",async()=>{if(confirm("حذف القصة؟")){await deleteDoc(d.ref);go("stories");}}));
 }
 function extraPage(next){
- if(next==="stories"){
+ if(next==="support"){
+  const p=panel(),subject=node("input"),body=node("textarea"),status=node("p");
+  subject.placeholder="عنوان المشكلة";body.placeholder="اكتب تفاصيل المشكلة";
+  p.append(node("h2","مركز المساعدة"),subject,body,button("إرسال طلب الدعم",async()=>{
+   if(subject.value.trim().length<3||body.value.trim().length<5)throw Error("اكتب عنوانًا وتفاصيل للطلب");
+   await addDoc(collection(db,"supportTickets"),{userUid:user.uid,userName:profile.displayName||"مستخدم DOOSHAT",email:user.email||"",subject:subject.value.trim(),message:body.value.trim(),status:"new",createdAt:serverTimestamp(),appVersion:"web"});
+   subject.value="";body.value="";status.textContent="تم إرسال طلب الدعم";
+  }),status);
+  const list=node("div");el("view").append(list);
+  watch(query(collection(db,"supportTickets"),where("userUid","==",user.uid)),docs=>{
+   list.replaceChildren();for(const d of docs){const t=d.data(),a=node("article");a.append(node("b",t.subject||"طلب دعم"),node("p",t.message||""),node("small",t.status||"new"));if(t.adminReply)a.append(node("p","رد الإدارة: "+t.adminReply));list.append(a);}
+  });
+ }else if(next==="watch"){
+  const list=node("div");el("view").append(node("h2","الفيديوهات"),list);
+  watch(query(collection(db,"posts"),where("mediaType","==","video"),orderBy("createdAt","desc"),limit(50)),docs=>{
+   list.replaceChildren();for(const d of docs){const p=d.data();if(p.ownerUid!==user.uid&&p.visibility!=="public"&&!(p.visibility==="friends"&&friendIds.has(p.ownerUid)))continue;
+    const card=node("article");card.append(node("b",p.authorName||"DOOSHAT"),media(p.mediaUrl||p.videoUrl,"video"),node("p",p.content||""),button("التعليقات",()=>comments(d.id)));list.append(card);
+   }if(!list.childElementCount)list.append(node("p","لا توجد فيديوهات للعرض."));
+  });
+ }else if(next==="stories"){
   const p=panel(),f=fileInput(),caption=node("textarea"),overlay=node("input"),color=node("input"),vis=visibility();
   caption.placeholder="وصف القصة";overlay.placeholder="نص فوق القصة";color.type="color";color.value="#ffffff";
   p.append(node("h2","إنشاء قصة"),f,caption,overlay,color,vis,button("نشر القصة",async()=>{
@@ -149,17 +181,49 @@ async function createGroup(){
  p.append(button("إنشاء",async()=>{if(name.value.trim().length<2||!selected.size)throw Error("اكتب الاسم واختر صديقًا");await addDoc(collection(db,"groups"),{name:name.value.trim(),memberUids:[user.uid,...selected],createdBy:user.uid,createdAt:serverTimestamp()});go("groups");}));
 }
 function groupChat(d){
- clear();el("view").append(button("رجوع",()=>go("groups")),node("h2",d.data().name));
+ clear();el("view").append(button("رجوع",()=>go("groups")),node("h2",d.data().name),button("إعدادات المجموعة",()=>groupSettings(d.id)));
  const list=node("div"),input=node("textarea");el("view").append(list,input,button("إرسال",async()=>{
   if(!input.value.trim())return;await addDoc(collection(db,"groups",d.id,"messages"),{senderUid:user.uid,text:input.value.trim(),createdAt:serverTimestamp()});input.value="";
  }));
  watch(query(collection(db,"groups",d.id,"messages"),orderBy("createdAt","asc"),limit(100)),docs=>{list.replaceChildren();for(const m of docs)list.append(node("article",m.data().text||"مرفق"));});
 }
+async function groupSettings(id){
+ clear();const snap=await getDoc(doc(db,"groups",id));if(!snap.exists())throw Error("المجموعة غير موجودة");
+ const g=snap.data(),p=panel(),members=g.memberUids||[];
+ p.append(button("رجوع",()=>groupChat(snap)),node("h2",g.name||"المجموعة"),node("h3","الأعضاء"));
+ for(const uid of members){const u=await getDoc(doc(db,"users",uid)),row=node("p",u.data()?.displayName||uid);
+  if(g.createdBy===user.uid&&uid!==user.uid&&members.length>2)row.append(button("إزالة",async()=>{
+   if(confirm("إزالة العضو؟")){await updateDoc(snap.ref,{memberUids:arrayRemove(uid)});await groupSettings(id);}
+  }));p.append(row);
+ }
+ if(g.createdBy===user.uid){
+  const name=node("input");name.value=g.name||"";p.append(name,button("حفظ اسم المجموعة",async()=>{
+   if(name.value.trim().length<2)throw Error("اكتب اسم المجموعة");await updateDoc(snap.ref,{name:name.value.trim()});
+  }));
+  const ids=await loadFriends(user.uid);for(const uid of ids){if(members.includes(uid))continue;const u=await getDoc(doc(db,"users",uid));
+   p.append(button("إضافة "+(u.data()?.displayName||uid),async()=>{
+    if(members.length>=50)throw Error("المجموعة ممتلئة");await updateDoc(snap.ref,{memberUids:arrayUnion(uid)});await groupSettings(id);
+   }));
+  }
+ }
+ p.append(button("مغادرة المجموعة",async()=>{
+  if(members.length<=2)throw Error("أضف عضوًا آخر أولًا");
+  if(confirm("مغادرة المجموعة؟")){await updateDoc(snap.ref,{memberUids:arrayRemove(user.uid)});go("groups");}
+ }));
+}
 function go(next){
  clear();page=next;
  document.querySelectorAll("[data-page]").forEach(b=>b.setAttribute("aria-current",String(b.dataset.page===next)));
  if(!user)return;
+ const rail=el("rightRail");rail.replaceChildren(node("h3","اختصارات"),button("قائمة الأصدقاء",()=>friendsList()),button("رسائل جديدة",()=>go("chats")),button("إنشاء قصة",()=>go("stories")));
+ if(profile.displayName)rail.prepend(node("b",profile.displayName));
  if(next==="feed"){
+  const stories=panel();stories.classList.add("story-shortcut");stories.append(button("القصص",()=>go("stories")));
+  const notices=node("div");el("view").append(notices);
+  getDocs(query(collection(db,"adminAnnouncements"),orderBy("createdAt","desc"),limit(20))).then(s=>{
+   if(page!=="feed"||!notices.isConnected)return;
+   for(const d of s.docs){const a=d.data();if(a.active){const card=node("article");card.className="announcement";card.append(node("b",a.title||"إعلان دوشات"),node("p",a.message||""));notices.append(card);}}
+  }).catch(fail);
   const box=panel(), input=node("textarea"),f=fileInput(),vis=visibility();input.placeholder="بتفكر في إيه؟";box.append(input,f,vis,button("نشر",async()=>{
    const content=input.value.trim(),file=f.files[0];if(!content&&!file)return;
    const data={ownerUid:user.uid,authorName:profile.displayName||"مستخدم DOOSHAT",content,visibility:profile.privateAccount&&vis.value==="public"?"friends":vis.value,createdAt:serverTimestamp()};
@@ -172,9 +236,11 @@ function go(next){
     const card=node("article");card.append(node("b",p.authorName||"DOOSHAT"),node("small",labelTime(p.createdAt)),node("p",p.content||""));
     if(p.mediaUrl||p.imageUrl)card.append(media(p.mediaUrl||p.imageUrl,p.mediaType));
     else if(typeof p.imageData==="string"&&p.imageData.startsWith("data:image/")){const img=node("img");img.src=p.imageData;img.alt="صورة المنشور";card.append(img);}
-    card.append(button("إعجاب",async()=>{const ref=doc(db,"posts",d.id,"likes",user.uid);if((await getDoc(ref)).exists())await deleteDoc(ref);else{
-     await setDoc(ref,{uid:user.uid,createdAt:serverTimestamp()});await notifyEvent({action:"post_event",postId:d.id,eventType:"post_reaction",itemId:user.uid});
-    }}),button("التعليقات",()=>comments(d.id)));
+    card.append(button("التفاعل",()=>reactToPost(d.id)),button("التعليقات",()=>comments(d.id)));
+    if(p.ownerUid!==user.uid)card.append(button("إبلاغ",async()=>{
+     const reason=prompt("سبب الإبلاغ عن المنشور");if(!reason?.trim())return;
+     await addDoc(collection(db,"postReports"),{postId:d.id,reporterUid:user.uid,reason:reason.trim().slice(0,500),status:"new",createdAt:serverTimestamp()});
+    }));
     if(p.ownerUid===user.uid)card.append(button("تعديل",async()=>{const content=prompt("تعديل المنشور",p.content||"");if(content!==null)await updateDoc(d.ref,{content});}),button("حذف",async()=>{if(confirm("حذف المنشور؟"))await deleteDoc(d.ref);}));
     list.append(card);
    }if(!docs.length)list.append(node("p","لا توجد منشورات عامة."));
@@ -242,16 +308,16 @@ function comments(id){
   list.replaceChildren();for(const d of docs){const p=d.data();list.append(node("article",(p.authorName||"")+" "+(p.text||p.content||"")));}
  });
 }
-el("login").onclick=()=>signInWithPopup(auth,new GoogleAuthProvider()).catch(fail);
 el("logout").onclick=()=>signOut(auth).catch(fail);
-for(const [id,label] of [["stories","القصص"],["people","الأصدقاء"],["groups","المجموعات"]]){
- const b=node("button",label);b.dataset.page=id;el("tabs").append(b);
-}
 document.querySelectorAll("[data-page]").forEach(b=>b.onclick=()=>go(b.dataset.page));
 onAuthStateChanged(auth,async u=>{
- clear();if(notificationStop)notificationStop();notificationStop=null;user=u;profile={};friendIds=new Set();calls.listen(u?.uid);
- el("welcome").hidden=!!u;el("workspace").hidden=!u;el("logout").hidden=!u;
+ await authUI.wait();if(auth.currentUser!==u)return;
+ clear();if(notificationStop)notificationStop();notificationStop=null;user=u;profile={};friendIds=new Set();calls.listen(null);
+ el("welcome").hidden=!!u;el("workspace").hidden=true;el("headerActions").hidden=!u;el("accountSetup").hidden=true;
  if(u){try{const p=await getDoc(doc(db,"users",u.uid));if(user!==u)return;profile=p.data()||{};
+  if(!authUI.ensure(u,profile))return;
+  calls.listen(u.uid);
+  el("workspace").hidden=false;
   try{friendIds=await loadFriends(u.uid);}catch(e){fail(e);}if(user!==u)return;
   let initial=true;const seen=new Set();
   notificationStop=onSnapshot(query(collection(db,"users",u.uid,"notifications"),orderBy("createdAt","desc"),limit(100)),{includeMetadataChanges:true},s=>{

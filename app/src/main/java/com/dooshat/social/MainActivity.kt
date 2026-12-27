@@ -186,6 +186,7 @@ class MainActivity : Activity() {
     private var callSpeakerEnabled = true
     private var inAppMessageReceiverRegistered = false
     private var inAppMessageBanner: View? = null
+    private var notificationFeedListener: com.google.firebase.firestore.ListenerRegistration? = null
     private var notificationCountListener: com.google.firebase.firestore.ListenerRegistration? = null
     private var incomingMessageNotificationListener: com.google.firebase.firestore.ListenerRegistration? = null
     private var lastInAppMessageKey: String = ""
@@ -215,6 +216,8 @@ class MainActivity : Activity() {
     }
 
     private fun showScreen(screen: View, rememberCurrent: Boolean = true) {
+        notificationFeedListener?.remove()
+        notificationFeedListener = null
         applySystemBarAppearance()
         val content = findViewById<FrameLayout>(android.R.id.content)
         val current = content?.getChildAt(0)
@@ -621,14 +624,14 @@ class MainActivity : Activity() {
             .collection("notifications")
             .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
             .limit(40)
-            .addSnapshotListener { snapshot, error ->
+            .addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { snapshot, error ->
                 if (error != null) {
                     android.util.Log.w("DOOSHAT_MESSAGES", "Incoming message notification listener failed", error)
                     return@addSnapshotListener
                 }
                 if (snapshot == null) return@addSnapshotListener
                 if (initialSnapshot) {
-                    initialSnapshot = false
+                    if (!snapshot.metadata.isFromCache) initialSnapshot = false
                     return@addSnapshotListener
                 }
                 snapshot.documentChanges.forEach { change ->
@@ -6226,8 +6229,32 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this).apply { addView(list) }
         root.addView(pullToRefresh(scroll) { loadNotifications(list, current.uid) }, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(action("رجوع للرئيسية") { home() }, LinearLayout.LayoutParams(-1, dp(46)))
+        if (!notificationsAllowed) {
+            root.addView(action("فتح إعدادات إشعارات الهاتف") {
+                val intent = if (android.os.Build.VERSION.SDK_INT >= 26) {
+                    Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+                } else {
+                    Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.parse("package:$packageName"))
+                }
+                try { startActivity(intent) } catch (_: android.content.ActivityNotFoundException) {
+                    toast("تعذر فتح إعدادات الإشعارات")
+                }
+            }, LinearLayout.LayoutParams(-1, dp(44)))
+        }
         showScreen(root)
-        loadNotifications(list, current.uid)
+        notificationFeedListener = db.collection("users").document(current.uid)
+            .collection("notifications")
+            .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+            .limit(100)
+            .addSnapshotListener { _, error ->
+                if (error != null) {
+                    android.util.Log.w("DOOSHAT_NOTIFICATIONS", "Notification feed unavailable", error)
+                    return@addSnapshotListener
+                }
+                loadNotifications(list, current.uid)
+            }
     }
 
     private fun confirmBlockUser(targetUid: String, targetName: String) {
@@ -8162,6 +8189,8 @@ class MainActivity : Activity() {
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     override fun onDestroy() {
+        notificationFeedListener?.remove()
+        notificationFeedListener = null
         handler.removeCallbacksAndMessages(null)
         incomingCallsListener?.remove()
         incomingCallsListener = null
