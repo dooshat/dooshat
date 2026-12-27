@@ -4,6 +4,8 @@
   const style=document.createElement('style');
   style.textContent=`
     @font-face{font-family:DooshatSymbol;src:url("${fontUrl}") format("truetype");font-display:block}
+    .brand-word-display{display:inline-block;white-space:nowrap;direction:ltr;unicode-bidi:isolate}
+    .brand-word-display::after{content:"\\e000";display:inline-block;font-family:DooshatSymbol,sans-serif;font-size:.72em;font-weight:normal;vertical-align:middle;margin-left:.12em}
     .brand-d-symbol{position:relative!important;display:inline-block!important;color:transparent!important;-webkit-text-fill-color:transparent!important;vertical-align:baseline}
     .brand-d-symbol::after{content:"\\e000";position:absolute;inset:0;color:var(--doo-letter-color,currentColor);-webkit-text-fill-color:var(--doo-letter-color,currentColor);font-family:DooshatSymbol,sans-serif;font-size:1em;font-weight:normal;font-style:normal;line-height:inherit;text-align:center;pointer-events:none}
     .doo-input-wrap{display:inline-grid;position:relative;vertical-align:middle;min-width:0}
@@ -16,7 +18,7 @@
   document.head.appendChild(style);
   const skip='script,style,noscript,textarea,input,select,option,.brand-d-symbol';
   function symbolize(node){
-    if(!node||node.nodeType!==Node.TEXT_NODE||!node.nodeValue||!/[Dd]/.test(node.nodeValue))return;
+    if(!node||node.nodeType!==Node.TEXT_NODE||!node.nodeValue||!/[Dd]/.test(node.nodeValue)||node.parentElement?.closest(".brand-word-display,.wordmark-text"))return;
     const value=node.nodeValue,fragment=document.createDocumentFragment(),re=/[Dd]/g;let last=0,match;
     while((match=re.exec(value))){
       fragment.appendChild(document.createTextNode(value.slice(last,match.index)));
@@ -28,12 +30,13 @@
     node.parentNode&&node.parentNode.replaceChild(fragment,node);
   }
   function accentWord(node){
-    if(!node||node.nodeType!==Node.TEXT_NODE||!node.nodeValue||!/DOOSHAT/i.test(node.nodeValue))return;
+    if(!node||node.nodeType!==Node.TEXT_NODE||!node.nodeValue||!/DOOSHAT/i.test(node.nodeValue)||node.parentElement?.closest('.brand-word-display,.wordmark-text'))return;
     const value=node.nodeValue,re=/DOOSHAT/gi,fragment=document.createDocumentFragment();let last=0,match;
     while((match=re.exec(value))){
       fragment.appendChild(document.createTextNode(value.slice(last,match.index)));
-      const span=document.createElement('span');span.className='brand-doo';span.textContent=match[0].slice(0,3);
-      fragment.appendChild(span);fragment.appendChild(document.createTextNode(match[0].slice(3)));last=match.index+match[0].length;
+      const word=document.createElement('span');word.className='brand-word-display';word.dir='ltr';
+      const prefix=document.createElement('span');prefix.className='brand-doo';prefix.textContent=match[0].slice(0,3);
+      word.append(prefix,document.createTextNode(match[0].slice(3)));fragment.appendChild(word);last=match.index+match[0].length;
     }
     fragment.appendChild(document.createTextNode(value.slice(last)));node.parentNode&&node.parentNode.replaceChild(fragment,node);
   }
