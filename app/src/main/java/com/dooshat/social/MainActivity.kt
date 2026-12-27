@@ -6693,6 +6693,12 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(12), dp(20), dp(20)); setBackgroundColor(C.bg) }
         root.addView(homeShortcut())
         root.addView(txt("الإعدادات والخصوصية", 23f, C.white, true))
+        root.addView(action("فتح دوشات في المتصفح") {
+            val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://dooshat.github.io/dooshat/web/"))
+            try { startActivity(intent) } catch (_: android.content.ActivityNotFoundException) {
+                toast("لا يوجد متصفح متاح")
+            }
+        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(9) })
         listOf("تعديل الملف الشخصي", "بيانات الحساب وتغيير كلمة المرور", "الخصوصية", "الأمان وتسجيل الدخول", "الإشعارات", "حظر المستخدمين", "المساعدة والإبلاغ", "حول DOOSHAT").forEach { item ->
             root.addView(action(item) {
                 when (item) {

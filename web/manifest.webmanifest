@@ -1,0 +1,12 @@
+{
+  "name": "DOOSHAT",
+  "short_name": "DOOSHAT",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f1f5f9",
+  "theme_color": "#14263e",
+  "icons": [{"src":"dooshat-logo-black.png","sizes":"1024x1024","type":"image/png","purpose":"any"}]
+}
