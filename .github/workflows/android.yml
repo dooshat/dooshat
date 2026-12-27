@@ -3,6 +3,11 @@ name: Build DOOSHAT Android
 on:
   push:
     branches: ["main"]
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "*.gradle*"
+      - "gradlew*"
   workflow_dispatch:
 
 concurrency:
