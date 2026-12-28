@@ -7999,18 +7999,24 @@ class MainActivity : Activity() {
 
     private fun bottomBar(): View {
         val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(if (C.darkMode) 0xFF17212B.toInt() else Color.WHITE)
+            elevation = dp(9).toFloat()
+        }
+        bar.addView(View(this).apply {
+            setBackgroundColor(if (C.darkMode) 0xFF33404B.toInt() else 0xFFD6D8DC.toInt())
+        }, LinearLayout.LayoutParams(-1, dp(1)))
+        val navRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             layoutDirection = View.LAYOUT_DIRECTION_LTR
             setPadding(dp(3), dp(4), dp(3), dp(4))
-            setBackgroundColor(if (C.darkMode) 0xFF17212B.toInt() else Color.WHITE)
-            elevation = dp(9).toFloat()
         }
         val items = listOf(
             Triple("ic_home", "الرئيسية", 0),
             Triple("ic_watch", "ريلز", 1),
             Triple("ic_friends", "الأصدقاء", 2),
-            Triple("ic_store", "المتجر", 3),
+            Triple("ic_store", "المجموعات", 3),
             Triple("ic_bell", "الإشعارات", 4),
             Triple("ic_profile", "حسابي", 5)
         )
@@ -8035,13 +8041,15 @@ class MainActivity : Activity() {
             val tint = if (index == 0) 0xFF1877F2.toInt() else if (C.darkMode) Color.WHITE else 0xFF111820.toInt()
             item.addView(iconImage(iconName, 25, tint), LinearLayout.LayoutParams(dp(27), dp(27)))
             item.addView(TextView(this).apply {
-                text = label; gravity = Gravity.CENTER
+                text = label
+                gravity = Gravity.CENTER
                 textSize = 9f
                 setTextColor(if (index == 0) 0xFF1877F2.toInt() else if (C.darkMode) 0xFFD0D8E0.toInt() else 0xFF606770.toInt())
                 maxLines = 1
             }, LinearLayout.LayoutParams(-1, dp(16)))
-            bar.addView(item, LinearLayout.LayoutParams(0, dp(48), 1f))
+            navRow.addView(item, LinearLayout.LayoutParams(0, dp(48), 1f))
         }
+        bar.addView(navRow, LinearLayout.LayoutParams(-1, dp(56)))
         return bar
     }
 
