@@ -21,16 +21,35 @@ service cloud.firestore {
       allow read: if request.auth != null
         && (request.auth.uid == userId || isActiveMember());
 
+      // First sign-in bootstrap: allow the authenticated owner to create only
+      // an incomplete, minimal profile before choosing a username.
+      // This document cannot access member features until profileComplete is true.
       allow create: if request.auth != null
         && request.auth.uid == userId
         && request.resource.data.uid == userId
-        && request.resource.data.username is string
-        && existsAfter(
-          /databases/$(database)/documents/usernames/$(request.resource.data.username)
-        )
-        && getAfter(
-          /databases/$(database)/documents/usernames/$(request.resource.data.username)
-        ).data.uid == userId;
+        && (
+          (
+            request.resource.data.profileComplete == false
+            && request.resource.data.keys().hasOnly([
+              'uid', 'email', 'displayName', 'photoUrl',
+              'emailVerified', 'profileComplete',
+              'termsAccepted', 'termsVersion'
+            ])
+            && request.resource.data.email is string
+            && request.resource.data.displayName is string
+            && request.resource.data.photoUrl is string
+            && request.resource.data.emailVerified is bool
+          )
+          || (
+            request.resource.data.username is string
+            && existsAfter(
+              /databases/$(database)/documents/usernames/$(request.resource.data.username)
+            )
+            && getAfter(
+              /databases/$(database)/documents/usernames/$(request.resource.data.username)
+            ).data.uid == userId
+          )
+        );
 
       allow update: if request.auth != null
         && request.auth.uid == userId
