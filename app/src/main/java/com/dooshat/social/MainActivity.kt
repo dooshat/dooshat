@@ -1358,29 +1358,58 @@ class MainActivity : Activity() {
             auth.signInWithCredential(GoogleAuthProvider.getCredential(idToken, null))
                 .addOnCompleteListener(this) { task ->
                     if (task.isSuccessful) {
-                        val user = auth.currentUser ?: return@addOnCompleteListener
-                        db.collection("users").document(user.uid).get().addOnSuccessListener { doc ->
-                            if (doc.exists()) checkProfile()
-                            else db.collection("users").document(user.uid).set(hashMapOf(
-                                "uid" to user.uid, "email" to (user.email ?: account.email.orEmpty()),
-                                "displayName" to (user.displayName ?: account.displayName.orEmpty()),
-                                "photoUrl" to (user.photoUrl?.toString() ?: account.photoUrl?.toString().orEmpty()),
-                                "emailVerified" to true, "profileComplete" to false
-                            )).addOnSuccessListener { checkProfile() }
-                                .addOnFailureListener { toast("تم تسجيل الدخول لكن تعذر حفظ الملف الشخصي") }
-                        }.addOnFailureListener { toast("تعذر تحميل بيانات حسابك") }
+                        val user = auth.currentUser
+                        if (user == null) {
+                            screenStack.clear()
+                            loginScreen()
+                            toast("تم الاتصال بـ Google لكن تعذر استكمال تسجيل الدخول")
+                            return@addOnCompleteListener
+                        }
+                        val userRef = db.collection("users").document(user.uid)
+                        userRef.get()
+                            .addOnSuccessListener { doc ->
+                                if (auth.currentUser?.uid != user.uid) return@addOnSuccessListener
+                                if (doc.exists()) {
+                                    checkProfile()
+                                } else {
+                                    userRef.set(hashMapOf(
+                                        "uid" to user.uid,
+                                        "email" to (user.email ?: account.email.orEmpty()),
+                                        "displayName" to (user.displayName ?: account.displayName.orEmpty()),
+                                        "photoUrl" to (user.photoUrl?.toString() ?: account.photoUrl?.toString().orEmpty()),
+                                        "emailVerified" to true,
+                                        "profileComplete" to false
+                                    )).addOnSuccessListener {
+                                        if (auth.currentUser?.uid == user.uid) checkProfile()
+                                    }.addOnFailureListener { error ->
+                                        screenStack.clear()
+                                        loginScreen()
+                                        val detail = error.localizedMessage ?: "خطأ غير معروف"
+                                        toast("تم تسجيل الدخول لكن تعذر إنشاء ملف الحساب: $detail")
+                                    }
+                                }
+                            }
+                            .addOnFailureListener { error ->
+                                screenStack.clear()
+                                loginScreen()
+                                val detail = error.localizedMessage ?: "خطأ غير معروف"
+                                toast("تم تسجيل الدخول لكن تعذر تحميل بيانات الحساب: $detail")
+                            }
                     } else {
                         val error = task.exception
                         val code = (error as? com.google.firebase.auth.FirebaseAuthException)?.errorCode
                             ?: error?.javaClass?.simpleName ?: "UNKNOWN"
+                        screenStack.clear()
                         loginScreen()
                         toast("فشل دخول Google ($code): ${error?.localizedMessage ?: "راجع إعدادات Firebase وSHA-1"}")
                     }
                 }
         } catch (_: ApiException) {
+            screenStack.clear()
             loginScreen()
             toast("تم إلغاء تسجيل الدخول أو تعذر اختيار حساب Google")
         } catch (e: Exception) {
+            screenStack.clear()
             loginScreen()
             toast(e.localizedMessage ?: "تعذر تسجيل الدخول باستخدام Google")
         }
