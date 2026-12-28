@@ -91,6 +91,33 @@ private class DooshatLogoLetterSpan(private val symbolTypeface: Typeface) : andr
     }
 }
 
+private class StorySkeletonView(context: android.content.Context) : View(context) {
+    private val density = resources.displayMetrics.density
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var phase = 0f
+    private val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = 1350L; repeatCount = ValueAnimator.INFINITE; interpolator = LinearInterpolator()
+        addUpdateListener { phase = it.animatedValue as Float; invalidate() }
+    }
+    private fun d(v: Float) = v * density
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); animator.start() }
+    override fun onDetachedFromWindow() { animator.cancel(); super.onDetachedFromWindow() }
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val w = width.toFloat(); val h = height.toFloat()
+        val base = if (C.darkMode) 0xFF263747.toInt() else 0xFFE5E8EC.toInt()
+        val shine = if (C.darkMode) 0xFF40566A.toInt() else Color.WHITE
+        paint.shader = LinearGradient(-w + phase * w * 2f, 0f, -w + phase * w * 2f + w * .65f, 0f,
+            intArrayOf(base, base, shine, base, base), floatArrayOf(0f, .28f, .5f, .72f, 1f), Shader.TileMode.CLAMP)
+        canvas.drawRoundRect(0f, 0f, w, h, d(18f), d(18f), paint)
+        paint.shader = null
+        paint.color = if (C.darkMode) 0xFF35495A.toInt() else 0xFFD5D9DE.toInt()
+        canvas.drawCircle(d(24f), d(26f), d(16f), paint)
+        canvas.drawRoundRect(d(12f), h-d(39f), w-d(12f), h-d(30f), d(5f), d(5f), paint)
+        canvas.drawRoundRect(d(12f), h-d(23f), w*.62f, h-d(16f), d(4f), d(4f), paint)
+    }
+}
+
 private class DooshatSkeletonView(context: android.content.Context, private val loadingMessage: String) : View(context) {
     private val density = resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -184,6 +211,34 @@ class MainActivity : Activity() {
     private var presenceUid: String? = null
     private val screenStack = java.util.ArrayDeque<View>()
     private var exitWatchFullscreen: (() -> Boolean)? = null
+    private val feedVideoPlayers = mutableListOf<Pair<View, androidx.media3.exoplayer.ExoPlayer>>()
+    private var feedScrollView: ScrollView? = null
+    private fun updateFeedVideoPlayback(scroll: ScrollView) {
+        val viewport = android.graphics.Rect()
+        if (!scroll.getGlobalVisibleRect(viewport)) return
+        var best: Pair<View, androidx.media3.exoplayer.ExoPlayer>? = null
+        var bestRatio = 0f
+        feedVideoPlayers.forEach { entry ->
+            val rect = android.graphics.Rect()
+            if (entry.first.getGlobalVisibleRect(rect)) {
+                val visible = android.graphics.Rect()
+                if (visible.setIntersect(viewport, rect)) {
+                    val total = (entry.first.width * entry.first.height).coerceAtLeast(1)
+                    val ratio = visible.width() * visible.height().toFloat() / total
+                    if (ratio > bestRatio) { bestRatio = ratio; best = entry }
+                }
+            }
+        }
+        feedVideoPlayers.forEach { entry ->
+            val shouldPlay = entry === best && bestRatio >= 0.55f
+            entry.second.playWhenReady = shouldPlay
+            if (!shouldPlay) entry.second.pause()
+        }
+    }
+    private fun releaseFeedVideoPlayers() {
+        feedVideoPlayers.forEach { it.second.release() }
+        feedVideoPlayers.clear()
+    }
     private var pendingProfileImageField: String? = null
     private var pendingSignupPhotoData: String? = null
     private var pendingSignupFullPhotoData: String? = null
@@ -2517,6 +2572,11 @@ class MainActivity : Activity() {
             clipChildren = false
             clipToPadding = false
         }
+        feedScrollView = scroll
+        scroll.setOnScrollChangeListener { view: View, _, _, _, _ -> updateFeedVideoPlayback(view as ScrollView) }
+        scroll.viewTreeObserver.addOnGlobalLayoutListener {
+            if (!isFinishing && feedScrollView === scroll) updateFeedVideoPlayback(scroll)
+        }
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(4), 0, dp(20))
@@ -2757,14 +2817,25 @@ class MainActivity : Activity() {
             }
 
             if (!hasStory && own) {
+                tile.setBackgroundColor(Color.WHITE)
+                val ownPhoto = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setBackgroundColor(0xFFE6E9ED.toInt()) }
+                tile.addView(ownPhoto, FrameLayout.LayoutParams(-1, dp(158), Gravity.TOP))
+                auth.currentUser?.uid?.let { uid ->
+                    db.collection("users").document(uid).get().addOnSuccessListener { profile ->
+                        decodeProfileImage(profile.getString("photoData"))?.let { ownPhoto.setImageBitmap(it) }
+                    }
+                }
+                tile.addView(View(this).apply { setBackgroundColor(if (C.darkMode) 0xFF1B2936.toInt() else 0xFFF7F8FA.toInt()) },
+                    FrameLayout.LayoutParams(-1, dp(48), Gravity.BOTTOM))
                 tile.addView(TextView(this).apply {
-                    text = "＋\nإضافة ستوري"
-                    textSize = 16f
-                    gravity = Gravity.CENTER
-                    setTextColor(Color.WHITE)
-                    typeface = Typeface.DEFAULT_BOLD
-                    setShadowLayer(3f, 1f, 1f, Color.BLACK)
-                }, FrameLayout.LayoutParams(-1, -1))
+                    text = "+"; textSize = 29f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+                    background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFF1877F2.toInt()); setStroke(dp(3), Color.WHITE) }
+                    elevation = dp(4).toFloat()
+                }, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(134) })
+                tile.addView(TextView(this).apply {
+                    text = "إنشاء قصة"; textSize = 12f; gravity = Gravity.CENTER
+                    setTextColor(if (C.darkMode) Color.WHITE else 0xFF1C1E21.toInt()); typeface = Typeface.DEFAULT_BOLD
+                }, FrameLayout.LayoutParams(-1, dp(42), Gravity.BOTTOM))
             } else {
                 val header = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -2814,6 +2885,12 @@ class MainActivity : Activity() {
         }
 
         storyBubble("قصتك", null, true)
+        val storySkeletons = mutableListOf<View>()
+        repeat(3) {
+            val skeleton = StorySkeletonView(this)
+            storySkeletons.add(skeleton)
+            strip.addView(skeleton, LinearLayout.LayoutParams(dp(112), dp(204)).apply { marginStart = dp(5); marginEnd = dp(5) })
+        }
         card.addView(horizontal)
         val uid = auth.currentUser?.uid
         if (uid != null) {
@@ -2842,6 +2919,10 @@ class MainActivity : Activity() {
                         ownPlaceholder = null
                         storyBubble("قصتك", doc.id, true, cover, video, owner)
                     } else {
+                        if (storySkeletons.isNotEmpty()) {
+                            storySkeletons.forEach { strip.removeView(it) }
+                            storySkeletons.clear()
+                        }
                         storyBubble(doc.getString("authorName") ?: "صديق", doc.id, false, cover, video, owner)
                     }
                 }
@@ -2947,6 +3028,7 @@ class MainActivity : Activity() {
     }
 
     private fun loadFeed(feed: LinearLayout) {
+        releaseFeedVideoPlayers()
         feed.removeAllViews()
         feed.addView(txt("آخر المنشورات", 17f, C.white, true).apply {
             setPadding(dp(2), dp(14), dp(2), dp(10))
@@ -3109,48 +3191,58 @@ class MainActivity : Activity() {
         if (message.isNotBlank()) card.addView(txt(message, 14f, C.silver).apply { setPadding(0, dp(14), 0, dp(8)) })
         if (mediaType == "video" && !mediaUrl.isNullOrBlank()) {
             val videoFrame = FrameLayout(this).apply {
-                setBackgroundColor(Color.BLACK)
-                clipToOutline = true
+                setBackgroundColor(Color.BLACK); clipToOutline = true
                 background = GradientDrawable().apply { setColor(Color.BLACK); cornerRadius = dp(14).toFloat() }
             }
-            val cover = ImageView(this).apply {
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                this.visibility = if (thumbnailUrl.isNullOrBlank()) View.GONE else View.VISIBLE
+            val playerView = androidx.media3.ui.PlayerView(this).apply {
+                useController = false
+                resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                setShutterBackgroundColor(Color.BLACK)
             }
-            val video = android.widget.VideoView(this).apply {
-                setBackgroundColor(Color.BLACK)
-                this.visibility = View.GONE
-                setOnPreparedListener { player -> player.isLooping = true; player.setVolume(0f, 0f); start() }
-                setOnClickListener { if (isPlaying) pause() else start() }
-                setOnCompletionListener { seekTo(0); start() }
+            val videoPlayer = androidx.media3.exoplayer.ExoPlayer.Builder(this).build().apply {
+                repeatMode = androidx.media3.common.Player.REPEAT_MODE_ONE
+                volume = 0f
+                setMediaItem(androidx.media3.common.MediaItem.fromUri(Uri.parse(mediaUrl)))
+                addListener(object : androidx.media3.common.Player.Listener {
+                    override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+                        val ratio = if (videoSize.height > 0) videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height else 16f / 9f
+                        videoFrame.post {
+                            val width = videoFrame.width.coerceAtLeast(dp(280))
+                            videoFrame.layoutParams = videoFrame.layoutParams.apply {
+                                height = (width / ratio.coerceIn(0.45f, 2.4f)).toInt().coerceIn(dp(210), dp(620))
+                            }
+                        }
+                    }
+                })
+                prepare()
             }
-            val play = TextView(this).apply {
-                text = "▶"; textSize = 28f; gravity = Gravity.CENTER
-                setTextColor(Color.WHITE)
-                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xCC0B1724.toInt()); setStroke(dp(1), 0xFF8FCFFF.toInt()) }
+            playerView.player = videoPlayer
+            videoFrame.addView(playerView, FrameLayout.LayoutParams(-1, -1))
+            videoFrame.setOnClickListener {
+                startActivity(Intent(this, PostVideoPlayerActivity::class.java)
+                    .putExtra("video_url", mediaUrl).putExtra("video_title", author))
             }
-            videoFrame.addView(cover, FrameLayout.LayoutParams(-1, -1))
-            videoFrame.addView(video, FrameLayout.LayoutParams(-1, -1))
-            videoFrame.addView(play, FrameLayout.LayoutParams(dp(64), dp(64), Gravity.CENTER))
-            fun startPostVideo() {
-                if (video.visibility != View.VISIBLE) {
-                    cover.visibility = View.GONE
-                    play.visibility = View.GONE
-                    video.visibility = View.VISIBLE
-                    video.setVideoURI(Uri.parse(mediaUrl))
-                } else if (video.isPlaying) video.pause() else video.start()
+            if (!thumbnailUrl.isNullOrBlank()) {
+                val cover = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundColor(Color.BLACK) }
+                videoFrame.addView(cover, 0, FrameLayout.LayoutParams(-1, -1))
+                Thread {
+                    try {
+                        val connection = URL(thumbnailUrl).openConnection() as java.net.HttpURLConnection
+                        connection.connectTimeout = 8000; connection.readTimeout = 10000
+                        val bitmap = connection.inputStream.use { BitmapFactory.decodeStream(it) }
+                        connection.disconnect()
+                        runOnUiThread { if (cover.parent != null && bitmap != null) cover.setImageBitmap(bitmap) }
+                    } catch (_: Exception) {}
+                }.start()
+                videoPlayer.addListener(object : androidx.media3.common.Player.Listener {
+                    override fun onRenderedFirstFrame() {
+                        runOnUiThread { cover.animate().alpha(0f).setDuration(180).withEndAction { cover.visibility = View.GONE }.start() }
+                    }
+                })
             }
-            videoFrame.setOnClickListener { startPostVideo() }
-            if (!thumbnailUrl.isNullOrBlank()) Thread {
-                try {
-                    val connection = URL(thumbnailUrl).openConnection() as java.net.HttpURLConnection
-                    connection.connectTimeout = 8000; connection.readTimeout = 10000
-                    val bitmap = connection.inputStream.use { BitmapFactory.decodeStream(it) }
-                    connection.disconnect()
-                    runOnUiThread { if (cover.parent != null && bitmap != null) cover.setImageBitmap(bitmap) }
-                } catch (_: Exception) {}
-            }.start()
-            card.addView(videoFrame, LinearLayout.LayoutParams(-1, dp(260)).apply { topMargin = dp(8); bottomMargin = dp(8) })
+            feedVideoPlayers.add(videoFrame to videoPlayer)
+            card.addView(videoFrame, LinearLayout.LayoutParams(-1, dp(300)).apply { topMargin = dp(8); bottomMargin = dp(8) })
+            videoFrame.post { feedScrollView?.let { updateFeedVideoPlayback(it) } }
         }
         if (mediaType == "image" && !mediaUrl.isNullOrBlank()) {
             val remoteImage = ImageView(this).apply {
