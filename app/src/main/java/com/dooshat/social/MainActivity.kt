@@ -84,6 +84,46 @@ private class DooshatLogoLetterSpan(private val symbolTypeface: Typeface) : andr
     }
 }
 
+private class DooshatSkeletonView(context: android.content.Context, private val loadingMessage: String) : View(context) {
+    private val density = resources.displayMetrics.density
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var phase = 0f
+    private val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = 1450L
+        repeatCount = ValueAnimator.INFINITE
+        interpolator = LinearInterpolator()
+        addUpdateListener { phase = it.animatedValue as Float; invalidate() }
+    }
+    private fun d(value: Float) = value * density
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); animator.start() }
+    override fun onDetachedFromWindow() { animator.cancel(); super.onDetachedFromWindow() }
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val w = width.toFloat(); val h = height.toFloat()
+        canvas.drawColor(if (C.darkMode) 0xFF101820.toInt() else 0xFFFAFBFC.toInt())
+        val base = if (C.darkMode) 0xFF263747.toInt() else 0xFFE4E8ED.toInt()
+        val shine = if (C.darkMode) 0xFF40566A.toInt() else 0xFFFFFFFF.toInt()
+        val shader = LinearGradient(-w + phase * w * 2.4f, 0f, -w + phase * w * 2.4f + w * .58f, 0f,
+            intArrayOf(base, base, shine, base, base), floatArrayOf(0f, .28f, .5f, .72f, 1f), Shader.TileMode.CLAMP)
+        paint.shader = shader
+        val pad = d(22f); val gap = d(18f); val cardW = w - pad * 2
+        val top = d(76f)
+        for (i in 0..2) {
+            val y = top + i * (d(178f) + gap)
+            paint.alpha = 255
+            canvas.drawRoundRect(pad, y, pad + cardW, y + d(158f), d(19f), d(19f), paint)
+            canvas.drawCircle(pad + d(25f), y + d(27f), d(17f), paint)
+            canvas.drawRoundRect(pad + d(55f), y + d(15f), pad + cardW * .78f, y + d(25f), d(8f), d(8f), paint)
+            canvas.drawRoundRect(pad + d(55f), y + d(34f), pad + cardW * .62f, y + d(43f), d(8f), d(8f), paint)
+            canvas.drawRoundRect(pad + d(14f), y + d(62f), pad + cardW - d(14f), y + d(145f), d(12f), d(12f), paint)
+        }
+        paint.shader = null
+        paint.color = if (C.darkMode) 0xFF9CBAD3.toInt() else 0xFF71879B.toInt()
+        paint.textSize = d(13f); paint.textAlign = Paint.Align.CENTER
+        canvas.drawText(loadingMessage, w / 2f, h - d(28f), paint)
+    }
+}
+
 class MainActivity : Activity() {
     companion object { @Volatile var isAppVisible: Boolean = false }
     private val logoStyledInputs = java.util.WeakHashMap<EditText, Boolean>()
@@ -1165,11 +1205,7 @@ class MainActivity : Activity() {
     }
 
     private fun showAuthLoading(message: String) {
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(24), dp(24), dp(24), dp(24)); setBackgroundColor(C.bg) }
-        root.addView(OrbitLogoView(this), LinearLayout.LayoutParams(dp(104), dp(104)))
-        root.addView(txt(message, 17f, C.white, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(18), 0, dp(16)) })
-        root.addView(ProgressBar(this).apply { indeterminateTintList = android.content.res.ColorStateList.valueOf(C.blue) }, LinearLayout.LayoutParams(dp(48), dp(48)))
-        showScreen(root, false)
+        showScreen(DooshatSkeletonView(this, message), false)
     }
 
     private fun signInWithIdentity(identity: String, password: String, remember: Boolean) {
