@@ -13,8 +13,8 @@ android {
         minSdk = 23
         targetSdk = 35
         // Release tag is kept in sync with .github/workflows/android.yml.
-        versionCode = 184
-        versionName = "1.10.84"
+        versionCode = 185
+        versionName = "1.10.85"
     }
 
     signingConfigs {

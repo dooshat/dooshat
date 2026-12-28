@@ -35,11 +35,20 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import android.os.Handler
+import android.os.Looper
 
 class PostStudioActivity : Activity() {
     private val auth by lazy { FirebaseAuth.getInstance() }
     private val db by lazy { FirebaseFirestore.getInstance() }
     private val io = Executors.newSingleThreadExecutor()
+    @Volatile private var cancelRequested = false
+    @Volatile private var activeConnection: HttpURLConnection? = null
+    private var uploadFuture: Future<*>? = null
+    private val uiHandler = Handler(Looper.getMainLooper())
+    private lateinit var publishOverlay: FrameLayout
+    private lateinit var publishMessage: TextView
     private var mediaUri: Uri? = null
     private var mediaKind = "image"
     private var durationMs = 0
@@ -204,7 +213,45 @@ class PostStudioActivity : Activity() {
         editor.addView(progress, LinearLayout.LayoutParams(dp(34), dp(34)).apply { gravity = Gravity.CENTER })
         scroll.addView(editor)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        setContentView(root)
+        val host = FrameLayout(this)
+        host.addView(root, FrameLayout.LayoutParams(-1, -1))
+        publishOverlay = FrameLayout(this).apply {
+            setBackgroundColor(0x99000000.toInt())
+            visibility = View.GONE
+            isClickable = true
+            isFocusable = true
+        }
+        val dialogCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(22), dp(24), dp(22), dp(20))
+            background = panel(0xFF142638.toInt(), 0xFF3A6688.toInt(), 26)
+            elevation = dp(18).toFloat()
+        }
+        dialogCard.addView(ProgressBar(this).apply { isIndeterminate = true },
+            LinearLayout.LayoutParams(dp(48), dp(48)).apply { gravity = Gravity.CENTER })
+        dialogCard.addView(label("جاري نشر منشورك", 17f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(15), 0, dp(8))
+        })
+        publishMessage = label("جاري تجهيز الوسائط…", 12f, 0xFFB9D5E8.toInt()).apply {
+            gravity = Gravity.CENTER
+            maxLines = 3
+        }
+        dialogCard.addView(publishMessage, LinearLayout.LayoutParams(-1, -2))
+        dialogCard.addView(label("يمكنك إلغاء العملية في أي وقت", 11f, 0xFF91A9BD.toInt()).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, dp(12))
+        })
+        dialogCard.addView(label("إلغاء النشر", 14f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            background = panel(0xFF263D52.toInt(), 0xFF54718A.toInt(), 20)
+            setPadding(dp(24), dp(11), dp(24), dp(11))
+            setOnClickListener { cancelPublishing() }
+        }, LinearLayout.LayoutParams(-1, dp(46)))
+        publishOverlay.addView(dialogCard, FrameLayout.LayoutParams(dp(280), -2, Gravity.CENTER))
+        host.addView(publishOverlay, FrameLayout.LayoutParams(-1, -1))
+        setContentView(host)
         DooshatBranding.apply(root, this)
     }
 
@@ -360,9 +407,19 @@ class PostStudioActivity : Activity() {
         if (mediaKind == "video" && (durationMs <= 0 || trimEndMs - trimStartMs < 1000)) {
             status.text = "حدد مقطعًا مدته ثانية واحدة على الأقل"; return
         }
-        publishing = true; publish.isEnabled = false; publish.text = "جاري التجهيز…"
+        publishing = true
+        cancelRequested = false
+        publish.isEnabled = false
+        publish.text = "جاري التجهيز…"
         progress.visibility = View.VISIBLE
         status.text = "جاري تجهيز المنشور…"
+        publishMessage.text = "جاري تجهيز الوسائط…"
+        publishOverlay.visibility = View.VISIBLE
+        uiHandler.postDelayed({
+            if (publishing && !cancelRequested) {
+                publishMessage.text = "العملية مستمرة وقد تستغرق وقتًا حسب حجم الفيديو وسرعة الإنترنت."
+            }
+        }, 45000L)
         if (uri != null && mediaKind == "video" && (trimStartMs > 0 || trimEndMs < durationMs)) {
             exportTrimmedVideo(uri) { file -> startUpload(user.uid, message, file, null) }
         } else startUpload(user.uid, message, null, uri)
@@ -405,9 +462,13 @@ class PostStudioActivity : Activity() {
     }
 
     private fun startUpload(uid: String, message: String, file: File?, uri: Uri?) {
-        io.execute {
+        uploadFuture = io.submit {
             try {
-                runOnUiThread { status.text = "جاري رفع الوسائط إلى التخزين…" }
+                if (cancelRequested) throw InterruptedException("تم إلغاء النشر")
+                runOnUiThread {
+                    status.text = "جاري رفع الوسائط إلى التخزين…"
+                    publishMessage.text = "جاري رفع الوسائط بأمان…"
+                }
                 val mediaUrl = when {
                     file != null -> uploadFile(file, "video")
                     uri != null && mediaKind == "image" -> uploadUri(uri, "image")
@@ -424,8 +485,11 @@ class PostStudioActivity : Activity() {
                         cover.delete()
                     }
                 }
+                if (cancelRequested) throw InterruptedException("تم إلغاء النشر")
+                runOnUiThread { publishMessage.text = "تم رفع الوسائط. جاري حفظ المنشور…" }
                 db.collection("users").document(uid).get()
                     .addOnSuccessListener { profile ->
+                        if (cancelRequested) return@addOnSuccessListener
                         val safeVisibility = if (profile.getBoolean("privateAccount") == true && postVisibility == "public") "friends" else postVisibility
                         val data = hashMapOf<String, Any>(
                             "ownerUid" to uid,
@@ -490,6 +554,8 @@ class PostStudioActivity : Activity() {
             val connection = URL("https://api.cloudinary.com/v1_1/udivymfz/" + resource + "/upload")
                 .openConnection() as HttpURLConnection
             try {
+                if (cancelRequested || Thread.currentThread().isInterrupted) throw InterruptedException("تم إلغاء النشر")
+                activeConnection = connection
                 connection.requestMethod = "POST"
                 connection.doOutput = true
                 connection.connectTimeout = 45000
@@ -501,6 +567,7 @@ class PostStudioActivity : Activity() {
                     file.inputStream().buffered().use { input ->
                         val buffer = ByteArray(64 * 1024)
                         while (true) {
+                            if (cancelRequested || Thread.currentThread().isInterrupted) throw InterruptedException("تم إلغاء النشر")
                             val count = input.read(buffer)
                             if (count < 0) break
                             out.write(buffer, 0, count)
@@ -534,20 +601,63 @@ class PostStudioActivity : Activity() {
                 Thread.sleep(900L * (attempt + 1))
             } finally {
                 connection.disconnect()
+                if (activeConnection === connection) activeConnection = null
             }
         }
         throw lastError ?: IllegalStateException("فشل رفع الملف إلى التخزين")
     }
 
+    private fun showBottomMessage(message: String) {
+        val snack = TextView(this).apply {
+            text = message
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(13), dp(16), dp(13))
+            background = panel(0xFF263D52.toInt(), 0xFF54718A.toInt(), 22)
+            elevation = dp(12).toFloat()
+        }
+        val host = window.decorView as? FrameLayout ?: return
+        host.addView(snack, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
+            setMargins(dp(14), 0, dp(14), dp(18))
+        })
+        uiHandler.postDelayed({
+            (snack.parent as? android.view.ViewGroup)?.removeView(snack)
+        }, 4200L)
+    }
+
     private fun recoverPublish(message: String) {
         runOnUiThread {
-            publishing = false; publish.isEnabled = true; publish.text = "نشر"
-            progress.visibility = View.GONE; status.text = message
-            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            if (cancelRequested) return@runOnUiThread
+            publishing = false
+            publish.isEnabled = true
+            publish.text = "نشر"
+            progress.visibility = View.GONE
+            publishOverlay.visibility = View.GONE
+            status.text = "تعذر النشر. يمكنك المحاولة مرة أخرى."
+            showBottomMessage(message)
         }
     }
 
+    private fun cancelPublishing() {
+        if (!publishing) return
+        cancelRequested = true
+        try { transformer?.cancel() } catch (_: Exception) {}
+        try { activeConnection?.disconnect() } catch (_: Exception) {}
+        try { uploadFuture?.cancel(true) } catch (_: Exception) {}
+        publishing = false
+        publish.isEnabled = true
+        publish.text = "نشر"
+        progress.visibility = View.GONE
+        publishOverlay.visibility = View.GONE
+        status.text = "تم إلغاء النشر"
+        showBottomMessage("تم إلغاء عملية النشر")
+    }
+
     override fun onDestroy() {
+        cancelRequested = true
+        try { activeConnection?.disconnect() } catch (_: Exception) {}
+        try { uploadFuture?.cancel(true) } catch (_: Exception) {}
         try { transformer?.cancel() } catch (_: Exception) {}
         transformer = null
         try { video?.stopPlayback() } catch (_: Exception) {}
