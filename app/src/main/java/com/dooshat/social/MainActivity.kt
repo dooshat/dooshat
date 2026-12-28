@@ -4858,8 +4858,12 @@ class MainActivity : Activity() {
 
         var chatListGeneration = 0L
         var privateChatsListener: com.google.firebase.firestore.ListenerRegistration? = null
+        // آخر نسخة وصلت من كاش Firestore؛ نحتفظ بها إذا رفض الخادم تحديث المستمع.
+        var lastKnownChatDocuments: List<com.google.firebase.firestore.DocumentSnapshot> = emptyList()
 
         fun renderChatRows(chats: List<com.google.firebase.firestore.DocumentSnapshot>, generation: Long) {
+            if (generation != chatListGeneration) return
+            lastKnownChatDocuments = chats
             list.removeAllViews()
             val sorted = chats.sortedByDescending { it.getTimestamp("lastMessageAt")?.seconds ?: 0L }
             if (sorted.isEmpty()) {
@@ -4948,6 +4952,12 @@ class MainActivity : Activity() {
                     if (generation != chatListGeneration) return@addSnapshotListener
                     if (error != null) {
                         android.util.Log.e("DOOSHAT_CHAT_LIST", "Private chat list listener failed", error)
+                        // أحيانًا يصل كاش المحادثات أولًا ثم يرفض الخادم تحديث المستمع.
+                        // لا نمسح المحادثات التي ظهرت بالفعل ولا نعرض خطأ فوقها.
+                        if (lastKnownChatDocuments.isNotEmpty()) {
+                            renderChatRows(lastKnownChatDocuments, generation)
+                            return@addSnapshotListener
+                        }
                         list.removeAllViews()
                         val code = (error as? com.google.firebase.firestore.FirebaseFirestoreException)?.code?.name ?: "UNKNOWN"
                         val detail = error.localizedMessage?.takeIf { it.isNotBlank() } ?: error.message ?: "سبب غير معروف"
