@@ -2571,6 +2571,7 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this).apply {
             clipChildren = false
             clipToPadding = false
+            overScrollMode = View.OVER_SCROLL_NEVER
         }
         feedScrollView = scroll
         scroll.setOnScrollChangeListener { view: View, _, _, _, _ -> updateFeedVideoPlayback(view as ScrollView) }
@@ -3075,6 +3076,13 @@ class MainActivity : Activity() {
                             } else {
                                 feedItems.sortByDescending { it.first }
                                 feedItems.forEach { feed.addView(it.second) }
+                                feed.addView(View(this).apply {
+                                    setBackgroundColor(if (C.darkMode) 0xFF34414D.toInt() else 0xFFD7DADF.toInt())
+                                }, LinearLayout.LayoutParams(-1, dp(2)).apply { topMargin = dp(12) })
+                                feed.addView(txt("وصلت لنهاية المنشورات", 12f, C.muted).apply {
+                                    gravity = Gravity.CENTER
+                                    setPadding(0, dp(14), 0, dp(20))
+                                }, LinearLayout.LayoutParams(-1, -2))
                             }
                         }
                         .addOnFailureListener {
@@ -3240,6 +3248,26 @@ class MainActivity : Activity() {
                     }
                 })
             }
+            val muteButton = TextView(this).apply {
+                text = "🔇"
+                textSize = 18f
+                gravity = Gravity.CENTER
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(0xCC101820.toInt())
+                    setStroke(dp(1), 0xFFB9D8F0.toInt())
+                }
+                contentDescription = "تشغيل صوت الفيديو"
+                setOnClickListener {
+                    val muted = videoPlayer.volume <= 0f
+                    videoPlayer.volume = if (muted) 1f else 0f
+                    text = if (muted) "🔊" else "🔇"
+                    contentDescription = if (muted) "كتم صوت الفيديو" else "تشغيل صوت الفيديو"
+                }
+            }
+            videoFrame.addView(muteButton, FrameLayout.LayoutParams(dp(42), dp(42), Gravity.TOP or Gravity.END).apply {
+                topMargin = dp(10); marginEnd = dp(10)
+            })
             feedVideoPlayers.add(videoFrame to videoPlayer)
             card.addView(videoFrame, LinearLayout.LayoutParams(-1, dp(300)).apply { topMargin = dp(8); bottomMargin = dp(8) })
             videoFrame.post { feedScrollView?.let { updateFeedVideoPlayback(it) } }
@@ -3455,7 +3483,15 @@ class MainActivity : Activity() {
             setPadding(0, dp(2), 0, 0)
         }
         val commentList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val commentScroll = ScrollView(this).apply { isFillViewport = true; addView(commentList) }
+        val commentScroll = ScrollView(this).apply { isFillViewport = false; addView(commentList) }
+        commentScroll.setOnTouchListener { view, event ->
+            if (event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_MOVE) {
+                view.parent?.requestDisallowInterceptTouchEvent(true)
+            } else if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                view.parent?.requestDisallowInterceptTouchEvent(false)
+            }
+            false
+        }
         commentsPanel.addView(commentScroll, LinearLayout.LayoutParams(-1, 0))
         val commentRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val commentInput = EditText(this).apply {
@@ -3514,7 +3550,7 @@ class MainActivity : Activity() {
         }
         loadImagePostComments(postId, commentList, showEmptyMessage = false) { count ->
             commentScroll.layoutParams = (commentScroll.layoutParams as LinearLayout.LayoutParams).apply {
-                height = if (count == 0) 0 else dp(112)
+                height = if (count == 0) 0 else dp(220)
             }
             commentsPanel.requestLayout()
         }
@@ -3565,18 +3601,30 @@ class MainActivity : Activity() {
     private fun applyPostReaction(postId: String, button: TextView, reaction: String) {
         val user = auth.currentUser ?: run { loginScreen(); return }
         val ref = db.collection("posts").document(postId).collection("likes").document(user.uid)
-        ref.set(hashMapOf("uid" to user.uid, "reaction" to reaction,
-            "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
-            .addOnSuccessListener {
-                sendPostPushNotificationViaAppsScript(user, postId, "post_reaction", user.uid)
-                button.text = reactionEmoji(reaction)
-                button.textSize = 29f
-                button.setTextColor(reactionColor(reaction))
-                playUiSound("like")
-                button.animate().scaleX(1.28f).scaleY(1.28f).setDuration(120).withEndAction {
-                    button.animate().scaleX(1f).scaleY(1f).setDuration(150).start()
-                }.start()
-            }.addOnFailureListener { toast("تعذر تسجيل التفاعل. انشر قواعد Firestore الجديدة") }
+        db.runTransaction { transaction ->
+            val existing = transaction.get(ref)
+            if (existing.exists()) {
+                transaction.update(ref, "reaction", reaction)
+            } else {
+                transaction.set(ref, hashMapOf(
+                    "uid" to user.uid,
+                    "reaction" to reaction,
+                    "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                ))
+            }
+            null
+        }.addOnSuccessListener {
+            sendPostPushNotificationViaAppsScript(user, postId, "post_reaction", user.uid)
+            button.text = reactionEmoji(reaction)
+            button.textSize = 29f
+            button.setTextColor(reactionColor(reaction))
+            playUiSound("like")
+            button.animate().scaleX(1.28f).scaleY(1.28f).setDuration(120).withEndAction {
+                button.animate().scaleX(1f).scaleY(1f).setDuration(150).start()
+            }.start()
+        }.addOnFailureListener { error ->
+            toast("تعذر تغيير التفاعل: ${error.localizedMessage ?: "حاول مرة أخرى"}")
+        }
     }
 
     private fun showReactionPicker(
@@ -8108,9 +8156,10 @@ class MainActivity : Activity() {
             Triple("ic_home", "الرئيسية", 0),
             Triple("ic_watch", "ريلز", 1),
             Triple("ic_friends", "الأصدقاء", 2),
-            Triple("ic_store", "المجموعات", 3),
-            Triple("ic_bell", "الإشعارات", 4),
-            Triple("ic_profile", "حسابي", 5)
+            Triple("ic_comment", "الدردشة", 3),
+            Triple("ic_store", "المجموعات", 4),
+            Triple("ic_bell", "الإشعارات", 5),
+            Triple("ic_profile", "حسابي", 6)
         )
         items.forEach { (iconName, label, index) ->
             val item = LinearLayout(this).apply {
@@ -8124,9 +8173,10 @@ class MainActivity : Activity() {
                         0 -> { screenStack.clear(); home() }
                         1 -> watchDiscoverScreen()
                         2 -> friendsScreen()
-                        3 -> auth.currentUser?.uid?.let { createGroupScreen(it) } ?: loginScreen()
-                        4 -> notificationsScreen()
-                        5 -> auth.currentUser?.uid?.let { profileScreen(it) } ?: loginScreen()
+                        3 -> privateMessagesScreen()
+                        4 -> auth.currentUser?.uid?.let { createGroupScreen(it) } ?: loginScreen()
+                        5 -> notificationsScreen()
+                        6 -> auth.currentUser?.uid?.let { profileScreen(it) } ?: loginScreen()
                     }
                 }
             }
