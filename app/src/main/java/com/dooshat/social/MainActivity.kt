@@ -277,6 +277,8 @@ class MainActivity : Activity() {
     private var pendingProfileImageField: String? = null
     private var pendingSignupPhotoData: String? = null
     private var pendingSignupFullPhotoData: String? = null
+    private var pendingSignupCoverData: String? = null
+    private var signupCoverPreview: ImageView? = null
     private var signupAvatarView: ImageView? = null
     private var signupAvatarPlaceholder: TextView? = null
     private var pendingPostImageData: String? = null
@@ -2176,7 +2178,7 @@ class MainActivity : Activity() {
     }
 
     private fun openProfileCropper(original: Bitmap, field: String) {
-        val circular = field == "photoData"
+        val circular = field == "photoData" || field == "signupPhotoData"
         val cropView = ProfileCropView(this, original, circular)
         var addLogo = false
         lateinit var dialog: android.app.AlertDialog
@@ -2222,6 +2224,10 @@ class MainActivity : Activity() {
                         signupAvatarView?.setImageBitmap(decodeProfileImage(encoded))
                         signupAvatarPlaceholder?.visibility = View.GONE
                         toast("تم تجهيز صورتك الشخصية")
+                    } else if (field == "signupCoverData") {
+                        pendingSignupCoverData = encoded
+                        signupCoverPreview?.setImageBitmap(decodeProfileImage(encoded))
+                        toast("تم تجهيز صورة الغلاف")
                     } else {
                         val user = auth.currentUser ?: return@action
                         val updates = hashMapOf<String, Any>(
@@ -2400,22 +2406,47 @@ class MainActivity : Activity() {
         signupAvatarPlaceholder = avatarLetter
         avatarFrame.addView(avatarLetter, FrameLayout.LayoutParams(-1, -1))
         root.addView(avatarFrame, LinearLayout.LayoutParams(dp(112), dp(112)).apply { bottomMargin = dp(7) })
-        root.addView(txt("اضغط على حرف D لإضافة صورتك الشخصية", 13f, C.silver).apply {
+        root.addView(txt("اضغط على حرف D لإضافة صورتك الشخصية (اختياري)", 13f, C.silver).apply {
             gravity = Gravity.CENTER
             setOnClickListener { chooseProfileImage("signupPhotoData") }
         })
+        root.addView(txt("صورة الغلاف (اختيارية)", 13f, C.silver, true).apply { setPadding(0, dp(12), 0, dp(5)) })
+        signupCoverPreview = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = GradientDrawable().apply { setColor(C.panel); cornerRadius = dp(14).toFloat(); setStroke(dp(1), 0x553F83B5) }
+            clipToOutline = true
+            setOnClickListener { chooseProfileImage("signupCoverData") }
+        }
+        root.addView(signupCoverPreview, LinearLayout.LayoutParams(-1, dp(92)))
+        root.addView(action("اختيار صورة الغلاف (اختياري)") { chooseProfileImage("signupCoverData") },
+            LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(5) })
         root.addView(txt("إنشاء ملفك الشخصي", 23f, C.white, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(16), 0, dp(18)) })
         fun field(label: String): EditText = EditText(this).apply {
-            typeface = Typeface.create("sans-serif", Typeface.NORMAL); hint = label; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), 0, dp(12), 0); textSize = 14f }
-        val name = field("اسمك الظاهر")
-        val handle = field("اسم المستخدم بالإنجليزية")
-        pendingGoogleUsername?.let { saved ->
-            handle.setText(saved)
-            handle.isEnabled = false
+            typeface = Typeface.create("sans-serif", Typeface.NORMAL); hint = label; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), 0, dp(12), 0); textSize = 14f
         }
+        val name = field("اسمك الظاهر (مطلوب)")
+        val handle = field("اسم المستخدم بالإنجليزية (مطلوب)")
+        pendingGoogleUsername?.let { saved -> handle.setText(saved); handle.isEnabled = false }
         val birthday = field("تاريخ الميلاد اختياري YYYY-MM-DD")
         val bio = field("نبذة عنك اختيارية")
-        listOf(name, handle, birthday, bio).forEach { root.addView(it, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(9) }) }
+        fun clearFieldError(input: EditText) {
+            input.background = shape(C.panel, 0xFFD6EEE0.toInt(), 1)
+            input.error = null
+        }
+        fun markFieldError(input: EditText, message: String) {
+            input.background = shape(C.panel, 0xFFE05252.toInt(), 2)
+            input.error = message
+            input.requestFocus()
+            toast(message)
+        }
+        listOf(name, handle, birthday, bio).forEach { input ->
+            root.addView(input, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(9) })
+            input.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { clearFieldError(input) }
+                override fun afterTextChanged(s: android.text.Editable?) {}
+            })
+        }
         val privateAccount = CheckBox(this).apply {
             text = "إنشاء حساب خاص 🔒"
             setTextColor(C.white)
@@ -2427,9 +2458,15 @@ class MainActivity : Activity() {
         root.addView(action("إنشاء حسابي والدخول إلى DOOSHAT") {
             val n = name.text.toString().trim()
             val h = handle.text.toString().trim().removePrefix("@").lowercase()
-            if (n.length < 2) toast("اكتب اسمك الظاهر")
-            else if (!h.matches(Regex("^[a-z0-9_]{3,20}$"))) toast("اسم المستخدم من 3 إلى 20 حرفًا أو رقمًا أو _")
-            else saveProfile(n, h, birthday.text.toString().trim(), bio.text.toString().trim(), privateAccount.isChecked)
+            val birth = birthday.text.toString().trim()
+            when {
+                n.length < 2 -> markFieldError(name, "اسمك الظاهر لازم يكون حرفين على الأقل")
+                h.any { it.code in 0x0600..0x06FF } -> markFieldError(handle, "اسم المستخدم لازم يكون بحروف إنجليزية فقط، وليس حروفًا عربية")
+                !h.matches(Regex("^[a-z0-9_]{3,20}$")) -> markFieldError(handle, "اكتب 3 إلى 20 حرفًا إنجليزيًا أو رقمًا أو _ بدون مسافات")
+                birth.isNotEmpty() && !birth.matches(Regex("^\\d{4}-\\d{2}-\\d{2}$")) -> markFieldError(birthday, "صيغة التاريخ غير صحيحة. استخدم YYYY-MM-DD أو اتركه فارغًا")
+                birth.isNotEmpty() && runCatching { java.time.LocalDate.parse(birth) }.isFailure -> markFieldError(birthday, "تاريخ الميلاد غير صحيح")
+                else -> saveProfile(n, h, birth, bio.text.toString().trim(), privateAccount.isChecked)
+            }
         }, LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(16) })
         showScreen(root)
     }
@@ -2449,6 +2486,7 @@ class MainActivity : Activity() {
                 "birthDate" to birthday, "bio" to about, "photoUrl" to "",
                 "photoData" to (pendingSignupPhotoData ?: ""),
                 "photoFullData" to (pendingSignupFullPhotoData ?: pendingSignupPhotoData ?: ""),
+                "coverData" to (pendingSignupCoverData ?: ""),
                 "profileComplete" to true,
                 "privateAccount" to privateAccount,
                 "defaultPostVisibility" to if (privateAccount) "friends" else "public",
@@ -2460,12 +2498,26 @@ class MainActivity : Activity() {
         }.addOnSuccessListener {
             pendingSignupPhotoData = null
             pendingSignupFullPhotoData = null
+            pendingSignupCoverData = null
             signupAvatarView = null
             signupAvatarPlaceholder = null
+            signupCoverPreview = null
             toast("تم إنشاء حسابك بنجاح")
             showWelcomeScreen()
         }
-         .addOnFailureListener { e -> if (e.message?.contains("USERNAME_TAKEN") == true) toast("اسم المستخدم محجوز") else toast("تعذر حفظ الحساب") }
+         .addOnFailureListener { e ->
+             val firestoreCode = (e as? com.google.firebase.firestore.FirebaseFirestoreException)?.code
+             when {
+                 e.message?.contains("USERNAME_TAKEN") == true -> toast("اسم المستخدم محجوز؛ اختار اسمًا آخر")
+                 firestoreCode == com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+                     toast("Firebase رفض حفظ الملف الشخصي. راجع صلاحيات إنشاء users و usernames لهذا الحساب.")
+                 firestoreCode == com.google.firebase.firestore.FirebaseFirestoreException.Code.ALREADY_EXISTS ->
+                     toast("اسم المستخدم مستخدم بالفعل؛ اختار اسمًا آخر")
+                 firestoreCode == com.google.firebase.firestore.FirebaseFirestoreException.Code.UNAVAILABLE ->
+                     toast("الاتصال ضعيف أو مقطوع. بياناتك لم تُحفظ؛ حاول مرة أخرى.")
+                 else -> toast("تعذر حفظ الحساب: " + (e.localizedMessage ?: e.javaClass.simpleName))
+             }
+         }
     }
 
     private fun pullToRefresh(scroll: ScrollView, onRefresh: () -> Unit): View {
