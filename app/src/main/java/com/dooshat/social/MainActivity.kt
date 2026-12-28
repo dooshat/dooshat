@@ -18,6 +18,8 @@ import android.os.Looper
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Shader
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import java.io.ByteArrayOutputStream
@@ -48,6 +50,11 @@ import com.google.firebase.firestore.FirebaseFirestore
 import java.util.concurrent.TimeUnit
 import kotlin.math.cos
 import kotlin.math.sin
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 private object C {
     var darkMode = false
@@ -1174,11 +1181,166 @@ class MainActivity : Activity() {
             }
     }
 
+    private fun savedAccountsPrefs() = getSharedPreferences("dooshat_saved_accounts", MODE_PRIVATE)
+    private fun savedAccounts(): org.json.JSONArray = try {
+        org.json.JSONArray(savedAccountsPrefs().getString("accounts", "[]") ?: "[]")
+    } catch (_: Exception) { org.json.JSONArray() }
+
+    private fun accountEncryptionKey(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val alias = "dooshat_saved_accounts_aes"
+        val existing = store.getKey(alias, null) as? SecretKey
+        if (existing != null) return existing
+        val generator = KeyGenerator.getInstance("AES", "AndroidKeyStore")
+        generator.init(android.security.keystore.KeyGenParameterSpec.Builder(
+            alias, android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or android.security.keystore.KeyProperties.PURPOSE_DECRYPT
+        ).setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true).build())
+        return generator.generateKey()
+    }
+
+    private fun encryptSavedPassword(password: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, accountEncryptionKey())
+        val encrypted = cipher.doFinal(password.toByteArray(Charsets.UTF_8))
+        return android.util.Base64.encodeToString(cipher.iv + encrypted, android.util.Base64.NO_WRAP)
+    }
+
+    private fun decryptSavedPassword(value: String): String {
+        val raw = android.util.Base64.decode(value, android.util.Base64.NO_WRAP)
+        val iv = raw.copyOfRange(0, 12)
+        val data = raw.copyOfRange(12, raw.size)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, accountEncryptionKey(), GCMParameterSpec(128, iv))
+        return String(cipher.doFinal(data), Charsets.UTF_8)
+    }
+
+    private fun storeSavedAccount(email: String, password: String, name: String, photoData: String, photoUrl: String) {
+        val accounts = savedAccounts()
+        val updated = org.json.JSONArray()
+        for (i in 0 until accounts.length()) {
+            val item = accounts.optJSONObject(i) ?: continue
+            if (!item.optString("email").equals(email, true)) updated.put(item)
+        }
+        updated.put(org.json.JSONObject().apply {
+            put("email", email); put("password", encryptSavedPassword(password))
+            put("name", name); put("photoData", photoData); put("photoUrl", photoUrl)
+            put("savedAt", System.currentTimeMillis())
+        })
+        savedAccountsPrefs().edit().putString("accounts", updated.toString()).apply()
+    }
+
+    private fun askToSaveAccount(email: String, password: String) {
+        db.collection("users").document(auth.currentUser?.uid ?: return).get()
+            .addOnSuccessListener { profile ->
+                val name = profile.getString("displayName") ?: auth.currentUser?.displayName ?: email.substringBefore("@")
+                val photoData = profile.getString("photoData") ?: ""
+                val photoUrl = profile.getString("photoUrl") ?: auth.currentUser?.photoUrl?.toString().orEmpty()
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("حفظ الحساب على هذا الجهاز؟")
+                    .setMessage("سيتم حفظ بيانات الدخول بشكل مشفّر على هذا الجهاز لتتمكن من الدخول لاحقًا بلمسة واحدة.")
+                    .setNegativeButton("ليس الآن", null)
+                    .setPositiveButton("حفظ الحساب") { _, _ ->
+                        try {
+                            storeSavedAccount(email, password, name, photoData, photoUrl)
+                            toast("تم حفظ الحساب على هذا الجهاز")
+                        } catch (e: Exception) { toast("تعذر حفظ الحساب بأمان: ${e.localizedMessage ?: "خطأ غير معروف"}") }
+                    }.show()
+            }
+            .addOnFailureListener { toast("تعذر تحميل بيانات الحساب لحفظه") }
+    }
+
+    private fun savedAccountsScreen() {
+        val accounts = savedAccounts()
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(16), dp(20), dp(20)); setBackgroundColor(C.bg)
+        }
+        root.addView(homeShortcut())
+        root.addView(txt("اختيار حساب", 25f, C.white, true))
+        root.addView(txt("اختر حسابًا محفوظًا للدخول مباشرة", 14f, C.muted).apply { setPadding(0, dp(5), 0, dp(18)) })
+        if (accounts.length() == 0) root.addView(txt("لا توجد حسابات محفوظة على هذا الجهاز", 15f, C.muted).apply { gravity = Gravity.CENTER; setPadding(0, dp(30), 0, dp(30)) })
+        for (i in 0 until accounts.length()) {
+            val item = accounts.optJSONObject(i) ?: continue
+            val email = item.optString("email")
+            val name = item.optString("name", email.substringBefore("@"))
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = shape(C.panel, 0x223F83B5, 1)
+            }
+            val avatar = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; background = shape(C.blue, 0x00000000, 0); clipToOutline = true }
+            val bitmap = decodeProfileImage(item.optString("photoData"))
+            if (bitmap != null) avatar.setImageBitmap(bitmap) else avatar.setImageDrawable(android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(C.blue)
+            })
+            row.addView(avatar, LinearLayout.LayoutParams(dp(54), dp(54)))
+            val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(8), 0) }
+            info.addView(txt(name, 16f, C.white, true))
+            info.addView(txt(email, 12f, C.muted))
+            row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(txt("⋮", 25f, C.silver).apply {
+                setPadding(dp(12), dp(4), dp(12), dp(4))
+                setOnClickListener {
+                    android.app.AlertDialog.Builder(this@MainActivity).setTitle("إدارة الحساب")
+                        .setItems(arrayOf("تسجيل الدخول", "حذف الحساب المحفوظ")) { _, which ->
+                            if (which == 0) confirmSavedAccount(item)
+                            else android.app.AlertDialog.Builder(this@MainActivity).setTitle("حذف الحساب المحفوظ؟")
+                                .setMessage("سيتم حذف بيانات الدخول من هذا الجهاز فقط، ولن يتم حذف حساب DOOSHAT.")
+                                .setNegativeButton("إلغاء", null)
+                                .setPositiveButton("حذف") { _, _ -> removeSavedAccount(email); savedAccountsScreen() }.show()
+                        }.show()
+                }
+            })
+            row.setOnClickListener { confirmSavedAccount(item) }
+            root.addView(row, LinearLayout.LayoutParams(-1, dp(78)).apply { bottomMargin = dp(10) })
+        }
+        root.addView(action("إضافة حساب آخر") { loginScreen() }, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(12) })
+        root.addView(action("رجوع لتسجيل الدخول") { loginScreen() }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+        showScreen(root, false)
+    }
+
+    private fun removeSavedAccount(email: String) {
+        val current = savedAccounts(); val filtered = org.json.JSONArray()
+        for (i in 0 until current.length()) {
+            val item = current.optJSONObject(i) ?: continue
+            if (!item.optString("email").equals(email, true)) filtered.put(item)
+        }
+        savedAccountsPrefs().edit().putString("accounts", filtered.toString()).apply()
+        toast("تم حذف الحساب المحفوظ من هذا الجهاز")
+    }
+
+    private fun confirmSavedAccount(item: org.json.JSONObject) {
+        val email = item.optString("email")
+        val name = item.optString("name", email.substringBefore("@"))
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(24), dp(30), dp(24), dp(24)); setBackgroundColor(C.bg)
+        }
+        val avatar = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; clipToOutline = true }
+        decodeProfileImage(item.optString("photoData"))?.let { avatar.setImageBitmap(it) }
+        root.addView(avatar, LinearLayout.LayoutParams(dp(172), dp(172)))
+        root.addView(txt(name, 27f, C.white, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(20), 0, dp(6)) })
+        root.addView(txt(email, 14f, C.muted).apply { gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(26)) })
+        root.addView(action("تأكيد تسجيل الدخول") {
+            try {
+                val password = decryptSavedPassword(item.optString("password"))
+                showAuthLoading("جاري تسجيل الدخول...")
+                auth.signInWithEmailAndPassword(email, password).addOnCompleteListener(this) { task ->
+                    if (task.isSuccessful) checkProfile()
+                    else { loginScreen(); toast("تعذر الدخول بهذا الحساب؛ قد تكون كلمة المرور تغيّرت. سجّل الدخول يدويًا ثم احفظه من جديد.") }
+                }
+            } catch (e: Exception) { loginScreen(); toast("تعذر فتح بيانات الحساب المحفوظة؛ سجّل الدخول من جديد") }
+        }, LinearLayout.LayoutParams(-1, dp(54)))
+        root.addView(action("اختيار حساب آخر") { savedAccountsScreen() }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+        showScreen(root, false)
+    }
+
     private fun loginScreen() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(24), dp(28), dp(24), dp(24)); setBackgroundColor(C.bg) }
         root.addView(OrbitLogoView(this), LinearLayout.LayoutParams(dp(116), dp(116)))
         root.addView(txt("أهلاً بيك في DOOSHAT", 23f, C.white, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(8)) })
-        root.addView(txt("سجّل دخولك للمتابعة", 14f, C.silver).apply { gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(22)) })
+        root.addView(txt("سجّل دخولك للمتابعة", 14f, C.silver).apply { gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(14)) })
+        if (savedAccounts().length() > 0) root.addView(action("اختيار حساب محفوظ") { savedAccountsScreen() }, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(12) })
         val identity = EditText(this).apply {
             typeface = Typeface.create("sans-serif", Typeface.NORMAL); hint = "اسم المستخدم أو البريد الإلكتروني"; textSize = 14f; setSingleLine(true); inputType = android.text.InputType.TYPE_CLASS_TEXT; setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(14), 0, dp(14), 0) }
         val password = EditText(this).apply {
@@ -1186,7 +1348,7 @@ class MainActivity : Activity() {
         root.addView(identity, LinearLayout.LayoutParams(-1, dp(54)))
         root.addView(password, LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(10) })
         val rememberMe = CheckBox(this).apply {
-            text = "تذكرني على هذا الجهاز"
+            text = "اسألني عن حفظ الحساب بعد تسجيل الدخول"
             isChecked = getSharedPreferences("dooshat_settings", MODE_PRIVATE).getBoolean("remember_me", true)
             setTextColor(C.silver)
             buttonTintList = android.content.res.ColorStateList.valueOf(C.blue)

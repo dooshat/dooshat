@@ -80,21 +80,3 @@ details{margin:12px 0;color:var(--muted)}details pre{white-space:pre-wrap;font:i
 .chat-list{background-size:cover;background-position:center;border-radius:16px;padding:6px}
 :root[data-theme=dark]{--ink:#edf3fa;--muted:#afbdd0;--line:#34495e;--paper:#1a2838;--bg:#111c29;--blue:#247bb7;--shadow:none}
 :root[data-theme=light]{--ink:#14233d;--muted:#61718a;--line:#dce5ef;--paper:#fff;--bg:#f1f5fa;--blue:#267ebd;--shadow:0 5px 20px #17345b0d}
-
-
-/* DOOSHAT universal skeleton loading */
-:root{--skeleton-base:#e5e9ef;--skeleton-highlight:#fff}
-:root[data-theme=dark]{--skeleton-base:#263747;--skeleton-highlight:#40566a}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--skeleton-base:#263747;--skeleton-highlight:#40566a}}
-.dooshat-skeleton-layer{position:absolute;inset:0;z-index:4;padding:12px;display:grid;align-content:start;gap:14px;background:color-mix(in srgb,var(--bg) 88%,transparent);border-radius:18px;pointer-events:none}
-.dooshat-skeleton-card{display:grid;grid-template-columns:44px minmax(0,1fr);gap:11px;padding:15px;border:1px solid var(--line);border-radius:18px;background:var(--paper);box-shadow:var(--shadow)}
-.dooshat-skeleton-avatar,.dooshat-skeleton-line,.dooshat-skeleton-media{background:linear-gradient(100deg,var(--skeleton-base) 25%,var(--skeleton-highlight) 47%,var(--skeleton-base) 68%);background-size:240% 100%;animation:dooshatShimmer 1.35s ease-in-out infinite}
-.dooshat-skeleton-avatar{width:44px;height:44px;border-radius:50%}
-.dooshat-skeleton-lines{display:grid;gap:9px;padding-top:3px}
-.dooshat-skeleton-line{height:10px;border-radius:99px}
-.dooshat-skeleton-line.wide{width:82%}.dooshat-skeleton-line.medium{width:63%}.dooshat-skeleton-line.short{width:38%}
-.dooshat-skeleton-media{grid-column:1/-1;height:145px;border-radius:13px}
-.dooshat-media-loading{background-color:var(--skeleton-base)!important;background-image:linear-gradient(100deg,var(--skeleton-base) 25%,var(--skeleton-highlight) 47%,var(--skeleton-base) 68%)!important;background-size:240% 100%!important;animation:dooshatShimmer 1.35s ease-in-out infinite}
-#view{position:relative;min-height:80px}
-@keyframes dooshatShimmer{0%{background-position:100% 0}100%{background-position:-140% 0}}
-@media(prefers-reduced-motion:reduce){.dooshat-skeleton-avatar,.dooshat-skeleton-line,.dooshat-skeleton-media,.dooshat-media-loading{animation:none}}

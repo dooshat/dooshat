@@ -34,24 +34,7 @@ function node(tag,text){const n=document.createElement(tag); if(text!=null)n.tex
 function button(label,fn){const b=node("button",label);b.onclick=()=>Promise.resolve().then(fn).catch(fail);return b;}
 function fail(e){el("error").textContent=e.message||String(e);}
 function clear(){if(unsubscribe)unsubscribe();unsubscribe=null;for(const stop of cleanups)stop();cleanups=[];el("view").replaceChildren();el("error").textContent="";}
-function showViewSkeleton(){
- const view=el("view");view.querySelector(".dooshat-skeleton-layer")?.remove();
- const layer=node("div");layer.className="dooshat-skeleton-layer";layer.setAttribute("aria-hidden","true");
- for(let i=0;i<3;i++){
-  const card=node("div");card.className="dooshat-skeleton-card";
-  const avatar=node("div");avatar.className="dooshat-skeleton-avatar";
-  const lines=node("div");lines.className="dooshat-skeleton-lines";
-  for(const width of ["wide","medium","short"]){const line=node("div");line.className="dooshat-skeleton-line "+width;lines.append(line);}
-  const media=node("div");media.className="dooshat-skeleton-media";
-  card.append(avatar,lines,media);layer.append(card);
- }
- view.append(layer);view.setAttribute("aria-busy","true");
-}
-function clearViewSkeleton(){const view=el("view");view.querySelector(".dooshat-skeleton-layer")?.remove();view.removeAttribute("aria-busy");}
-function watch(q,render){
- showViewSkeleton();
- unsubscribe=onSnapshot(q,s=>{clearViewSkeleton();render(s.docs);},e=>{clearViewSkeleton();fail(e);});
-}
+function watch(q,render){unsubscribe=onSnapshot(q,s=>render(s.docs),fail);}
 function labelTime(v){return v?.toDate? v.toDate().toLocaleString("ar-EG"):"";}
 function panel(){const p=node("section");p.className="panel";el("view").append(p);return p;}
 function reactToPost(id){
@@ -99,12 +82,9 @@ function voiceControl(onFile){
  return b;
 }
 function media(url,type){
- const n=node(type==="video"?"video":"img");n.classList.add("dooshat-media-loading");
- const ready=()=>n.classList.remove("dooshat-media-loading");
- n.addEventListener(type==="video"?"loadeddata":"load",ready,{once:true});
- n.addEventListener("error",()=>{n.classList.remove("dooshat-media-loading");n.classList.add("media-load-error");},{once:true});
+ const n=node(type==="video"?"video":"img");
  try{const u=new URL(url);if(u.protocol!=="https:")return node("span","وسائط غير متاحة");n.src=u.href;}catch{return node("span","وسائط غير متاحة");}
- if(type==="video"){n.controls=true;n.playsInline=true; n.preload="metadata";}else n.alt="صورة";return n;
+ if(type==="video"){n.controls=true;n.playsInline=true;}else n.alt="صورة";return n;
 }
 async function upload(file){
  if(!file)return "";
