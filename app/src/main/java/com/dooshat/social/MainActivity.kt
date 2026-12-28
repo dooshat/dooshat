@@ -2419,7 +2419,7 @@ class MainActivity : Activity() {
         top.addView(txt("DOOSHAT", 27f, if (C.darkMode) C.blue else 0xFF1877F2.toInt(), true).apply { letterSpacing = -0.035f },
             LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(4) })
         top.addView(topIcon("+") { createPostScreen() }, LinearLayout.LayoutParams(dp(42), dp(44)))
-        top.addView(topIcon("⌕") { searchScreen() }, LinearLayout.LayoutParams(dp(42), dp(44)))
+        top.addView(topIcon("⌕") { friendsScreen() }, LinearLayout.LayoutParams(dp(42), dp(44)))
         top.addView(topIcon("♧") { privateMessagesScreen() }, LinearLayout.LayoutParams(dp(42), dp(44)))
         content.addView(top, LinearLayout.LayoutParams(-1, dp(54)))
         val signedInUser = auth.currentUser
@@ -8026,7 +8026,7 @@ class MainActivity : Activity() {
                         0 -> { screenStack.clear(); home() }
                         1 -> watchDiscoverScreen()
                         2 -> friendsScreen()
-                        3 -> marketplaceScreen()
+                        3 -> createGroupScreen()
                         4 -> notificationsScreen()
                         5 -> auth.currentUser?.uid?.let { profileScreen(it) } ?: loginScreen()
                     }
