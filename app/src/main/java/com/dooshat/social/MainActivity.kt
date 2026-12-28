@@ -96,7 +96,7 @@ private class StorySkeletonView(context: android.content.Context) : View(context
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var phase = 0f
     private val animator = ValueAnimator.ofFloat(0f, 1f).apply {
-        duration = 1350L; repeatCount = ValueAnimator.INFINITE; interpolator = LinearInterpolator()
+        duration = 2450L; repeatCount = ValueAnimator.INFINITE; interpolator = LinearInterpolator()
         addUpdateListener { phase = it.animatedValue as Float; invalidate() }
     }
     private fun d(v: Float) = v * density
@@ -115,6 +115,41 @@ private class StorySkeletonView(context: android.content.Context) : View(context
         canvas.drawCircle(d(24f), d(26f), d(16f), paint)
         canvas.drawRoundRect(d(12f), h-d(39f), w-d(12f), h-d(30f), d(5f), d(5f), paint)
         canvas.drawRoundRect(d(12f), h-d(23f), w*.62f, h-d(16f), d(4f), d(4f), paint)
+    }
+}
+
+
+private class PostSkeletonView(context: android.content.Context) : View(context) {
+    private val density = resources.displayMetrics.density
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var phase = 0f
+    private val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = 2650L
+        repeatCount = ValueAnimator.INFINITE
+        interpolator = LinearInterpolator()
+        addUpdateListener { phase = it.animatedValue as Float; invalidate() }
+    }
+    private fun d(v: Float) = v * density
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); animator.start() }
+    override fun onDetachedFromWindow() { animator.cancel(); super.onDetachedFromWindow() }
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val w = width.toFloat(); val h = height.toFloat()
+        val base = if (C.darkMode) 0xFF263747.toInt() else 0xFFE5E8EC.toInt()
+        val shine = if (C.darkMode) 0xFF40566A.toInt() else Color.WHITE
+        paint.shader = LinearGradient(-w + phase * w * 2.2f, 0f, -w + phase * w * 2.2f + w * .52f, 0f,
+            intArrayOf(base, base, shine, base, base), floatArrayOf(0f, .3f, .5f, .7f, 1f), Shader.TileMode.CLAMP)
+        val pad = d(14f)
+        canvas.drawRoundRect(pad, d(8f), w-pad, h-d(8f), d(16f), d(16f), paint)
+        canvas.drawCircle(pad+d(24f), d(43f), d(18f), paint)
+        canvas.drawRoundRect(pad+d(54f), d(29f), w-d(90f), d(38f), d(6f), d(6f), paint)
+        canvas.drawRoundRect(pad+d(54f), d(46f), w-d(150f), d(54f), d(6f), d(6f), paint)
+        canvas.drawRoundRect(pad, d(82f), w-pad, d(104f), d(7f), d(7f), paint)
+        canvas.drawRoundRect(pad, d(112f), w-pad-d(70f), d(126f), d(7f), d(7f), paint)
+        canvas.drawRoundRect(pad, d(139f), w-pad, h-d(52f), d(12f), d(12f), paint)
+        canvas.drawRoundRect(pad, h-d(39f), w-d(110f), h-d(30f), d(5f), d(5f), paint)
+        canvas.drawRoundRect(w-d(90f), h-d(39f), w-pad, h-d(30f), d(5f), d(5f), paint)
+        paint.shader = null
     }
 }
 
@@ -2669,7 +2704,7 @@ class MainActivity : Activity() {
         })
         val scroll = ScrollView(this)
         val items = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val labels = listOf("حسابي", "تعديل الملف الشخصي", "الخصوصية", "الأمان وتسجيل الدخول", "الإشعارات", "حظر المستخدمين", "مشاركة التطبيق", "المساعدة والإبلاغ", "حول DOOSHAT")
+        val labels = listOf("حسابي", "تعديل الملف الشخصي", "الخصوصية", "الأمان وتسجيل الدخول", "اللغة / Language", "الإشعارات", "حظر المستخدمين", "مشاركة التطبيق", "المساعدة والإبلاغ", "حول DOOSHAT")
         labels.forEach { label ->
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -2686,6 +2721,7 @@ class MainActivity : Activity() {
                         "تعديل الملف الشخصي" -> auth.currentUser?.uid?.let { editProfileScreen(it) }
                         "الخصوصية" -> privacySettingsScreen()
                         "الأمان وتسجيل الدخول" -> securitySettingsScreen()
+                        "اللغة / Language" -> languageSettingsScreen()
                         "الإشعارات" -> notificationsScreen()
                         "حظر المستخدمين" -> blockedUsersScreen()
                         "مشاركة التطبيق" -> shareDooshatApp()
@@ -2752,8 +2788,16 @@ class MainActivity : Activity() {
             setPadding(0, dp(4), 0, dp(10))
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
         }
-        val strip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val horizontal = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(strip) }
+        val strip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+        val horizontal = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            addView(strip)
+        }
         var ownPlaceholder: FrameLayout? = null
 
         fun storyBubble(title: String, storyId: String?, own: Boolean, coverUrl: String? = null, isVideo: Boolean = false, ownerUid: String? = null) {
@@ -2882,7 +2926,7 @@ class MainActivity : Activity() {
                 }
             }
             val params = LinearLayout.LayoutParams(dp(112), dp(204)).apply { marginStart = dp(5); marginEnd = dp(5) }
-            strip.addView(tile, params)
+            if (own && hasStory) strip.addView(tile, 0, params) else strip.addView(tile, params)
         }
 
         storyBubble("قصتك", null, true)
@@ -3031,9 +3075,14 @@ class MainActivity : Activity() {
     private fun loadFeed(feed: LinearLayout) {
         releaseFeedVideoPlayers()
         feed.removeAllViews()
-        feed.addView(txt("آخر المنشورات", 17f, C.white, true).apply {
+        feed.addView(txt(tr("آخر المنشورات"), 17f, C.white, true).apply {
             setPadding(dp(2), dp(14), dp(2), dp(10))
         })
+        repeat(3) {
+            feed.addView(PostSkeletonView(this), LinearLayout.LayoutParams(-1, dp(350)).apply {
+                bottomMargin = dp(10)
+            })
+        }
         db.collection("posts")
             .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
             .limit(100)
@@ -3046,7 +3095,7 @@ class MainActivity : Activity() {
                         .limit(20)
                         .get()
                         .addOnSuccessListener { announcements ->
-                            feed.removeViews(1, (feed.childCount - 1).coerceAtLeast(0))
+                            if (feed.childCount > 1) feed.removeViews(1, feed.childCount - 1)
                             val feedItems = mutableListOf<Pair<Long, View>>()
                             val visiblePosts = snapshot.documents.filter { canViewPost(it, currentUid, friends) }
                             for (doc in visiblePosts) {
@@ -3086,6 +3135,7 @@ class MainActivity : Activity() {
                             }
                         }
                         .addOnFailureListener {
+                            if (feed.childCount > 1) feed.removeViews(1, feed.childCount - 1)
                             feed.addView(txt("تعذر تحميل إعلان الإدارة. تأكد من قواعد Firestore.", 12f, C.muted))
                             val visiblePosts = snapshot.documents.filter { canViewPost(it, currentUid, friends) }
                             visiblePosts.forEach { doc ->
@@ -3097,6 +3147,7 @@ class MainActivity : Activity() {
                 }
             }
             .addOnFailureListener {
+                if (feed.childCount > 1) feed.removeViews(1, feed.childCount - 1)
                 feed.addView(txt("تعذر تحميل المنشورات. تأكد من قواعد Firestore واتصال الإنترنت.", 13f, C.muted))
             }
     }
@@ -3202,6 +3253,8 @@ class MainActivity : Activity() {
                 setBackgroundColor(Color.BLACK); clipToOutline = true
                 background = GradientDrawable().apply { setColor(Color.BLACK); cornerRadius = dp(14).toFloat() }
             }
+            val mediaSkeleton = PostSkeletonView(this)
+            videoFrame.addView(mediaSkeleton, FrameLayout.LayoutParams(-1, -1))
             val playerView = androidx.media3.ui.PlayerView(this).apply {
                 useController = false
                 resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
@@ -3212,6 +3265,9 @@ class MainActivity : Activity() {
                 volume = 0f
                 setMediaItem(androidx.media3.common.MediaItem.fromUri(Uri.parse(mediaUrl)))
                 addListener(object : androidx.media3.common.Player.Listener {
+                    override fun onRenderedFirstFrame() {
+                        videoFrame.post { (mediaSkeleton.parent as? ViewGroup)?.removeView(mediaSkeleton) }
+                    }
                     override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
                         val ratio = if (videoSize.height > 0) videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height else 16f / 9f
                         videoFrame.post {
@@ -3269,19 +3325,37 @@ class MainActivity : Activity() {
                 topMargin = dp(10); marginEnd = dp(10)
             })
             feedVideoPlayers.add(videoFrame to videoPlayer)
-            card.addView(videoFrame, LinearLayout.LayoutParams(-1, dp(300)).apply { topMargin = dp(8); bottomMargin = dp(8) })
+            card.addView(videoFrame, LinearLayout.LayoutParams(-1, dp(300)).apply {
+                topMargin = dp(8); bottomMargin = dp(8)
+                marginStart = -dp(14); marginEnd = -dp(14)
+            })
             videoFrame.post { feedScrollView?.let { updateFeedVideoPlayback(it) } }
         }
         if (mediaType == "image" && !mediaUrl.isNullOrBlank()) {
+            val imageFrame = FrameLayout(this).apply { setBackgroundColor(C.panel) }
+            val imageSkeleton = PostSkeletonView(this)
+            imageFrame.addView(imageSkeleton, FrameLayout.LayoutParams(-1, dp(250)))
             val remoteImage = ImageView(this).apply {
-                scaleType = ImageView.ScaleType.FIT_CENTER; adjustViewBounds = true; setBackgroundColor(C.panel)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                adjustViewBounds = true
+                setBackgroundColor(C.panel)
                 setOnClickListener { try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(mediaUrl))) } catch (_: Exception) {} }
             }
-            card.addView(remoteImage, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); bottomMargin = dp(8); marginStart = -dp(14); marginEnd = -dp(14) })
+            imageFrame.addView(remoteImage, FrameLayout.LayoutParams(-1, -2))
+            card.addView(imageFrame, LinearLayout.LayoutParams(-1, dp(250)).apply {
+                topMargin = dp(8); bottomMargin = dp(8)
+                marginStart = -dp(14); marginEnd = -dp(14)
+            })
             Thread {
                 try {
                     val bitmap = URL(mediaUrl).openStream().use { BitmapFactory.decodeStream(it) }
-                    runOnUiThread { if (remoteImage.parent != null && bitmap != null) remoteImage.setImageBitmap(bitmap) }
+                    runOnUiThread {
+                        if (remoteImage.parent != null && bitmap != null) {
+                            remoteImage.setImageBitmap(bitmap)
+                            imageFrame.layoutParams = imageFrame.layoutParams.apply { height = -2 }
+                            (imageSkeleton.parent as? ViewGroup)?.removeView(imageSkeleton)
+                        }
+                    }
                 } catch (_: Exception) {}
             }.start()
         }
@@ -4461,12 +4535,13 @@ class MainActivity : Activity() {
         val found = mutableSetOf<String>()
         var completed = 0
         val queries = listOf(
-            db.collection("friendRequests").whereEqualTo("senderUid", uid).whereEqualTo("status", "accepted"),
-            db.collection("friendRequests").whereEqualTo("recipientUid", uid).whereEqualTo("status", "accepted")
+            db.collection("friendRequests").whereEqualTo("senderUid", uid),
+            db.collection("friendRequests").whereEqualTo("recipientUid", uid)
         )
         queries.forEach { query ->
             query.get().addOnSuccessListener { result ->
                 result.documents.forEach { doc ->
+                    if (doc.getString("status") != "accepted") return@forEach
                     val sender = doc.getString("senderUid") ?: ""
                     val recipient = doc.getString("recipientUid") ?: ""
                     val other = if (sender == uid) recipient else sender
@@ -6367,18 +6442,21 @@ class MainActivity : Activity() {
     private fun loadFriendRequests(uid: String, results: LinearLayout, mode: String) {
         results.removeAllViews()
         val queries: List<com.google.firebase.firestore.Query> = when (mode) {
-            "incoming" -> listOf(db.collection("friendRequests").whereEqualTo("recipientUid", uid).whereEqualTo("status", "pending"))
-            "outgoing" -> listOf(db.collection("friendRequests").whereEqualTo("senderUid", uid).whereEqualTo("status", "pending"))
+            "incoming" -> listOf(db.collection("friendRequests").whereEqualTo("recipientUid", uid))
+            "outgoing" -> listOf(db.collection("friendRequests").whereEqualTo("senderUid", uid))
             else -> listOf(
-                db.collection("friendRequests").whereEqualTo("senderUid", uid).whereEqualTo("status", "accepted"),
-                db.collection("friendRequests").whereEqualTo("recipientUid", uid).whereEqualTo("status", "accepted")
+                db.collection("friendRequests").whereEqualTo("senderUid", uid),
+                db.collection("friendRequests").whereEqualTo("recipientUid", uid)
             )
         }
         val collected = mutableListOf<com.google.firebase.firestore.DocumentSnapshot>()
         var finished = 0
         queries.forEach { query ->
             query.limit(50).get().addOnSuccessListener { snapshot ->
-                collected.addAll(snapshot.documents)
+                collected.addAll(snapshot.documents.filter { request ->
+                    val expected = if (mode == "friends") "accepted" else "pending"
+                    request.getString("status") == expected
+                })
                 finished++
                 if (finished == queries.size) {
                     val docs = collected.distinctBy { it.id }
@@ -7058,11 +7136,53 @@ class MainActivity : Activity() {
         showScreen(root)
     }
 
+
+    private fun isEnglish(): Boolean =
+        getSharedPreferences("dooshat_settings", MODE_PRIVATE).getString("ui_language", "ar") == "en"
+
+    private fun tr(value: String): String {
+        if (!isEnglish()) return value
+        val translations = mapOf(
+            "الرئيسية" to "Home", "الدردشة" to "Chat", "الأصدقاء" to "Friends",
+            "المجموعات" to "Groups", "الفيديوهات" to "Videos", "حسابي" to "Profile",
+            "آخر المنشورات" to "Latest posts", "وصلت لنهاية المنشورات" to "You're all caught up",
+            "قصتك" to "Your story", "إنشاء قصة" to "Create story", "إضافة ستوري" to "Add story",
+            "الإعدادات والخصوصية" to "Settings & privacy", "تعديل الملف الشخصي" to "Edit profile",
+            "بيانات الحساب وتغيير كلمة المرور" to "Account details & password",
+            "الخصوصية" to "Privacy", "الأمان وتسجيل الدخول" to "Security & login",
+            "اللغة / Language" to "Language", "الإشعارات" to "Notifications",
+            "حظر المستخدمين" to "Blocked users", "المساعدة والإبلاغ" to "Help & support",
+            "حول DOOSHAT" to "About DOOSHAT", "رجوع" to "Back",
+            "الأصدقاء" to "Friends", "المحادثات" to "Chats",
+            "ابحث عن محادثة أو رسالة..." to "Search chats or messages...",
+            "أضف أصدقاء لعرضهم هنا" to "Add friends to see them here",
+            "آخر المنشورات" to "Latest posts", "مفيش منشورات متاحة ليك حاليًا." to "No posts available right now.",
+            "تعذر تحميل المنشورات. تأكد من قواعد Firestore واتصال الإنترنت." to "Couldn't load posts. Check your connection and try again.",
+            "وصلت لنهاية المنشورات" to "You're all caught up"
+        )
+        return translations[value] ?: value
+    }
+
+    private fun languageSettingsScreen() {
+        val current = if (isEnglish()) "English" else "العربية"
+        android.app.AlertDialog.Builder(this)
+            .setTitle("لغة التطبيق / App language")
+            .setSingleChoiceItems(arrayOf("العربية", "English"), if (isEnglish()) 1 else 0) { dialog, which ->
+                getSharedPreferences("dooshat_settings", MODE_PRIVATE).edit()
+                    .putString("ui_language", if (which == 1) "en" else "ar").apply()
+                dialog.dismiss()
+                toast(if (which == 1) "App language changed to English" else "تم تغيير لغة التطبيق إلى العربية")
+                home()
+            }
+            .setNegativeButton(if (isEnglish()) "Cancel" else "إلغاء", null)
+            .show()
+    }
+
     private fun settingsScreen() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(12), dp(20), dp(20)); setBackgroundColor(C.bg) }
         root.addView(homeShortcut())
         root.addView(txt("الإعدادات والخصوصية", 23f, C.white, true))
-        listOf("تعديل الملف الشخصي", "بيانات الحساب وتغيير كلمة المرور", "الخصوصية", "الأمان وتسجيل الدخول", "الإشعارات", "حظر المستخدمين", "المساعدة والإبلاغ", "حول DOOSHAT").forEach { item ->
+        listOf("تعديل الملف الشخصي", "بيانات الحساب وتغيير كلمة المرور", "الخصوصية", "الأمان وتسجيل الدخول", "اللغة / Language", "الإشعارات", "حظر المستخدمين", "المساعدة والإبلاغ", "حول DOOSHAT").forEach { item ->
             root.addView(action(item) {
                 when (item) {
                     "بيانات الحساب وتغيير كلمة المرور" -> accountCredentialsScreen()
@@ -7071,6 +7191,7 @@ class MainActivity : Activity() {
                     "تعديل الملف الشخصي" -> auth.currentUser?.uid?.let { editProfileScreen(it) }
                     "الخصوصية" -> privacySettingsScreen()
                     "الأمان وتسجيل الدخول" -> securitySettingsScreen()
+                    "اللغة / Language" -> languageSettingsScreen()
                     "المساعدة والإبلاغ" -> helpSettingsScreen()
                     "حول DOOSHAT" -> aboutSettingsScreen()
                 }
@@ -8153,13 +8274,12 @@ class MainActivity : Activity() {
             setPadding(dp(3), dp(4), dp(3), dp(4))
         }
         val items = listOf(
-            Triple("ic_home", "الرئيسية", 0),
-            Triple("ic_watch", "ريلز", 1),
-            Triple("ic_friends", "الأصدقاء", 2),
-            Triple("ic_comment", "الدردشة", 3),
-            Triple("ic_store", "المجموعات", 4),
-            Triple("ic_bell", "الإشعارات", 5),
-            Triple("ic_profile", "حسابي", 6)
+            Triple("ic_home", tr("الرئيسية"), 0),
+            Triple("ic_comment", tr("الدردشة"), 1),
+            Triple("ic_friends", tr("الأصدقاء"), 2),
+            Triple("ic_store", tr("المجموعات"), 3),
+            Triple("ic_watch", tr("الفيديوهات"), 4),
+            Triple("ic_profile", tr("حسابي"), 5)
         )
         items.forEach { (iconName, label, index) ->
             val item = LinearLayout(this).apply {
@@ -8171,12 +8291,11 @@ class MainActivity : Activity() {
                 setOnClickListener {
                     when (index) {
                         0 -> { screenStack.clear(); home() }
-                        1 -> watchDiscoverScreen()
+                        1 -> privateMessagesScreen()
                         2 -> friendsScreen()
-                        3 -> privateMessagesScreen()
-                        4 -> auth.currentUser?.uid?.let { createGroupScreen(it) } ?: loginScreen()
-                        5 -> notificationsScreen()
-                        6 -> auth.currentUser?.uid?.let { profileScreen(it) } ?: loginScreen()
+                        3 -> auth.currentUser?.uid?.let { createGroupScreen(it) } ?: loginScreen()
+                        4 -> watchDiscoverScreen()
+                        5 -> auth.currentUser?.uid?.let { profileScreen(it) } ?: loginScreen()
                     }
                 }
             }
@@ -8264,7 +8383,7 @@ class MainActivity : Activity() {
 
     private fun action(text: String, click: () -> Unit): View =
         TextView(this).apply {
-            this.text = text; textSize = 14f; typeface = Typeface.DEFAULT_BOLD
+            this.text = tr(text); textSize = 14f; typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER; setTextColor(0xFF174B34.toInt())
             background = shape(C.blue, C.blue, 0); setOnClickListener { click() }
         }
@@ -8526,7 +8645,7 @@ class MainActivity : Activity() {
 
     private fun txt(text: String, size: Float, color: Int, bold: Boolean = false): TextView =
         TextView(this).apply {
-            this.text = text; textSize = size; setTextColor(color)
+            this.text = tr(text); textSize = size; setTextColor(color)
             typeface = Typeface.create("sans-serif", Typeface.NORMAL)
             if (bold) typeface = Typeface.create(typeface, Typeface.BOLD)
             applyBrandAccent(this)
