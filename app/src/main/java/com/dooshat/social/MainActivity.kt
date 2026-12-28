@@ -8032,7 +8032,7 @@ class MainActivity : Activity() {
                         0 -> { screenStack.clear(); home() }
                         1 -> watchDiscoverScreen()
                         2 -> friendsScreen()
-                        3 -> createGroupScreen()
+                        3 -> auth.currentUser?.uid?.let { createGroupScreen(it) } ?: loginScreen()
                         4 -> notificationsScreen()
                         5 -> auth.currentUser?.uid?.let { profileScreen(it) } ?: loginScreen()
                     }
