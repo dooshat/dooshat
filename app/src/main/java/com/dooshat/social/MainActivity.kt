@@ -184,26 +184,14 @@ class MainActivity : Activity() {
     private var activeCallStatusText: TextView? = null
     private var callMuted = false
     private var callSpeakerEnabled = true
-    private var inAppMessageReceiverRegistered = false
     private var inAppMessageBanner: View? = null
     private var notificationCountListener: com.google.firebase.firestore.ListenerRegistration? = null
     private var incomingMessageNotificationListener: com.google.firebase.firestore.ListenerRegistration? = null
+    private var incomingMessageListenerUid: String? = null
     private var lastInAppMessageKey: String = ""
     private var lastInAppMessageAt: Long = 0L
     private var unreadNotificationCount: Int = 0
     private var notificationBadgeView: TextView? = null
-    private val inAppMessageReceiver = object : android.content.BroadcastReceiver() {
-        override fun onReceive(context: android.content.Context?, intent: Intent?) {
-            val data = intent ?: return
-            if (data.getStringExtra("type") != "message") return
-            val senderUid = data.getStringExtra("senderUid").orEmpty()
-            val chatId = data.getStringExtra("targetId").orEmpty()
-            if (senderUid.isBlank() || senderUid == authOrNull()?.currentUser?.uid) return
-            if (activeChatRecipient == senderUid && activeChatId == chatId) return
-            showInAppMessageBanner(data.getStringExtra("title") ?: "رسالة جديدة", data.getStringExtra("body") ?: "وصلك رسالة جديدة", senderUid)
-        }
-    }
-
     @Suppress("DEPRECATION")
     private fun applySystemBarAppearance() {
         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
@@ -402,10 +390,6 @@ class MainActivity : Activity() {
     private fun authOrNull(): FirebaseAuth? = if (::auth.isInitialized) auth else null
     override fun onPause() {
         isAppVisible = false
-        if (inAppMessageReceiverRegistered) {
-            try { unregisterReceiver(inAppMessageReceiver) } catch (_: Exception) {}
-            inAppMessageReceiverRegistered = false
-        }
         inAppMessageBanner?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
         inAppMessageBanner = null
         stopPresence()
@@ -415,6 +399,7 @@ class MainActivity : Activity() {
         notificationCountListener = null
         incomingMessageNotificationListener?.remove()
         incomingMessageNotificationListener = null
+        incomingMessageListenerUid = null
         super.onPause()
     }
 
@@ -443,12 +428,6 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         isAppVisible = true
-        if (!inAppMessageReceiverRegistered) {
-            val filter = android.content.IntentFilter("com.dooshat.social.IN_APP_MESSAGE")
-            if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(inAppMessageReceiver, filter, RECEIVER_NOT_EXPORTED)
-            else registerReceiver(inAppMessageReceiver, filter)
-            inAppMessageReceiverRegistered = true
-        }
         if (::auth.isInitialized && ::db.isInitialized) {
             val activeUid = auth.currentUser?.uid
             if (activeUid != null) {
@@ -555,8 +534,8 @@ class MainActivity : Activity() {
         return true
     }
 
-    private fun showInAppMessageBanner(title: String, body: String, senderUid: String) {
-        val dedupeKey = "$senderUid|${activeChatId.orEmpty()}|$body"
+    private fun showInAppMessageBanner(title: String, body: String, senderUid: String, eventKey: String) {
+        val dedupeKey = eventKey
         val now = android.os.SystemClock.elapsedRealtime()
         if (dedupeKey == lastInAppMessageKey && now - lastInAppMessageAt < 4500L) return
         lastInAppMessageKey = dedupeKey
@@ -615,36 +594,51 @@ class MainActivity : Activity() {
     }
 
     private fun listenForIncomingMessageNotifications(uid: String) {
-        if (incomingMessageNotificationListener != null) return
-        var initialSnapshot = true
-        incomingMessageNotificationListener = db.collection("users").document(uid)
-            .collection("notifications")
-            .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
-            .limit(40)
-            .addSnapshotListener { snapshot, error ->
+        if (incomingMessageNotificationListener != null && incomingMessageListenerUid == uid) return
+        incomingMessageNotificationListener?.remove()
+        incomingMessageListenerUid = uid
+        val history = getSharedPreferences("dooshat_in_app_messages", MODE_PRIVATE)
+        incomingMessageNotificationListener = db.collection("chats")
+            .whereArrayContains("participantUids", uid)
+            .addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { snapshot, error ->
                 if (error != null) {
-                    android.util.Log.w("DOOSHAT_MESSAGES", "Incoming message notification listener failed", error)
+                    android.util.Log.w("DOOSHAT_MESSAGES", "Chat notification listener failed", error)
                     return@addSnapshotListener
                 }
-                if (snapshot == null) return@addSnapshotListener
-                if (initialSnapshot) {
-                    initialSnapshot = false
-                    return@addSnapshotListener
+                if (snapshot == null || snapshot.metadata.isFromCache || incomingMessageListenerUid != uid) return@addSnapshotListener
+                val visibleRoot = findViewById<FrameLayout>(android.R.id.content)?.getChildAt(0)
+                val visibleChat = visibleRoot?.tag as? String
+                val firstRun = !history.getBoolean(uid + ":ready", false)
+                val changes = history.edit()
+                var newest: com.google.firebase.firestore.DocumentSnapshot? = null
+                var newestTime: com.google.firebase.Timestamp? = null
+                var count = 0
+                for (chat in snapshot.documents) {
+                    val time = chat.get("lastMessageAt") as? com.google.firebase.Timestamp ?: continue
+                    val version = time.seconds.toString() + ":" + time.nanoseconds
+                    val key = uid + ":" + chat.id
+                    val previous = history.getString(key, null)
+                    if (previous == version) continue
+                    changes.putString(key, version)
+                    val sender = chat.getString("lastSenderUid").orEmpty()
+                    if (firstRun || sender.isBlank() || sender == uid || visibleChat == "dooshat_private_chat:" + chat.id) continue
+                    count++
+                    val latest = newestTime
+                    if (latest == null || time.seconds > latest.seconds ||
+                        time.seconds == latest.seconds && time.nanoseconds > latest.nanoseconds) {
+                        newest = chat
+                        newestTime = time
+                    }
                 }
-                snapshot.documentChanges.forEach { change ->
-                    if (change.type != com.google.firebase.firestore.DocumentChange.Type.ADDED) return@forEach
-                    val item = change.document
-                    if (item.getString("type") != "message" || item.getBoolean("read") == true) return@forEach
-                    val senderUid = item.getString("senderUid").orEmpty()
-                    val chatId = item.getString("targetId").orEmpty()
-                    if (senderUid.isBlank() || senderUid == uid) return@forEach
-                    if (activeChatRecipient == senderUid && activeChatId == chatId) return@forEach
-                    showInAppMessageBanner(
-                        item.getString("title") ?: "رسالة جديدة",
-                        item.getString("body") ?: "وصلك رسالة جديدة",
-                        senderUid
-                    )
-                }
+                changes.putBoolean(uid + ":ready", true).apply()
+                val chat = newest ?: return@addSnapshotListener
+                val time = newestTime ?: return@addSnapshotListener
+                val sender = chat.getString("lastSenderUid").orEmpty()
+                val body = chat.getString("lastMessage")?.takeIf { it.isNotBlank() } ?: "وصلك رسالة جديدة"
+                showInAppMessageBanner(
+                    if (count > 1) "رسائل جديدة" else "رسالة جديدة",
+                    body, sender, chat.id + "|" + time.seconds + ":" + time.nanoseconds
+                )
             }
     }
 
@@ -2190,6 +2184,7 @@ class MainActivity : Activity() {
     }
 
     private fun home() {
+        if (isAppVisible && ::db.isInitialized) authOrNull()?.currentUser?.uid?.let { listenForIncomingMessageNotifications(it) }
         lateinit var drawer: View
         lateinit var shade: View
         var drawerOpen = false
@@ -4895,23 +4890,23 @@ class MainActivity : Activity() {
         )
         data.putAll(extra)
         val chatRef = db.collection("chats").document(chatId)
-        chatRef.set(mapOf(
+        val messageRef = chatRef.collection("messages").document()
+        val batch = db.batch()
+        batch.set(chatRef, mapOf(
             "participantUids" to listOf(user.uid, recipientUid).sorted(),
             "lastMessage" to preview,
             "lastMessageAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
             "lastSenderUid" to user.uid
         ), com.google.firebase.firestore.SetOptions.merge())
-            .addOnSuccessListener {
-                chatRef.collection("messages").add(data)
-                    .addOnSuccessListener { messageRef ->
-                        sendPushNotificationViaAppsScript(user, chatId, messageRef.id)
-                        playUiSound(if (extra["mediaType"] == "audio") "voice_sent" else "send")
-                        done?.invoke()
-                        toast("تم الإرسال")
-                    }
-                    .addOnFailureListener { e -> showChatSendDiagnostic("تعذر إرسال المرفق", "chats/$chatId/messages", extra["mediaType"]?.toString() ?: "text", e) }
-            }
-            .addOnFailureListener { e -> showChatSendDiagnostic("تعذر تحديث المحادثة", "chats/$chatId", extra["mediaType"]?.toString() ?: "text", e) }
+        batch.set(messageRef, data)
+        batch.commit().addOnSuccessListener {
+            sendPushNotificationViaAppsScript(user, chatId, messageRef.id)
+            playUiSound(if (extra["mediaType"] == "audio") "voice_sent" else "send")
+            done?.invoke()
+            toast("تم الإرسال")
+        }.addOnFailureListener { e ->
+            showChatSendDiagnostic("تعذر إرسال الرسالة", "chats/$chatId/messages", extra["mediaType"]?.toString() ?: "text", e)
+        }
     }
 
     private fun createVoiceRecordingBar(): View {
@@ -5637,6 +5632,7 @@ class MainActivity : Activity() {
         if (current.uid == otherUid) { toast("لا يمكنك مراسلة نفسك"); return }
         val chatId = listOf(current.uid, otherUid).sorted().joinToString("_")
         val root = FrameLayout(this).apply {
+            tag = "dooshat_private_chat:" + chatId
             setBackgroundColor(chatTheme(chatId).background)
         }
         val wallpaper = ImageView(this).apply {
