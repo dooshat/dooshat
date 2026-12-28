@@ -2411,21 +2411,17 @@ class MainActivity : Activity() {
         val top = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(6), dp(12), dp(6))
-            background = shape(C.panel, if (C.darkMode) 0xFF344B48.toInt() else 0xFFDDEFE4.toInt(), 1)
-            elevation = dp(3).toFloat()
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            setPadding(dp(12), dp(5), dp(12), dp(5))
+            setBackgroundColor(if (C.darkMode) C.bg else Color.WHITE)
         }
-        top.background = null
-        top.elevation = 0f
-        top.addView(DooshatOrbitMarkView(this), LinearLayout.LayoutParams(dp(38), dp(38)))
-        top.addView(txt("DOOSHAT", 18f, C.white, true).apply { letterSpacing = 0.08f },
-            LinearLayout.LayoutParams(0, dp(40), 1f).apply { leftMargin = dp(5) })
-        top.addView(topIcon("⌕") { toast("البحث هيتفعل في المرحلة القادمة") })
-        top.addView(topIcon("♧") { notificationsScreen() })
-        top.addView(topIcon("⚙") { root.performDrawerSwipe(true) })
-        content.addView(top, LinearLayout.LayoutParams(-1, dp(50)).apply {
-            leftMargin = dp(10); rightMargin = dp(10); topMargin = dp(0); bottomMargin = dp(4)
-        })
+        top.addView(topIcon("☰") { root.performDrawerSwipe(true) }, LinearLayout.LayoutParams(dp(42), dp(44)))
+        top.addView(txt("DOOSHAT", 27f, if (C.darkMode) C.blue else 0xFF1877F2.toInt(), true).apply { letterSpacing = -0.035f },
+            LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(4) })
+        top.addView(topIcon("+") { createPostScreen() }, LinearLayout.LayoutParams(dp(42), dp(44)))
+        top.addView(topIcon("⌕") { searchScreen() }, LinearLayout.LayoutParams(dp(42), dp(44)))
+        top.addView(topIcon("♧") { privateMessagesScreen() }, LinearLayout.LayoutParams(dp(42), dp(44)))
+        content.addView(top, LinearLayout.LayoutParams(-1, dp(54)))
         val signedInUser = auth.currentUser
         if (signedInUser?.email != null && !signedInUser.isEmailVerified &&
             getSharedPreferences("dooshat_settings", MODE_PRIVATE)
@@ -2529,6 +2525,8 @@ class MainActivity : Activity() {
         }
         body.addView(composer())
         body.addView(stories())
+        body.addView(View(this).apply { setBackgroundColor(if (C.darkMode) 0xFF34414D.toInt() else 0xFFD7DADF.toInt()) },
+            LinearLayout.LayoutParams(-1, dp(5)).apply { topMargin = dp(2); bottomMargin = dp(2) })
         val feed = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             clipChildren = false
@@ -2693,7 +2691,6 @@ class MainActivity : Activity() {
             setPadding(0, dp(4), 0, dp(10))
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
         }
-        card.addView(txt("القصص", 16f, C.white, true).apply { setPadding(0, 0, 0, dp(8)) })
         val strip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val horizontal = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(strip) }
         var ownPlaceholder: FrameLayout? = null
@@ -2812,7 +2809,7 @@ class MainActivity : Activity() {
                     tile.addView(add, FrameLayout.LayoutParams(dp(38), dp(38), Gravity.BOTTOM or Gravity.START).apply { marginStart = dp(9); bottomMargin = dp(9) })
                 }
             }
-            val params = LinearLayout.LayoutParams(dp(148), dp(204)).apply { marginStart = dp(5); marginEnd = dp(5) }
+            val params = LinearLayout.LayoutParams(dp(112), dp(204)).apply { marginStart = dp(5); marginEnd = dp(5) }
             strip.addView(tile, params)
         }
 
@@ -2919,7 +2916,15 @@ class MainActivity : Activity() {
                 } else false
             }
         }
-        mainRow.addView(input, LinearLayout.LayoutParams(0, dp(54), 1f))
+        mainRow.addView(input, LinearLayout.LayoutParams(0, dp(50), 1f))
+        val photoShortcut = ImageView(this).apply {
+            setImageResource(R.drawable.ic_photo)
+            imageTintList = android.content.res.ColorStateList.valueOf(if (C.darkMode) Color.WHITE else 0xFF65676B.toInt())
+            scaleType = ImageView.ScaleType.CENTER
+            setPadding(dp(10), dp(10), dp(4), dp(10))
+            setOnClickListener { createPostScreen() }
+        }
+        mainRow.addView(photoShortcut, LinearLayout.LayoutParams(dp(44), dp(48)))
         card.addView(mainRow)
         auth.currentUser?.uid?.let { uid ->
             db.collection("users").document(uid).get().addOnSuccessListener { profile ->
@@ -7996,16 +8001,18 @@ class MainActivity : Activity() {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(dp(4), dp(4), dp(4), dp(4))
-            setBackgroundColor(if (C.darkMode) 0xFF1B2936.toInt() else 0xFFF5F0E7.toInt())
-            elevation = dp(8).toFloat()
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            setPadding(dp(3), dp(4), dp(3), dp(4))
+            setBackgroundColor(if (C.darkMode) 0xFF17212B.toInt() else Color.WHITE)
+            elevation = dp(9).toFloat()
         }
         val items = listOf(
             Triple("ic_home", "الرئيسية", 0),
-            Triple("ic_friends", "إضافة صديق", 1),
-            Triple("ic_watch", "Watch", 2),
-            Triple("ic_messenger", "الدردشة", 3),
-            Triple("ic_profile", "الملف الشخصي", 4)
+            Triple("ic_watch", "ريلز", 1),
+            Triple("ic_friends", "الأصدقاء", 2),
+            Triple("ic_store", "المتجر", 3),
+            Triple("ic_bell", "الإشعارات", 4),
+            Triple("ic_profile", "حسابي", 5)
         )
         items.forEach { (iconName, label, index) ->
             val item = LinearLayout(this).apply {
@@ -8013,24 +8020,26 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER
                 isClickable = true
                 isFocusable = true
+                setPadding(0, dp(2), 0, dp(1))
                 setOnClickListener {
                     when (index) {
                         0 -> { screenStack.clear(); home() }
-                        1 -> friendsScreen()
-                        2 -> watchDiscoverScreen()
-                        3 -> privateMessagesScreen()
-                        4 -> auth.currentUser?.uid?.let { profileScreen(it) } ?: loginScreen()
+                        1 -> watchDiscoverScreen()
+                        2 -> friendsScreen()
+                        3 -> marketplaceScreen()
+                        4 -> notificationsScreen()
+                        5 -> auth.currentUser?.uid?.let { profileScreen(it) } ?: loginScreen()
                     }
                 }
             }
-            item.addView(iconImage(iconName, 23, if (C.darkMode) Color.WHITE else Color.BLACK),
-                LinearLayout.LayoutParams(dp(26), dp(27)))
+            val tint = if (index == 0) 0xFF1877F2.toInt() else if (C.darkMode) Color.WHITE else 0xFF111820.toInt()
+            item.addView(iconImage(iconName, 25, tint), LinearLayout.LayoutParams(dp(27), dp(27)))
             item.addView(TextView(this).apply {
                 text = label; gravity = Gravity.CENTER
-                textSize = 9.5f; typeface = if (index == 4) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-                setTextColor(if (index == 4) 0xFF315F43.toInt() else C.muted)
+                textSize = 9f
+                setTextColor(if (index == 0) 0xFF1877F2.toInt() else if (C.darkMode) 0xFFD0D8E0.toInt() else 0xFF606770.toInt())
                 maxLines = 1
-            }, LinearLayout.LayoutParams(-1, dp(18)))
+            }, LinearLayout.LayoutParams(-1, dp(16)))
             bar.addView(item, LinearLayout.LayoutParams(0, dp(48), 1f))
         }
         return bar
@@ -8049,6 +8058,8 @@ class MainActivity : Activity() {
             "♧" -> "ic_notifications"
             "♟" -> "ic_friends"
             "⌕" -> "ic_search"
+            "+" -> "ic_add"
+            "☰" -> "ic_menu"
             "✕" -> "ic_close"
             "▶" -> "ic_watch"
             else -> "ic_more"
