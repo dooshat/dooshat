@@ -87,9 +87,6 @@ service cloud.firestore {
         )
         && getAfter(
           /databases/$(database)/documents/users/$(request.auth.uid)
-        ).data.profileComplete == true
-        && getAfter(
-          /databases/$(database)/documents/users/$(request.auth.uid)
         ).data.username == username;
 
       // Existing active members may rename or release only their own username record.
