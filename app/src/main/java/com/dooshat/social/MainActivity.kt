@@ -1485,6 +1485,7 @@ class MainActivity : Activity() {
                         "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
                     tx.set(userRef, mapOf("uid" to user.uid, "email" to email, "username" to handle,
                         "googlePasswordEnabled" to true, "emailVerified" to true,
+                        "profileComplete" to false,
                         "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()), com.google.firebase.firestore.SetOptions.merge())
                     null
                 }.addOnSuccessListener {
