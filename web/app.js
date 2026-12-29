@@ -299,7 +299,7 @@ function go(next){
    const storyFriends=[...friendIds].filter(id=>id!==user.uid);
    for(let n=0;n<storyFriends.length;n+=10)storyTasks.push(getDocs(query(collection(db,"stories"),where("ownerUid","in",storyFriends.slice(n,n+10)),where("visibility","==","friends"),limit(40))));
    Promise.all(storyTasks.map(task=>task.catch(err=>{console.warn("Friend story query unavailable",err);return null;}))).then(snaps=>{if(page!=="feed"||!storyStrip.isConnected)return;const map=new Map();for(const snap of snaps)if(snap)for(const d of snap.docs)map.set(d.id,d);const docs=[...map.values()].filter(d=>(d.data().expiresAt?.toMillis?.()||0)>Date.now()).sort((a,b)=>(b.data().createdAt?.toMillis?.()||0)-(a.data().createdAt?.toMillis?.()||0));storyStrip.replaceChildren();for(const d of docs){const v=d.data(),tile=node("button");tile.className="story-tile";const m=media(v.mediaUrl,v.mediaType);tile.append(m,node("b",v.authorName||"قصة"));tile.onclick=()=>viewStory(d);storyStrip.append(tile);}if(!docs.length){const tile=node("button");tile.className="story-tile story-add-tile";const plus=node("span","+");plus.className="story-add-plus";tile.append(plus,node("b","قصتك"));tile.onclick=()=>go("stories");storyStrip.append(tile);}}).catch(fail);
-  const notices=node("div");el("view").append(notices);
+  const notices=node("div");
   getDocs(query(collection(db,"adminAnnouncements"),orderBy("createdAt","desc"),limit(20))).then(s=>{
    if(page!=="feed"||!notices.isConnected)return;
    for(const d of s.docs){const a=d.data();if(a.active){const card=node("article");card.className="post-card announcement-post";const head=node("div");head.className="post-head";const logo=node("img");logo.className="post-avatar announcement-logo";logo.src="dooshat-logo-black.png";logo.alt="صفحة DOOSHAT";const identity=node("div");identity.className="post-author";const line=node("div");line.className="post-author-line";line.append(node("b",a.title||"صفحة DOOSHAT"));const verified=node("span","✓");verified.className="verified-mark";line.append(verified);identity.append(line,node("small","منشور من الصفحة الرسمية"));head.append(logo,identity);card.append(head);if(a.message)card.append(node("p",a.message));notices.append(card);}}
@@ -315,7 +315,8 @@ function go(next){
    await addDoc(collection(db,"posts"),data);input.value="";f.value="";editedFiles.delete(f);
   });
   const attach=button("📎",()=>f.click());attach.className="composer-attach";attach.setAttribute("aria-label","إضافة صورة أو فيديو");
-  composerRow.append(composerAvatar,input,publish,attach);box.append(composerRow,f,vis);
+  composerRow.append(composerAvatar,input,publish,attach);box.append(composerRow,f);
+  el("view").append(box,notices);
   const list=node("div");el("view").append(list);
   watch(query(collection(db,"posts"),orderBy("createdAt","desc"),limit(100)),docs=>{
    list.replaceChildren();for(const d of docs){const p=d.data();if(p.ownerUid!==user.uid&&p.visibility&&p.visibility!=="public"&&!(p.visibility==="friends"&&friendIds.has(p.ownerUid)))continue;
