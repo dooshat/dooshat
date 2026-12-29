@@ -218,9 +218,35 @@ class MainActivity : Activity() {
         if (resourceId == 0) return
         try {
             android.media.MediaPlayer.create(this, resourceId)?.let { player ->
-                player.setOnCompletionListener { it.release() }
-                player.setOnErrorListener { media, _, _ -> media.release(); true }
+                val shortenSound = kind == "send" || kind == "like" || kind == "comment"
+                var released = false
+                val stopEarly = Runnable {
+                    if (!released) {
+                        released = true
+                        try { if (player.isPlaying) player.stop() } catch (_: Exception) {}
+                        try { player.release() } catch (_: Exception) {}
+                    }
+                }
+                player.setOnCompletionListener {
+                    if (!released) {
+                        released = true
+                        handler.removeCallbacks(stopEarly)
+                        it.release()
+                    }
+                }
+                player.setOnErrorListener { media, _, _ ->
+                    if (!released) {
+                        released = true
+                        handler.removeCallbacks(stopEarly)
+                        media.release()
+                    }
+                    true
+                }
                 player.start()
+                if (shortenSound) {
+                    val halfDuration = (player.duration / 2L).coerceAtLeast(1L)
+                    handler.postDelayed(stopEarly, halfDuration)
+                }
             }
         } catch (e: Exception) {
             android.util.Log.w("DOOSHAT_SOUND", "Could not play $resourceName", e)
