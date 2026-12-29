@@ -264,6 +264,8 @@ class MainActivity : Activity() {
     private var updateProgressBar: ProgressBar? = null
     private var updateProgressLabel: TextView? = null
     private var updateInstallButton: TextView? = null
+    private var updateRetryButton: TextView? = null
+    private var updatePollRunnable: Runnable? = null
     private var updateProgressHost: LinearLayout? = null
     private var updatePermissionSettingsOpened = false
     private var updateInstallerLaunched = false
@@ -636,15 +638,20 @@ class MainActivity : Activity() {
         if (pendingVersion.isNullOrBlank() || compareVersions(installedVersion, pendingVersion) >= 0) {
             clearUpdateProgressPanel()
         } else {
+            val prefs = getSharedPreferences("dooshat_update", MODE_PRIVATE)
             val savedUpdate = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "dooshat-update.apk")
-            if ((pendingUpdateFile == null || pendingUpdateFile?.exists() != true) && savedUpdate.exists() && savedUpdate.length() > 100000) {
+            if (prefs.getBoolean("verified_ready", false) && savedUpdate.exists()) {
                 pendingUpdateFile = savedUpdate
-            }
-            if (pendingUpdateFile?.exists() == true && (pendingUpdateFile?.length() ?: 0L) > 100000) {
-                showUpdateProgressPanel(100, true, pendingUpdateFile?.length() ?: 0L, pendingUpdateFile?.length() ?: 0L)
-                updateProgressLabel?.text = "التحديث جاهز — اضغط تثبيت عندما تكون مستعدًا"
+                showUpdateProgressPanel(100, true, savedUpdate.length(), prefs.getLong("expected_size", savedUpdate.length()))
+                updateProgressLabel?.text = "التحديث اجتاز الفحص وجاهز للتثبيت"
                 updateProgressHost?.visibility = View.VISIBLE
-                showUpdateReadyNotification(pendingVersion)
+            } else if (prefs.getLong("download_id", -1L) >= 0L) {
+                updateProgressHost?.visibility = View.VISIBLE
+                startUpdateDownloadMonitor()
+            } else {
+                updateProgressLabel?.text = "التحديث لم يكتمل — اضغط استكمال / إعادة المحاولة"
+                updateRetryButton?.visibility = View.VISIBLE
+                updateProgressHost?.visibility = View.VISIBLE
             }
         }
     }
@@ -699,9 +706,11 @@ class MainActivity : Activity() {
         updateProgressBar = null
         updateProgressLabel = null
         updateInstallButton = null
+        updateRetryButton = null
+        updatePollRunnable?.let { handler.removeCallbacks(it) }; updatePollRunnable = null
         updateProgressHost?.removeAllViews()
         updateProgressHost?.visibility = View.GONE
-        getSharedPreferences("dooshat_update", MODE_PRIVATE).edit().remove("pending_update_version").apply()
+        getSharedPreferences("dooshat_update", MODE_PRIVATE).edit().clear().apply()
         showUpdateEdgeIndicator(false)
     }
 
@@ -911,10 +920,14 @@ class MainActivity : Activity() {
                 val tag = release.optString("tag_name").removePrefix("v")
                 val assetList = release.optJSONArray("assets") ?: return@execute
                 var apkUrl: String? = null
+                var apkSize = 0L
+                var apkDigest = ""
                 for (i in 0 until assetList.length()) {
                     val asset = assetList.getJSONObject(i)
                     if (asset.optString("name").endsWith(".apk", true)) {
                         apkUrl = asset.optString("browser_download_url")
+                        apkSize = asset.optLong("size", 0L)
+                        apkDigest = asset.optString("digest").removePrefix("sha256:")
                         break
                     }
                 }
@@ -940,7 +953,7 @@ class MainActivity : Activity() {
                         updateProgressLabel?.text = "التحديث جاهز — اضغط تثبيت عندما تكون مستعدًا"
                         showUpdateReadyNotification(tag)
                     } else {
-                        downloadAndInstallUpdate(apkUrl!!, tag)
+                        downloadAndInstallUpdate(apkUrl!!, tag, apkSize, apkDigest)
                     }
                 }
             } catch (_: Exception) {
@@ -1117,6 +1130,14 @@ class MainActivity : Activity() {
                 setOnClickListener { continueInstallUpdate() }
             }
             panel.addView(updateInstallButton, LinearLayout.LayoutParams(-1, dp(36)))
+            updateRetryButton = TextView(this).apply {
+                text = "استكمال / إعادة المحاولة"; textSize = 12f; gravity = Gravity.CENTER
+                typeface = Typeface.DEFAULT_BOLD; setTextColor(C.white)
+                background = GradientDrawable().apply { setColor(if (C.darkMode) 0xFF34495E.toInt() else 0xFF52718C.toInt()); cornerRadius = dp(13).toFloat() }
+                visibility = View.GONE
+                setOnClickListener { retryUpdateDownload() }
+            }
+            panel.addView(updateRetryButton, LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(6) })
             updateProgressPanel = panel
         }
         updateProgressBar?.isIndeterminate = false
@@ -1128,6 +1149,7 @@ class MainActivity : Activity() {
         }
         showUpdateEdgeIndicator(true)
         updateInstallButton?.visibility = if (complete) View.VISIBLE else View.GONE
+        if (complete) updateRetryButton?.visibility = View.GONE
         val host = updateProgressHost
         if (host != null) {
             (panel.parent as? ViewGroup)?.removeView(panel)
@@ -1136,62 +1158,148 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun downloadAndInstallUpdate(apkUrl: String, targetVersion: String) {
-        getSharedPreferences("dooshat_update", MODE_PRIVATE).edit()
-            .putString("pending_update_version", targetVersion).apply()
-        showUpdateProgressPanel(1, false)
-        toast("جاري تنزيل تحديث DOOSHAT")
-        updateExecutor.execute {
-            try {
-                val connection = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 20000
-                    readTimeout = 30000
-                    instanceFollowRedirects = true
-                    setRequestProperty("User-Agent", "DOOSHAT-Android")
-                }
-                val total = connection.contentLengthLong
-                val target = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "dooshat-update.apk")
-                var downloaded = 0L
-                var lastPercent = 0
-                connection.inputStream.use { input ->
-                    FileOutputStream(target).use { output ->
-                        val buffer = ByteArray(32 * 1024)
-                        while (true) {
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            output.write(buffer, 0, count)
-                            downloaded += count
-                            if (total > 0L) {
-                                val percent = ((downloaded * 100L) / total).toInt().coerceIn(1, 99)
-                                if (percent != lastPercent) {
-                                    lastPercent = percent
-                                    runOnUiThread { if (!isFinishing && !isDestroyed) showUpdateProgressPanel(percent, false, downloaded, total) }
+    private fun downloadAndInstallUpdate(apkUrl: String, targetVersion: String, expectedSize: Long, expectedSha256: String) {
+        val prefs = getSharedPreferences("dooshat_update", MODE_PRIVATE)
+        val oldId = prefs.getLong("download_id", -1L)
+        if (oldId >= 0L) try { (getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager).remove(oldId) } catch (_: Exception) {}
+        val part = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "dooshat-update.part")
+        val ready = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "dooshat-update.apk")
+        part.delete()
+        ready.delete()
+        prefs.edit()
+            .putString("pending_update_version", targetVersion)
+            .putString("download_url", apkUrl)
+            .putLong("expected_size", expectedSize)
+            .putString("expected_sha256", expectedSha256)
+            .remove("download_id")
+            .apply()
+        enqueueUpdateDownload(apkUrl, targetVersion, expectedSize, expectedSha256)
+    }
+
+    private fun enqueueUpdateDownload(apkUrl: String, targetVersion: String, expectedSize: Long, expectedSha256: String) {
+        try {
+            val request = android.app.DownloadManager.Request(Uri.parse(apkUrl)).apply {
+                setTitle("تحديث DOOSHAT $targetVersion")
+                setDescription("تنزيل ملف التطبيق والتحقق من سلامته")
+                setAllowedOverMetered(true)
+                setAllowedOverRoaming(false)
+                setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                setDestinationInExternalFilesDir(this@MainActivity, Environment.DIRECTORY_DOWNLOADS, "dooshat-update.part")
+            }
+            val manager = getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager
+            val id = manager.enqueue(request)
+            getSharedPreferences("dooshat_update", MODE_PRIVATE).edit().putLong("download_id", id).apply()
+            pendingUpdateFile = null
+            updateInstallButton?.visibility = View.GONE
+            updateRetryButton?.visibility = View.GONE
+            showUpdateProgressPanel(0, false, 0L, expectedSize)
+            updateProgressLabel?.text = "بدأ التنزيل في خدمة أندرويد — سيستمر حتى لو أغلقت DOOSHAT"
+            updateProgressHost?.visibility = View.VISIBLE
+            startUpdateDownloadMonitor()
+        } catch (e: Exception) {
+            updateProgressLabel?.text = "تعذر بدء التحميل: ${e.message ?: "خطأ غير معروف"}"
+            updateRetryButton?.visibility = View.VISIBLE
+            updateProgressHost?.visibility = View.VISIBLE
+        }
+    }
+
+    private fun startUpdateDownloadMonitor() {
+        updatePollRunnable?.let { handler.removeCallbacks(it) }
+        val task = object : Runnable {
+            override fun run() {
+                if (isFinishing || isDestroyed) return
+                val prefs = getSharedPreferences("dooshat_update", MODE_PRIVATE)
+                val id = prefs.getLong("download_id", -1L)
+                if (id < 0L) return
+                try {
+                    val manager = getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager
+                    val cursor = manager.query(android.app.DownloadManager.Query().setFilterById(id))
+                    cursor.use {
+                        if (it == null || !it.moveToFirst()) {
+                            updateProgressLabel?.text = "حالة التحميل غير متاحة — اضغط إعادة المحاولة"
+                            updateRetryButton?.visibility = View.VISIBLE
+                            return
+                        }
+                        val status = it.getInt(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS))
+                        val downloaded = it.getLong(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                        val total = it.getLong(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES)).takeIf { n -> n > 0L } ?: prefs.getLong("expected_size", 0L)
+                        when (status) {
+                            android.app.DownloadManager.STATUS_PENDING, android.app.DownloadManager.STATUS_RUNNING, android.app.DownloadManager.STATUS_PAUSED -> {
+                                val percent = if (total > 0L) ((downloaded * 100L) / total).toInt().coerceIn(0, 99) else 0
+                                showUpdateProgressPanel(percent, false, downloaded, total)
+                                updateProgressLabel?.text = when (status) {
+                                    android.app.DownloadManager.STATUS_PAUSED -> "التحميل متوقف مؤقتًا — خدمة أندرويد ستحاول استكماله"
+                                    android.app.DownloadManager.STATUS_PENDING -> "التحميل في قائمة الانتظار — ${formatUpdateSize(downloaded)} / ${formatUpdateSize(total)}"
+                                    else -> "جاري التحميل — ${formatUpdateSize(downloaded)} / ${formatUpdateSize(total)} • $percent%"
                                 }
+                                handler.postDelayed(this, 900L)
+                            }
+                            android.app.DownloadManager.STATUS_SUCCESSFUL -> verifyCompletedUpdate(prefs)
+                            android.app.DownloadManager.STATUS_FAILED -> {
+                                val reason = it.getInt(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_REASON))
+                                updateProgressLabel?.text = "فشل التنزيل (رمز $reason) — اضغط استكمال / إعادة المحاولة"
+                                updateRetryButton?.visibility = View.VISIBLE
+                                updateInstallButton?.visibility = View.GONE
                             }
                         }
-                        output.flush()
                     }
-                }
-                connection.disconnect()
-                if (!target.exists() || target.length() < 100000 || (total > 0L && target.length() != total))
-                    throw IllegalStateException("ملف التحديث غير مكتمل")
-                pendingUpdateFile = target
-                runOnUiThread {
-                    if (isFinishing || isDestroyed) return@runOnUiThread
-                    showUpdateProgressPanel(100, true, downloaded, total)
-                    updateProgressLabel?.text = "التحديث جاهز (${formatUpdateSize(downloaded)}) — اضغط تثبيت عندما تكون مستعدًا"
-                    updatePermissionSettingsOpened = false
-                    updateInstallerLaunched = false
-                    showUpdateReadyNotification(targetVersion)
-                    toast("تم تحميل تحديث DOOSHAT في الخلفية. هتلاقي إشعار على الهاتف")
-                }
-            } catch (e: Exception) {
-                runOnUiThread {
-                    updateProgressLabel?.text = "فشل التحميل — اضغط تحديث مرة أخرى"
-                    toast("تعذر تنزيل التحديث. حاول مرة أخرى")
+                } catch (e: Exception) {
+                    updateProgressLabel?.text = "تعذر فحص التحميل — اضغط إعادة المحاولة"
+                    updateRetryButton?.visibility = View.VISIBLE
                 }
             }
         }
+        updatePollRunnable = task
+        handler.post(task)
+    }
+
+    private fun verifyCompletedUpdate(prefs: android.content.SharedPreferences) {
+        val file = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "dooshat-update.part")
+        val expectedSize = prefs.getLong("expected_size", 0L)
+        val expectedHash = prefs.getString("expected_sha256", "").orEmpty()
+        val version = prefs.getString("pending_update_version", "").orEmpty()
+        try {
+            if (!file.exists() || expectedSize <= 0L || file.length() != expectedSize)
+                throw IllegalStateException("الحجم لا يطابق حجم ملف الإصدار المنشور")
+            if (expectedHash.isNotBlank()) {
+                val digest = java.security.MessageDigest.getInstance("SHA-256")
+                file.inputStream().use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) { val n = input.read(buffer); if (n < 0) break; digest.update(buffer, 0, n) }
+                }
+                val actual = digest.digest().joinToString("") { "%02x".format(it) }
+                if (!actual.equals(expectedHash, ignoreCase = true)) throw IllegalStateException("فشل فحص SHA-256")
+            }
+            val info = packageManager.getPackageArchiveInfo(file.absolutePath, 0)
+                ?: throw IllegalStateException("ملف APK تالف أو غير قابل للقراءة")
+            if (info.packageName != packageName || info.versionName != version)
+                throw IllegalStateException("هوية التطبيق أو رقم الإصدار لا يطابق التحديث المطلوب")
+            val ready = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "dooshat-update.apk")
+            if (ready.exists()) ready.delete()
+            if (!file.renameTo(ready)) throw IllegalStateException("تعذر تجهيز ملف التثبيت")
+            pendingUpdateFile = ready
+            prefs.edit().putBoolean("verified_ready", true).apply()
+            showUpdateProgressPanel(100, true, ready.length(), expectedSize)
+            updateProgressLabel?.text = "تم التحقق من الحجم والتوقيع البنيوي وSHA-256 — التحديث جاهز للتثبيت"
+            updateRetryButton?.visibility = View.GONE
+            updateInstallButton?.visibility = View.VISIBLE
+            updatePermissionSettingsOpened = false
+            updateInstallerLaunched = false
+            showUpdateReadyNotification(version)
+        } catch (e: Exception) {
+            updateProgressLabel?.text = "الملف لم يجتز الفحص: ${e.message} — أعد المحاولة"
+            updateInstallButton?.visibility = View.GONE
+            updateRetryButton?.visibility = View.VISIBLE
+        }
+    }
+
+    private fun retryUpdateDownload() {
+        val prefs = getSharedPreferences("dooshat_update", MODE_PRIVATE)
+        val url = prefs.getString("download_url", null) ?: run { checkForAppUpdate(manualCheck = true); return }
+        val version = prefs.getString("pending_update_version", "").orEmpty()
+        val size = prefs.getLong("expected_size", 0L)
+        val hash = prefs.getString("expected_sha256", "").orEmpty()
+        downloadAndInstallUpdate(url, version, size, hash)
     }
 
     private fun launchUpdateInstallWhenReady() {
@@ -1237,7 +1345,7 @@ class MainActivity : Activity() {
 
     private fun installUpdateFile(file: File) {
         try {
-            if (!file.exists() || file.length() < 100000) throw IllegalStateException("ملف التحديث غير مكتمل")
+            if (!file.exists() || file.length() != getSharedPreferences("dooshat_update", MODE_PRIVATE).getLong("expected_size", -1L) || !getSharedPreferences("dooshat_update", MODE_PRIVATE).getBoolean("verified_ready", false)) throw IllegalStateException("ملف التحديث غير مكتمل أو لم يجتز الفحص")
             val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, "application/vnd.android.package-archive")
