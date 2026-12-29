@@ -8891,12 +8891,24 @@ class MainActivity : Activity() {
             setBackgroundColor(if (C.darkMode) 0xFF17212B.toInt() else Color.WHITE)
             elevation = dp(9).toFloat()
         }
+        val navHost = FrameLayout(this).apply { clipChildren = false; clipToPadding = false }
         val navRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             layoutDirection = View.LAYOUT_DIRECTION_LTR
             setPadding(dp(3), dp(4), dp(3), dp(4))
         }
+        val slotWidth = (resources.displayMetrics.widthPixels / 6)
+        val activeIndicator = View(this).apply {
+            tag = "dooshat_navigation_indicator"
+            background = GradientDrawable().apply {
+                setColor(if (C.darkMode) 0x263A9BFF else 0x183A9BFF)
+                cornerRadius = dp(13).toFloat()
+            }
+        }
+        navHost.addView(activeIndicator, FrameLayout.LayoutParams(
+            (slotWidth - dp(6)).coerceAtLeast(dp(32)), dp(44), Gravity.TOP or Gravity.LEFT
+        ).apply { leftMargin = activeIndex * slotWidth + dp(3); topMargin = dp(2) })
         val items = listOf(
             Triple("ic_home", tr("الرئيسية"), 0),
             Triple("ic_messenger", tr("الدردشة"), 1),
@@ -8925,7 +8937,6 @@ class MainActivity : Activity() {
             }
             val selected = index == activeIndex
             val tint = if (selected) 0xFF2796FF.toInt() else if (C.darkMode) Color.WHITE else 0xFF111820.toInt()
-            if (selected) item.background = GradientDrawable().apply { setColor(if (C.darkMode) 0x263A9BFF else 0x183A9BFF); cornerRadius = dp(13).toFloat() }
             item.addView(iconImage(iconName, 25, tint), LinearLayout.LayoutParams(dp(27), dp(27)))
             item.addView(TextView(this).apply {
                 text = label
@@ -8936,7 +8947,8 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(-1, dp(16)))
             navRow.addView(item, LinearLayout.LayoutParams(0, dp(48), 1f))
         }
-        bar.addView(navRow, LinearLayout.LayoutParams(-1, dp(56)))
+        navHost.addView(navRow, FrameLayout.LayoutParams(-1, -1))
+        bar.addView(navHost, LinearLayout.LayoutParams(-1, dp(56)))
         return bar
     }
 
@@ -9532,7 +9544,10 @@ private class SwipeFrameLayout(
                         // No fake preview layer: the live page follows the finger without revealing a placeholder.
                         val travel = dx.coerceIn(-width.toFloat(), width.toFloat())
                         draggingChild?.translationX = travel
-                        draggingChild?.findViewWithTag<View>("dooshat_bottom_navigation")?.translationX = -travel
+                        draggingChild?.findViewWithTag<View>("dooshat_bottom_navigation")?.let { nav ->
+                            nav.translationX = -travel
+                            nav.findViewWithTag<View>("dooshat_navigation_indicator")?.translationX = -travel
+                        }
                         neighborChild?.findViewWithTag<View>("dooshat_bottom_navigation")?.visibility = View.INVISIBLE
                         neighborChild?.translationX = (if (neighborDirection > 0) width.toFloat() else -width.toFloat()) + travel
                     }
@@ -9557,6 +9572,10 @@ private class SwipeFrameLayout(
                         nav?.animate()?.translationX(if (commit) -target else 0f)
                             ?.setDuration(if (commit) 150L else 170L)
                             ?.setInterpolator(android.view.animation.DecelerateInterpolator(1.2f))?.start()
+                        nav?.findViewWithTag<View>("dooshat_navigation_indicator")?.animate()
+                            ?.translationX(if (commit) -target else 0f)
+                            ?.setDuration(if (commit) 150L else 170L)
+                            ?.setInterpolator(android.view.animation.DecelerateInterpolator(1.2f))?.start()
                         neighbor?.animate()?.translationX(
                             if (commit) 0f else if (neighborDirection > 0) width.toFloat() else -width.toFloat()
                         )?.setDuration(if (commit) 150L else 170L)
@@ -9578,8 +9597,11 @@ private class SwipeFrameLayout(
             }
             MotionEvent.ACTION_CANCEL -> {
                 draggingChild?.animate()?.translationX(0f)?.setDuration(140L)?.start()
-                draggingChild?.findViewWithTag<View>("dooshat_bottom_navigation")?.animate()
-                    ?.translationX(0f)?.setDuration(140L)?.start()
+                draggingChild?.findViewWithTag<View>("dooshat_bottom_navigation")?.let { nav ->
+                    nav.animate()?.translationX(0f)?.setDuration(140L)?.start()
+                    nav.findViewWithTag<View>("dooshat_navigation_indicator")?.animate()
+                        ?.translationX(0f)?.setDuration(140L)?.start()
+                }
                 neighborChild?.animate()?.translationX(
                     if (neighborDirection > 0) width.toFloat() else -width.toFloat()
                 )?.setDuration(140L)?.withEndAction {
