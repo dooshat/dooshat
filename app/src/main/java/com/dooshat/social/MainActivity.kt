@@ -8715,8 +8715,8 @@ class MainActivity : Activity() {
                         1 -> privateMessagesScreen()
                         2 -> friendsScreen()
                         3 -> auth.currentUser?.uid?.let { createGroupScreen(it) } ?: loginScreen()
-                        4 -> watchDiscoverScreen()
-                        5 -> auth.currentUser?.uid?.let { profileScreen(it) } ?: loginScreen()
+                        4 -> auth.currentUser?.uid?.let { profileScreen(it) } ?: loginScreen()
+                        5 -> watchDiscoverScreen()
                     }
                 }
             }
@@ -9269,7 +9269,7 @@ private class SwipeFrameLayout(
                 downY = event.y
                 tracking = false
                 drawerEdge = downX <= dp(30)
-                pageEdge = downX >= width - dp(30) && pageIndex < 5
+                pageEdge = downX >= width - dp(30) && (pageIndex < 5 || pageIndex > 0)
                 return false
             }
             MotionEvent.ACTION_MOVE -> {
@@ -9277,7 +9277,7 @@ private class SwipeFrameLayout(
                 val dy = event.y - downY
                 if (!tracking && kotlin.math.abs(dx) > dp(18) && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.55f) {
                     val validDrawer = drawerEdge && if (drawerIsOpen) dx < 0 else dx > 0
-                    val validPage = pageEdge && dx < 0
+                    val validPage = pageEdge && ((dx < 0 && pageIndex < 5) || (dx > 0 && pageIndex > 0))
                     if (validDrawer || validPage) {
                         tracking = true
                         draggingChild = getChildAt(0)
@@ -9320,14 +9320,14 @@ private class SwipeFrameLayout(
                         val open = if (drawerIsOpen) dx > -dp(52) else dx > dp(52)
                         performDrawerSwipe(open)
                     } else if (pageEdge) {
-                        val commit = -dx > width * .22f
+                        val commit = kotlin.math.abs(dx) > width * .22f
                         val child = draggingChild
                         child?.animate()?.translationX(if (commit) -width.toFloat() else 0f)
                             ?.setDuration(if (commit) 170L else 190L)
                             ?.setInterpolator(android.view.animation.DecelerateInterpolator(1.4f))
                             ?.withEndAction {
                                 child.translationX = 0f
-                                if (commit && pageIndex < 5) onPageSwipe(1)
+                                if (commit) onPageSwipe(if (dx < 0) 1 else -1)
                             }?.start()
                     }
                 }
