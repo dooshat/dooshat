@@ -22,6 +22,7 @@ el("themeToggle").onclick=()=>{
  const dark=document.documentElement.dataset.theme?document.documentElement.dataset.theme==="dark":matchMedia("(prefers-color-scheme:dark)").matches;
  const theme=dark?"light":"dark";document.documentElement.dataset.theme=theme;localStorage.setItem("dooshat-theme",theme);syncThemeIcon();
 };
+el("settingsShortcut").onclick=()=>go("settings");
 const calls=createCalls(db,()=>user,fail);
 const studyRooms=createStudyRooms({db,getUser:()=>user,getProfile:()=>profile,report:fail,addCleanup:stop=>cleanups.push(stop)});
 if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(fail));
