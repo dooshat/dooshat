@@ -22,9 +22,6 @@ el("themeToggle").onclick=()=>{
  const dark=document.documentElement.dataset.theme?document.documentElement.dataset.theme==="dark":matchMedia("(prefers-color-scheme:dark)").matches;
  const theme=dark?"light":"dark";document.documentElement.dataset.theme=theme;localStorage.setItem("dooshat-theme",theme);syncThemeIcon();
 };
-el("settingsShortcut").onclick=()=>go("settings");
-el("drawerToggle").onclick=()=>{const open=el("leftDrawer").classList.toggle("open");el("drawerBackdrop").hidden=!open;};
-el("drawerBackdrop").onclick=()=>{el("leftDrawer").classList.remove("open");el("drawerBackdrop").hidden=true;};
 const calls=createCalls(db,()=>user,fail);
 const studyRooms=createStudyRooms({db,getUser:()=>user,getProfile:()=>profile,report:fail,addCleanup:stop=>cleanups.push(stop)});
 if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(fail));
@@ -288,56 +285,6 @@ async function groupSettings(id){
  }));
 }
 
-const swipePages=Array.from(document.querySelectorAll("#tabs [data-page]"),b=>b.dataset.page);
-let swipeState=null;
-function bindPageSwipe(){
- const surface=el("view");
- surface.addEventListener("pointerdown",e=>{
-  if(!user||e.pointerType==="mouse"&&e.button!==0||e.target.closest("button,a,input,textarea,select,[contenteditable=true],video,audio,dialog")||e.target.closest(".story-strip,.profile-content-tabs,.post-actions,.chat-list"))return;
-  swipeState={id:e.pointerId,x:e.clientX,y:e.clientY,dx:0,dy:0,drag:false,from:page};
- });
- surface.addEventListener("pointermove",e=>{
-  if(!swipeState||e.pointerId!==swipeState.id)return;
-  const s=swipeState;s.dx=e.clientX-s.x;s.dy=e.clientY-s.y;
-  if(!s.drag&&Math.abs(s.dx)>10&&Math.abs(s.dx)>Math.abs(s.dy)*1.2){
-   s.drag=true;surface.classList.add("page-dragging");
-   try{surface.setPointerCapture(e.pointerId);}catch{}
-  }
-  if(!s.drag)return;
-  const index=swipePages.indexOf(s.from),nextIndex=index+(s.dx<0?1:-1);
-  s.target=swipePages[nextIndex]||null;
-  surface.style.setProperty("--swipe-x",s.dx+"px");
-  surface.style.setProperty("--swipe-progress",Math.min(1,Math.abs(s.dx)/Math.max(1,surface.clientWidth))+"");
-  surface.dataset.swipeDirection=s.dx<0?"next":"previous";
-  let preview=surface.querySelector(".swipe-neighbor");
-  if(s.target){
-   if(!preview){preview=node("div");preview.className="swipe-neighbor";surface.append(preview);}
-   const tab=document.querySelector('#tabs [data-page="'+s.target+'"]');
-   preview.replaceChildren(node("span",tab?.querySelector(".nav-label")?.textContent||""));
-   preview.style.transform="translateX(calc("+ (s.dx<0?"100%":"-100%") +" + "+s.dx+"px))";
-  }else if(preview)preview.remove();
-  surface.style.transform="translateX("+s.dx+"px)";
-  surface.style.opacity=String(1-Math.min(.12,Math.abs(s.dx)/surface.clientWidth*.12));
-  e.preventDefault();
- });
- const finish=(e,cancelled=false)=>{
-  if(!swipeState||e.pointerId!==swipeState.id)return;
-  const s=swipeState;swipeState=null;
-  if(!s.drag)return;
-  const commit=!cancelled&&!!s.target&&Math.abs(s.dx)>surface.clientWidth*.22;
-  surface.classList.remove("page-dragging");
-  surface.style.transition="transform 220ms cubic-bezier(.2,.75,.25,1),opacity 220ms ease";
-  surface.style.transform=commit?"translateX("+(s.dx<0?"-":"")+"105%)":"translateX(0)";
-  surface.style.opacity=commit?"0":"1";
-  surface.querySelector(".swipe-neighbor")?.remove();
-  if(commit){
-   const target=s.target;setTimeout(()=>{surface.style.transition="none";surface.style.transform="translateX("+(s.dx<0?"105%":"-105%")+")";surface.style.opacity="0";go(target);requestAnimationFrame(()=>{const next=el("view");next.style.transition="transform 220ms cubic-bezier(.2,.75,.25,1),opacity 220ms ease";next.style.transform="translateX(0)";next.style.opacity="1";setTimeout(()=>{next.style.transition="";next.style.transform="";next.style.opacity="";},240);});},190);
-  }else setTimeout(()=>{surface.style.transition="";surface.style.transform="";surface.style.opacity="";},230);
- };
- surface.addEventListener("pointerup",finish);
- surface.addEventListener("pointercancel",e=>finish(e,true));
-}
-bindPageSwipe();
 
 function go(next){
  clear();page=next;
@@ -345,7 +292,7 @@ function go(next){
  if(!user)return;
  const rail=el("leftDrawer");rail.replaceChildren(node("h3","اختصارات"),button("قائمة الأصدقاء",()=>friendsList()),button("رسائل جديدة",()=>go("chats")),button("إنشاء قصة",()=>go("stories")));
  if(profile.displayName)rail.prepend(node("b",profile.displayName));
- rail.replaceChildren(node("h3","DOOSHAT"),...Array.from(document.querySelectorAll("#tabs [data-page]"),b=>{const x=node("button",b.querySelector(".nav-label")?.textContent||"");x.className="rail-link";x.onclick=()=>{el("leftDrawer").classList.remove("open");el("drawerBackdrop").hidden=true;go(b.dataset.page);};return x;}));
+ rail.replaceChildren(node("h3","أقسام DOOSHAT"),...Array.from(document.querySelectorAll("#tabs [data-page]"),b=>{const x=node("button");x.className="rail-link";const icon=b.querySelector(".nav-icon")?.cloneNode(true);if(icon)x.append(icon);x.append(node("span",b.querySelector(".nav-label")?.textContent||""));x.onclick=()=>go(b.dataset.page);return x;}));
  if(next==="feed"){
   const stories=panel();stories.classList.add("story-shortcut");
    const storyStrip=node("div");storyStrip.className="story-strip";storyStrip.append(...Array.from({length:4},()=>{const sk=node("div");sk.className="skeleton-story";sk.append(node("i"),node("b"),node("span"));return sk;}));stories.append(storyStrip);
@@ -356,7 +303,7 @@ function go(next){
   const notices=node("div");
   getDocs(query(collection(db,"adminAnnouncements"),orderBy("createdAt","desc"),limit(20))).then(s=>{
    if(page!=="feed"||!notices.isConnected)return;
-   for(const d of s.docs){const a=d.data();if(a.active){const card=node("article");card.className="post-card announcement-post";const head=node("div");head.className="post-head";const logo=node("img");logo.className="post-avatar announcement-logo";logo.src="dooshat-logo-black.png";logo.alt="صفحة DOOSHAT";const identity=node("div");identity.className="post-author";const line=node("div");line.className="post-author-line";line.append(node("b",a.title||"صفحة DOOSHAT"));const verified=node("span","✓");verified.className="verified-mark";line.append(verified);identity.append(line,node("small","منشور من الصفحة الرسمية"));head.append(logo,identity);card.append(head);if(a.message)card.append(node("p",a.message));notices.append(card);}}
+   for(const d of s.docs){const a=d.data();if(a.active){const card=node("article");card.className="post-card announcement-post";const head=node("div");head.className="post-head";const logo=node("img");logo.className="post-avatar announcement-logo";logo.src="dooshat-logo-black.png";logo.alt="صفحة DOOSHAT";const identity=node("div");identity.className="post-author";const line=node("div");line.className="post-author-line";line.append(node("b",a.title||"صفحة DOOSHAT"));const verified=node("span","✓");verified.className="verified-mark";head.append(logo,verified,identity);identity.append(line,node("small","منشور من الصفحة الرسمية"));card.append(head);if(a.message)card.append(node("p",a.message));notices.append(card);}}
   }).catch(fail);
   const box=panel(), input=node("input"),f=fileInput(),vis=visibility();box.classList.add("composer-inline");
   const composerRow=node("div");composerRow.className="composer-row";
@@ -370,7 +317,7 @@ function go(next){
   });
   const attach=button("📎",()=>f.click());attach.className="composer-attach";attach.setAttribute("aria-label","إضافة صورة أو فيديو");
   composerRow.append(composerAvatar,input,publish,attach);box.append(composerRow,f);
-  el("view").append(box,notices);
+  el("view").append(box,notices);el("view").prepend(box);
   const list=node("div");el("view").append(list);
   watch(query(collection(db,"posts"),orderBy("createdAt","desc"),limit(100)),docs=>{
    list.replaceChildren();for(const d of docs){const p=d.data();if(p.ownerUid!==user.uid&&p.visibility&&p.visibility!=="public"&&!(p.visibility==="friends"&&friendIds.has(p.ownerUid)))continue;
@@ -381,7 +328,7 @@ function go(next){
     const author=node("div");author.className="post-author";
     const authorLine=node("div");authorLine.className="post-author-line";authorLine.append(node("span",p.authorName||"DOOSHAT"));
     const privacy=node("small",p.visibility==="friends"?"الأصدقاء فقط":p.visibility==="private"?"خاص":"عام");privacy.className="post-privacy";
-    author.append(authorLine,privacy);head.append(avatar,author);
+    author.append(authorLine,privacy);head.append(avatar);
     const more=button("⋮",()=>{const old=headWrap.querySelector(".post-menu");if(old){old.remove();return;}
      const menu=node("div");menu.className="post-menu";
      if(p.ownerUid===user.uid){
@@ -400,7 +347,7 @@ function go(next){
     card.append(actions);
     const countsRef=collection(db,"posts",d.id,"likes");
     const stopCounts=onSnapshot(countsRef,snap=>{summary.replaceChildren();const counts=snap.docs.map(x=>x.data().reaction||"like");const emojis=["love","like","haha","wow","sad","angry"].map(k=>({k,n:counts.filter(x=>x===k).length})).filter(x=>x.n).sort((x,y)=>y.n-x.n).slice(0,3).map(x=>({love:"❤️",like:"👍",haha:"😂",wow:"😮",sad:"😢",angry:"😡"}[x.k]));summary.append(node("span",emojis.join(" ")||""),node("span",String(snap.size)+" تفاعل"));});cleanups.push(stopCounts);
-    (async()=>{if(p.ownerUid){try{const u=await getDoc(doc(db,"users",p.ownerUid));if(u.exists()){const ud=u.data();if(ud.photoData)avatar.src="data:image/jpeg;base64,"+ud.photoData;else avatar.src="dooshat-logo-black.png";if(ud.isVerified){const mark=node("span","✓");mark.className="verified-mark";authorLine.append(mark);}const admin=await getDoc(doc(db,"admins",p.ownerUid));if(admin.exists()&&admin.data().active===true&&admin.data().role==="super_admin"&&!authorLine.querySelector(".verified-mark")){const mark=node("span","✓");mark.className="verified-mark";authorLine.append(mark);}}}catch(e){avatar.src="dooshat-logo-black.png";}}})();
+    (async()=>{if(p.ownerUid){try{const u=await getDoc(doc(db,"users",p.ownerUid));if(u.exists()){const ud=u.data();if(ud.photoData)avatar.src="data:image/jpeg;base64,"+ud.photoData;else avatar.src="dooshat-logo-black.png";if(ud.isVerified){const mark=node("span","✓");mark.className="verified-mark";head.insertBefore(mark,author);}const admin=await getDoc(doc(db,"admins",p.ownerUid));if(admin.exists()&&admin.data().active===true&&admin.data().role==="super_admin"&&!head.querySelector(".verified-mark")){const mark=node("span","✓");mark.className="verified-mark";head.insertBefore(mark,author);}}}catch(e){avatar.src="dooshat-logo-black.png";}}})();
     list.append(card);
    }if(!docs.length)list.append(node("p","لا توجد منشورات عامة."));
   });
