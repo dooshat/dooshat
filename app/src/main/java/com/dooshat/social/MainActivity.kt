@@ -2761,13 +2761,61 @@ class MainActivity : Activity() {
         return PullRefreshContainer(this, scroll, dp(24), C.blue, onRefresh)
     }
 
+    private fun openMainPage(index: Int) {
+        when (index.coerceIn(0, 5)) {
+            0 -> { screenStack.clear(); home() }
+            1 -> privateMessagesScreen()
+            2 -> friendsScreen()
+            3 -> auth.currentUser?.uid?.let { createGroupScreen(it) } ?: loginScreen()
+            4 -> auth.currentUser?.uid?.let { profileScreen(it) } ?: loginScreen()
+            5 -> watchDiscoverScreen()
+        }
+    }
+
+    private fun showMainSection(screen: View, index: Int) {
+        val shell = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(C.bg)
+            clipChildren = false
+            clipToPadding = false
+        }
+        shell.addView(screen, LinearLayout.LayoutParams(-1, 0, 1f))
+        if (index != 5) shell.addView(bottomBar(index), LinearLayout.LayoutParams(-1, dp(57)))
+        lateinit var drawer: View
+        lateinit var shade: View
+        var drawerOpen = false
+        val frame = SwipeFrameLayout(this, index, { open ->
+            if (open && !drawerOpen) {
+                drawerOpen = true
+                shade.visibility = View.VISIBLE
+                shade.animate().alpha(1f).setDuration(160).start()
+                drawer.animate().translationX(0f).setDuration(190).start()
+            } else if (!open && drawerOpen) {
+                drawerOpen = false
+                drawer.animate().translationX(-dp(310).toFloat()).setDuration(190).withEndAction { shade.visibility = View.GONE }.start()
+                shade.animate().alpha(0f).setDuration(160).start()
+            }
+        }) { direction -> openMainPage((index + direction).coerceIn(0, 5)) }
+        frame.addView(shell, FrameLayout.LayoutParams(-1, -1))
+        shade = View(this).apply {
+            setBackgroundColor(0x66000000)
+            alpha = 0f
+            visibility = View.GONE
+            setOnClickListener { frame.performDrawerSwipe(false) }
+        }
+        frame.addView(shade, FrameLayout.LayoutParams(-1, -1))
+        drawer = settingsDrawer().apply { translationX = -dp(310).toFloat() }
+        frame.addView(drawer, FrameLayout.LayoutParams(dp(300), -1, Gravity.LEFT))
+        showScreen(frame, false)
+    }
+
     private fun home() {
         if (isAppVisible && ::db.isInitialized) authOrNull()?.currentUser?.uid?.let { listenForIncomingMessageNotifications(it) }
         lateinit var drawer: View
         lateinit var shade: View
         var drawerOpen = false
         var mainPageIndex = 0
-        val root = SwipeFrameLayout(this, { open ->
+        val root = SwipeFrameLayout(this, 0, { open ->
             if (open && !drawerOpen) {
                 drawerOpen = true
                 shade.visibility = View.VISIBLE
@@ -2775,26 +2823,13 @@ class MainActivity : Activity() {
                 drawer.animate().translationX(0f).setDuration(220).start()
             } else if (!open && drawerOpen) {
                 drawerOpen = false
-                drawer.animate().translationX(dp(310).toFloat()).setDuration(220).withEndAction {
+                drawer.animate().translationX(-dp(310).toFloat()).setDuration(220).withEndAction {
                     shade.visibility = View.GONE
                 }.start()
                 shade.animate().alpha(0f).setDuration(180).start()
             }
         }) { direction ->
-            if (!drawerOpen) {
-                val next = (mainPageIndex + direction).coerceIn(0, 5)
-                if (next != mainPageIndex) {
-                    mainPageIndex = next
-                    when (next) {
-                        0 -> { screenStack.clear(); home() }
-                        1 -> privateMessagesScreen()
-                        2 -> friendsScreen()
-                        3 -> auth.currentUser?.uid?.let { createGroupScreen(it) } ?: loginScreen()
-                        4 -> watchDiscoverScreen()
-                        5 -> auth.currentUser?.uid?.let { profileScreen(it) } ?: loginScreen()
-                    }
-                }
-            }
+            if (!drawerOpen) openMainPage((mainPageIndex + direction).coerceIn(0, 5))
         }.apply {
             setBackgroundColor(C.bg)
             tag = "dooshat_home_root"
@@ -2937,7 +2972,7 @@ class MainActivity : Activity() {
         loadFeed(feed)
         scroll.addView(body)
         content.addView(pullToRefresh(scroll) { loadFeed(feed) }, LinearLayout.LayoutParams(-1, 0, 1f))
-        content.addView(bottomBar())
+        content.addView(bottomBar(0))
         root.addView(content, FrameLayout.LayoutParams(-1, -1))
         shade = View(this).apply {
             setBackgroundColor(0x66000000)
@@ -2947,8 +2982,8 @@ class MainActivity : Activity() {
         }
         root.addView(shade, FrameLayout.LayoutParams(-1, -1))
         drawer = settingsDrawer()
-        drawer.translationX = dp(310).toFloat()
-        root.addView(drawer, FrameLayout.LayoutParams(dp(300), -1, Gravity.RIGHT))
+        drawer.translationX = -dp(310).toFloat()
+        root.addView(drawer, FrameLayout.LayoutParams(dp(300), -1, Gravity.LEFT))
         updateDrawerOpener = { root.performDrawerSwipe(true) }
         showScreen(root)
         startPresence()
@@ -4176,7 +4211,7 @@ class MainActivity : Activity() {
             loadFriendRequests(user.uid, results, "friends")
             loadFriendUids(user.uid) { ids -> friendCount.text = "عدد أصدقائك: ${ids.size}" }
         }, LinearLayout.LayoutParams(-1, 0, 1f))
-        showScreen(root)
+        showMainSection(root, 2)
     }
 
     private fun openGroupChat(groupId: String, groupName: String, rememberCurrent: Boolean = true) {
@@ -4802,7 +4837,7 @@ class MainActivity : Activity() {
                 }
             }
         }
-        showScreen(root)
+        showMainSection(root, 3)
     }
 
     private fun searchFriends(raw: String, results: LinearLayout) {
@@ -5332,7 +5367,7 @@ class MainActivity : Activity() {
             loadGroupsIntoStrip()
             toast("جاري تحديث المحادثات")
         }, LinearLayout.LayoutParams(-1, 0, 1f))
-        showScreen(root)
+        showMainSection(root, 1)
         loadPrivateChats()
     }
 
@@ -7439,8 +7474,7 @@ class MainActivity : Activity() {
             showProfileTab(0)
             scroll.addView(body)
             root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-            root.addView(bottomBar())
-            showScreen(root)
+            showMainSection(root, 4)
         }.addOnFailureListener { toast("تعذر تحميل الملف الشخصي") }
     }
 
@@ -8632,7 +8666,7 @@ class MainActivity : Activity() {
         fullScreenButton.setOnClickListener {
             if (isTikTokFullscreen) leaveTikTokFullscreen() else enterTikTokFullscreen()
         }
-        showScreen(root)
+        showMainSection(root, 5)
         loadPlatform(0)
     }
 
@@ -8645,7 +8679,7 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(dp(size), dp(size))
         }
 
-    private fun bottomBar(): View {
+    private fun bottomBar(activeIndex: Int = 0): View {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(if (C.darkMode) 0xFF17212B.toInt() else Color.WHITE)
@@ -8665,8 +8699,8 @@ class MainActivity : Activity() {
             Triple("ic_messenger", tr("الدردشة"), 1),
             Triple("ic_friends", tr("الأصدقاء"), 2),
             Triple("ic_group", tr("المجموعات"), 3),
-            Triple("ic_video", tr("الفيديوهات"), 4),
-            Triple("ic_profile", tr("الملف الشخصي"), 5)
+            Triple("ic_profile", tr("الملف الشخصي"), 4),
+            Triple("ic_video", tr("الفيديوهات"), 5)
         )
         items.forEach { (iconName, label, index) ->
             val item = LinearLayout(this).apply {
@@ -8686,13 +8720,15 @@ class MainActivity : Activity() {
                     }
                 }
             }
-            val tint = if (index == 0) 0xFF1877F2.toInt() else if (C.darkMode) Color.WHITE else 0xFF111820.toInt()
+            val selected = index == activeIndex
+            val tint = if (selected) 0xFF2796FF.toInt() else if (C.darkMode) Color.WHITE else 0xFF111820.toInt()
+            if (selected) item.background = GradientDrawable().apply { setColor(if (C.darkMode) 0x263A9BFF else 0x183A9BFF); cornerRadius = dp(13).toFloat() }
             item.addView(iconImage(iconName, 25, tint), LinearLayout.LayoutParams(dp(27), dp(27)))
             item.addView(TextView(this).apply {
                 text = label
                 gravity = Gravity.CENTER
                 textSize = 9f
-                setTextColor(if (index == 0) 0xFF1877F2.toInt() else if (C.darkMode) 0xFFD0D8E0.toInt() else 0xFF606770.toInt())
+                setTextColor(if (selected) 0xFF2796FF.toInt() else if (C.darkMode) 0xFFD0D8E0.toInt() else 0xFF606770.toInt())
                 maxLines = 1
             }, LinearLayout.LayoutParams(-1, dp(16)))
             navRow.addView(item, LinearLayout.LayoutParams(0, dp(48), 1f))
@@ -9206,79 +9242,114 @@ private class ZoomablePostImageView(context: android.content.Context) : ImageVie
 }
 
 
-// Native-only page drag: follows the finger, then snaps to the adjacent app section.
+// Edge-only navigation: right edge changes pages; left edge controls the drawer.
 private class SwipeFrameLayout(
     context: android.content.Context,
+    private val pageIndex: Int,
     private val onDrawerSwipe: (Boolean) -> Unit,
     private val onPageSwipe: (Int) -> Unit
 ) : FrameLayout(context) {
     private var downX = 0f
     private var downY = 0f
-    private var handledSwipe = false
-    private var startAtDrawerEdge = false
-    private var pageDrag = false
+    private var tracking = false
+    private var drawerEdge = false
+    private var pageEdge = false
+    private var draggingChild: View? = null
+    private var drawerIsOpen = false
 
-    fun performDrawerSwipe(open: Boolean) = onDrawerSwipe(open)
+    fun performDrawerSwipe(open: Boolean) {
+        drawerIsOpen = open
+        onDrawerSwipe(open)
+    }
 
     override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downX = event.x
                 downY = event.y
-                handledSwipe = false
-                pageDrag = false
-                startAtDrawerEdge = downX >= width - dp(34)
+                tracking = false
+                drawerEdge = downX <= dp(30)
+                pageEdge = downX >= width - dp(30) && pageIndex < 5
+                return false
             }
             MotionEvent.ACTION_MOVE -> {
                 val dx = event.x - downX
                 val dy = event.y - downY
-                if (kotlin.math.abs(dx) > dp(12) && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.25f) {
-                    handledSwipe = true
-                    pageDrag = !startAtDrawerEdge
-                    return true
+                if (!tracking && kotlin.math.abs(dx) > dp(18) && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.55f) {
+                    val validDrawer = drawerEdge && if (drawerIsOpen) dx < 0 else dx > 0
+                    val validPage = pageEdge && dx < 0
+                    if (validDrawer || validPage) {
+                        tracking = true
+                        draggingChild = getChildAt(0)
+                        parent?.requestDisallowInterceptTouchEvent(true)
+                        return true
+                    }
                 }
             }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                tracking = false
+                drawerEdge = false
+                pageEdge = false
+            }
         }
-        return super.onInterceptTouchEvent(event)
+        return false
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_MOVE -> {
-                if (handledSwipe && pageDrag) {
+                if (tracking) {
                     val dx = event.x - downX
-                    translationX = dx.coerceIn(-width * .88f, width * .88f)
+                    if (drawerEdge) {
+                        // Drawer is controlled only by a gesture beginning at the physical left edge.
+                        val amount = if (drawerIsOpen) dx.coerceAtMost(0f) else dx.coerceAtLeast(0f)
+                        draggingChild?.translationX = 0f
+                        val drawer = getChildAt(2)
+                        if (drawer != null) drawer.translationX = -dp(310).toFloat() + amount.coerceIn(0f, dp(310).toFloat())
+                    } else if (pageEdge) {
+                        // Move the page content only; never translate the outer root (prevents whole-screen jitter).
+                        draggingChild?.translationX = dx.coerceIn(-width.toFloat(), 0f)
+                    }
                 }
                 return true
             }
             MotionEvent.ACTION_UP -> {
-                if (handledSwipe) {
+                if (tracking) {
                     val dx = event.x - downX
-                    if (startAtDrawerEdge && dx < -dp(42)) onDrawerSwipe(true)
-                    else if (startAtDrawerEdge && dx > dp(42)) onDrawerSwipe(false)
-                    else if (pageDrag) {
-                        val commit = kotlin.math.abs(dx) > width * .22f
-                        animate().translationX(if (commit) if (dx < 0) -width.toFloat() else width.toFloat() else 0f)
-                            .setDuration(if (commit) 190L else 220L)
-                            .setInterpolator(android.view.animation.DecelerateInterpolator(1.5f))
-                            .withEndAction {
-                                translationX = 0f
-                                if (commit) onPageSwipe(if (dx < 0) 1 else -1)
-                            }.start()
+                    if (drawerEdge) {
+                        val open = if (drawerIsOpen) dx > -dp(52) else dx > dp(52)
+                        performDrawerSwipe(open)
+                    } else if (pageEdge) {
+                        val commit = -dx > width * .22f
+                        val child = draggingChild
+                        child?.animate()?.translationX(if (commit) -width.toFloat() else 0f)
+                            ?.setDuration(if (commit) 170L else 190L)
+                            ?.setInterpolator(android.view.animation.DecelerateInterpolator(1.4f))
+                            ?.withEndAction {
+                                child.translationX = 0f
+                                if (commit && pageIndex < 5) onPageSwipe(1)
+                            }?.start()
                     }
                 }
-                handledSwipe = false
-                pageDrag = false
+                tracking = false
+                drawerEdge = false
+                pageEdge = false
+                draggingChild = null
+                parent?.requestDisallowInterceptTouchEvent(false)
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
-                animate().translationX(0f).setDuration(180L).start()
-                handledSwipe = false
-                pageDrag = false
+                draggingChild?.animate()?.translationX(0f)?.setDuration(160L)?.start()
+                if (drawerEdge) performDrawerSwipe(drawerIsOpen)
+                tracking = false
+                drawerEdge = false
+                pageEdge = false
+                draggingChild = null
+                parent?.requestDisallowInterceptTouchEvent(false)
                 return true
             }
         }
-        return true
+        return tracking
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
