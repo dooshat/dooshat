@@ -6,13 +6,17 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 
@@ -27,68 +31,100 @@ class DooshatMessagingService : FirebaseMessagingService() {
         val data = message.data
         val title = data["title"] ?: message.notification?.title ?: "DOOSHAT"
         val body = data["body"] ?: message.notification?.body ?: "لديك إشعار جديد"
-        val type = data["type"]
+        val type = data["type"] ?: "general"
         val targetId = data["targetId"]
+        val senderUid = data["senderUid"] ?: data["fromUid"]
+
+        Log.i(TAG, "FCM received: type=$type messageId=${message.messageId ?: "none"}")
         if (type == "message") {
             sendBroadcast(Intent("com.dooshat.social.IN_APP_MESSAGE").apply {
                 setPackage(packageName)
                 putExtra("type", type)
                 putExtra("targetId", targetId ?: "")
-                putExtra("senderUid", data["senderUid"] ?: data["fromUid"] ?: "")
+                putExtra("senderUid", senderUid ?: "")
                 putExtra("title", title)
                 putExtra("body", body)
             })
         }
-        // In the foreground, the in-app banner replaces the system alert for chat messages.
-        if (type == "message" && MainActivity.isAppVisible) return
-        showNotification(title, body, type, targetId, data["senderUid"] ?: data["fromUid"])
+        // A system notification is shown in foreground and background. The in-app banner remains additional.
+        showNotification(title, body, type, targetId, senderUid)
     }
 
     private fun saveToken(token: String) {
         val user = FirebaseAuth.getInstance().currentUser ?: return
         FirebaseFirestore.getInstance().collection("userDevices").document(user.uid)
             .collection("tokens").document(token)
-            .set(mapOf("uid" to user.uid, "token" to token, "platform" to "android",
-                "updatedAt" to FieldValue.serverTimestamp()))
+            .set(mapOf(
+                "uid" to user.uid,
+                "token" to token,
+                "platform" to "android",
+                "updatedAt" to FieldValue.serverTimestamp()
+            ), SetOptions.merge())
+            .addOnFailureListener { Log.e(TAG, "Unable to save refreshed FCM token", it) }
+    }
+
+    private fun ensureNotificationChannel(manager: NotificationManager, channelId: String) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || manager.getNotificationChannel(channelId) != null) return
+        val sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        manager.createNotificationChannel(NotificationChannel(
+            channelId, "إشعارات DOOSHAT", NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "الرسائل والمنشورات وطلبات الصداقة وتحديثات التطبيق"
+            setSound(sound, AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build())
+            enableVibration(true)
+            vibrationPattern = longArrayOf(0, 250, 120, 250)
+            lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
+        })
     }
 
     private fun showNotification(title: String, body: String, type: String?, targetId: String?, senderUid: String?) {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) return
-        val channelId = "dooshat_social_v2"
-        val manager = getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.getNotificationChannel(channelId) == null) {
-            manager.createNotificationChannel(NotificationChannel(
-                channelId, "إشعارات DOOSHAT", NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "الرسائل والمنشورات وطلبات الصداقة وتحديثات التطبيق"
-                setSound(android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION),
-                    android.media.AudioAttributes.Builder()
-                        .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
-                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build())
-                enableVibration(true)
-            })
+        ) {
+            Log.w(TAG, "FCM arrived but POST_NOTIFICATIONS permission is not granted")
+            return
         }
+
+        val channelId = "dooshat_social_v3"
+        val manager = getSystemService(NotificationManager::class.java)
+        ensureNotificationChannel(manager, channelId)
+
+        val notificationId = (System.currentTimeMillis() % Int.MAX_VALUE).toInt()
         val openApp = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra("notification_type", type ?: "general")
             putExtra("notification_target", targetId ?: "")
             putExtra("notification_sender", senderUid ?: "")
         }
-        val pendingIntent = PendingIntent.getActivity(this,
-            (System.currentTimeMillis() % Int.MAX_VALUE).toInt(), openApp,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val pendingIntent = PendingIntent.getActivity(
+            this, notificationId, openApp,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val notification = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(R.drawable.ic_notifications)
-            .setContentTitle(title).setContentText(body)
+            .setContentTitle(title.ifBlank { "DOOSHAT" })
+            .setContentText(body.ifBlank { "لديك إشعار جديد" })
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setAutoCancel(true).setContentIntent(pendingIntent).build()
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setDefaults(NotificationCompat.DEFAULT_SOUND or NotificationCompat.DEFAULT_VIBRATE)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .build()
+
         try {
-            NotificationManagerCompat.from(this).notify(
-                (System.currentTimeMillis() % Int.MAX_VALUE).toInt(), notification)
-        } catch (_: SecurityException) { }
+            NotificationManagerCompat.from(this).notify(notificationId, notification)
+            Log.i(TAG, "Displayed system notification: type=$type")
+        } catch (error: SecurityException) {
+            Log.e(TAG, "Android blocked notification display", error)
+        }
+    }
+
+    companion object {
+        private const val TAG = "DOOSHAT_FCM"
     }
 }
