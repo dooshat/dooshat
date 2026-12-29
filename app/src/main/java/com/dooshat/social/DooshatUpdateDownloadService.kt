@@ -58,27 +58,46 @@ class DooshatUpdateDownloadService : Service() {
         val part = File(directory, "dooshat-update.part")
         val ready = File(directory, "dooshat-update.apk")
         try {
-            part.delete()
-            ready.delete()
-            prefs.edit().putString("download_state", "running").putLong("downloaded_bytes", 0L).commit()
+            val initialOffset = if (part.exists()) part.length() else 0L
+            if (expectedSize > 0L && initialOffset > expectedSize) part.delete()
+            val resumeOffset = if (part.exists()) part.length() else 0L
+            prefs.edit().putString("download_state", "running").putLong("downloaded_bytes", resumeOffset).commit()
             val connection = (URL(url).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 20000
-                readTimeout = 30000
+                readTimeout = 60000
                 instanceFollowRedirects = true
                 requestMethod = "GET"
                 setRequestProperty("Accept", "application/vnd.android.package-archive")
+                if (resumeOffset > 0L) setRequestProperty("Range", "bytes=$resumeOffset-")
             }
             try {
                 val response = connection.responseCode
-                if (response !in 200..299) throw IllegalStateException("HTTP $response")
-                val total = connection.contentLengthLong.takeIf { it > 0L } ?: expectedSize
-                var downloaded = 0L
+                if (response != HttpURLConnection.HTTP_PARTIAL && response !in 200..299) {
+                    throw IllegalStateException("HTTP $response")
+                }
+                // 206 confirms range support; 200 means restart safely to avoid a corrupt APK.
+                val append = resumeOffset > 0L && response == HttpURLConnection.HTTP_PARTIAL
+                if (append) {
+                    val contentRange = connection.getHeaderField("Content-Range").orEmpty()
+                    if (contentRange.isNotBlank() && !contentRange.startsWith("bytes $resumeOffset-")) {
+                        throw IllegalStateException("استجابة استكمال غير متطابقة: $contentRange")
+                    }
+                }
+                if (!append) {
+                    part.delete()
+                    prefs.edit().putLong("downloaded_bytes", 0L).commit()
+                }
+                val baseOffset = if (append) resumeOffset else 0L
+                val responseLength = connection.contentLengthLong
+                val total = if (expectedSize > 0L) expectedSize else
+                    if (responseLength > 0L) baseOffset + responseLength else 0L
+                var downloaded = baseOffset
                 var lastUpdate = 0L
                 connection.inputStream.use { input ->
-                    FileOutputStream(part).use { output ->
+                    FileOutputStream(part, append).use { output ->
                         val buffer = ByteArray(64 * 1024)
                         while (true) {
-                            if (cancelled) throw InterruptedException("تم إيقاف التنزيل")
+                            if (cancelled || Thread.currentThread().isInterrupted) throw InterruptedException("تم إيقاف التنزيل")
                             val count = input.read(buffer)
                             if (count < 0) break
                             output.write(buffer, 0, count)
@@ -106,8 +125,10 @@ class DooshatUpdateDownloadService : Service() {
                 connection.disconnect()
             }
         } catch (error: Exception) {
-            prefs.edit().putString("download_state", "failed").commit()
-            updateNotification(version, part.length(), expectedSize, false, "فشل التحميل — افتح DOOSHAT لإعادة المحاولة")
+            val keptBytes = if (part.exists()) part.length() else 0L
+            prefs.edit().putString("download_state", "failed").putLong("downloaded_bytes", keptBytes).commit()
+            val status = if (keptBytes > 0L) "توقف التحميل — يمكن الاستكمال من نفس المكان" else "فشل التحميل — افتح DOOSHAT لإعادة المحاولة"
+            updateNotification(version, keptBytes, expectedSize, false, status)
             stopForeground(false)
             stopSelf(startId)
             android.util.Log.e("DOOSHAT_UPDATE", "App-owned update download failed", error)
