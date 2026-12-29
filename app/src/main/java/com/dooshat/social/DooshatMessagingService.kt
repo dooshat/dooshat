@@ -35,6 +35,11 @@ class DooshatMessagingService : FirebaseMessagingService() {
         val type = data["type"] ?: "general"
         val targetId = data["targetId"]
         val senderUid = data["senderUid"] ?: data["fromUid"]
+        val signedInUid = FirebaseAuth.getInstance().currentUser?.uid
+        if (!senderUid.isNullOrBlank() && signedInUid != null && senderUid == signedInUid) {
+            Log.i(TAG, "Ignored self-generated notification: type=$type")
+            return
+        }
 
         Log.i(TAG, "FCM received: type=$type messageId=${message.messageId ?: "none"}")
         if (type == "message") {
