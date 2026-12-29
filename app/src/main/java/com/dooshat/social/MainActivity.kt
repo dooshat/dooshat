@@ -3960,7 +3960,7 @@ class MainActivity : Activity() {
             setBackgroundColor(C.bg)
         }
         root.addView(homeShortcut())
-        root.addView(txt("إضافة صديق", 24f, C.white, true))
+        root.addView(txt("الأصدقاء", 24f, C.white, true))
         val friendCount = txt("عدد أصدقائك: ...", 13f, C.silver)
         root.addView(friendCount.apply { setPadding(0, dp(5), 0, dp(8)) })
         loadFriendUids(user.uid) { ids -> friendCount.text = "عدد أصدقائك: ${ids.size}" }
@@ -3985,16 +3985,19 @@ class MainActivity : Activity() {
         var activeFriendTab: TextView? = null
         fun tab(label: String, selected: Boolean = false, load: () -> Unit) {
             val chip = action(label, load) as TextView
-            chip.background = shape(C.panel, if (C.darkMode) 0xFF40566B.toInt() else 0xFFD6E1E8.toInt(), 1)
+            chip.background = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
             chip.setTextColor(C.silver)
+            chip.setPadding(dp(5), 0, dp(5), 0)
             chip.setOnClickListener {
                 activeFriendTab?.apply {
-                    background = shape(C.panel, if (C.darkMode) 0xFF40566B.toInt() else 0xFFD6E1E8.toInt(), 1)
+                    background = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
                     setTextColor(C.silver)
+                    paintFlags = paintFlags and Paint.UNDERLINE_TEXT_FLAG.inv()
                 }
                 activeFriendTab = chip
-                chip.background = shape(C.blue, C.blue, 0)
-                chip.setTextColor(Color.WHITE)
+                chip.background = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
+                chip.setTextColor(C.blue)
+                chip.paintFlags = chip.paintFlags or Paint.UNDERLINE_TEXT_FLAG
                 load()
             }
             tabs.addView(chip, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
@@ -4002,8 +4005,9 @@ class MainActivity : Activity() {
             })
             if (selected) {
                 activeFriendTab = chip
-                chip.background = shape(C.blue, C.blue, 0)
-                chip.setTextColor(Color.WHITE)
+                chip.background = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
+                chip.setTextColor(C.blue)
+                chip.paintFlags = chip.paintFlags or Paint.UNDERLINE_TEXT_FLAG
             }
         }
         tab("الأصدقاء", true) {
@@ -4021,7 +4025,6 @@ class MainActivity : Activity() {
             loadFriendUids(user.uid) { ids -> friendCount.text = "عدد أصدقائك: ${ids.size}" }
         }, LinearLayout.LayoutParams(-1, 0, 1f))
         showScreen(root)
-        results.addView(txt("ابحث عن أصدقائك باستخدام اسم المستخدم.", 13f, C.muted).apply { setPadding(dp(8), dp(12), dp(8), dp(12)) })
     }
 
     private fun openGroupChat(groupId: String, groupName: String, rememberCurrent: Boolean = true) {
