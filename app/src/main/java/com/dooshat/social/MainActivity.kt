@@ -5419,17 +5419,11 @@ class MainActivity : Activity() {
             toast("لن تتمكن من إرسال رسائل قبل تسجيل الدخول بحساب حقيقي")
             return
         }
-        db.collection("users").document(user.uid).get()
-            .addOnSuccessListener { profile ->
-                if (auth.currentUser?.uid != user.uid || profile.getBoolean("profileComplete") != true) {
-                    screenStack.clear()
-                    profileScreen()
-                    toast("كمّل ملفك الشخصي قبل إرسال الرسائل")
-                    return@addOnSuccessListener
-                }
-                performChatPayload(user, chatId, recipientUid, text, extra, done)
-            }
-            .addOnFailureListener { toast("تعذر التحقق من حسابك؛ لم تُرسل الرسالة") }
+        // Clear the composer immediately. Firestore security rules remain the authority
+        // for profileComplete; waiting for a separate profile read made every send feel stuck.
+        if (auth.currentUser?.uid != user.uid) return
+        done?.invoke()
+        performChatPayload(user, chatId, recipientUid, text, extra, null)
     }
 
     private fun performChatPayload(user: com.google.firebase.auth.FirebaseUser, chatId: String, recipientUid: String, text: String, extra: Map<String, Any>, done: (() -> Unit)?) {
@@ -5464,7 +5458,6 @@ class MainActivity : Activity() {
             sendPushNotificationViaAppsScript(user, chatId, messageRef.id)
             playUiSound(if (extra["mediaType"] == "audio") "voice_sent" else "send")
             done?.invoke()
-            toast("تم الإرسال")
         }.addOnFailureListener { e ->
             showChatSendDiagnostic("تعذر إرسال الرسالة", "chats/$chatId/messages", extra["mediaType"]?.toString() ?: "text", e)
         }
@@ -6407,7 +6400,7 @@ class MainActivity : Activity() {
                 var initialMessageSnapshot = true
                 chatRef.collection("messages")
                     .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.ASCENDING)
-                    .limit(200).addSnapshotListener { snapshot, error ->
+                    .limit(200).addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { snapshot, error ->
                         if (snapshot != null) {
                             if (initialMessageSnapshot) initialMessageSnapshot = false
                             else if (snapshot.documentChanges.any { change ->
@@ -6485,8 +6478,14 @@ class MainActivity : Activity() {
                                 ((item.get("deliveredTo") as? List<*>)?.contains(recipientUid) ?: false)
                             val read = !recipientUid.isNullOrBlank() &&
                                 ((item.get("readBy") as? List<*>)?.contains(recipientUid) ?: false)
+                            val pendingWrite = item.metadata.hasPendingWrites()
                             val receipt = if (mine && !recipientUid.isNullOrBlank()) {
-                                when { read -> "  ✓✓"; delivered -> "  ✓✓"; else -> "  ✓" }
+                                when {
+                                    pendingWrite -> "  ◷"
+                                    read -> "  ✓✓"
+                                    delivered -> "  ✓✓"
+                                    else -> "  ✓"
+                                }
                             } else ""
                             addView(txt(formatChatTime(item.getTimestamp("createdAt")) + receipt, 10f,
                                 if (mine && read) 0xFF2196F3.toInt() else 0xFF718096.toInt()).apply {
