@@ -361,3 +361,6 @@ body>header>.wordmark{display:none}
  #themeToggle,#settingsShortcut{width:30px;height:30px;flex-basis:30px}
  .story-tile,.story-strip .skeleton-story{flex-basis:124px;height:184px}
 }
+
+.composer-inline{padding:4px 0!important;margin:0 0 12px!important;background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0!important}
+.composer-inline .composer-row{padding:0;background:transparent}
