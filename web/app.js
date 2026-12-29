@@ -5,11 +5,12 @@ import {firebaseConfig} from "./firebase-config.js";
 import {createCalls} from "./calls.js";
 import {createAuthUI} from "./auth-ui.js";
 import {editMedia} from "./studio.js";
+import {createSettings} from "./settings.js";
 
 const app=initializeApp(firebaseConfig), auth=getAuth(app), db=getFirestore(app);
 const authUI=createAuthUI(auth,db);
 const el=id=>document.getElementById(id);
-let user=null, profile={}, unsubscribe=null, page="";
+let user=null, profile={}, unsubscribe=null, page="", settingsUI=null;
 let notificationStop=null,friendIds=new Set();
 let cleanups=[];
 const editedFiles=new WeakMap();
@@ -103,7 +104,7 @@ function mediaTools(input){
   if(file){editedFiles.set(input,file);status.textContent="تم تجهيز النسخة المعدلة.";}
  }),status);return row;
 }
-function visibility(){const s=node("select");for(const [v,t] of [["public","عام"],["friends","الأصدقاء"],["private","أنا فقط"]]){const o=node("option",t);o.value=v;s.append(o);}return s;}
+function visibility(){const s=node("select");for(const [v,t] of [["public","عام"],["friends","الأصدقاء"],["private","أنا فقط"]]){const o=node("option",t);o.value=v;s.append(o);}s.value=profile.defaultPostVisibility||"public";return s;}
 function storyCard(d){
  const p=d.data(),a=node("article");a.append(node("b",p.authorName||"قصة"),media(p.mediaUrl,p.mediaType),node("p",p.caption||""),button("عرض القصة",()=>viewStory(d)));
  return a;
@@ -280,7 +281,7 @@ function go(next){
    el("view").replaceChildren();for(const d of docs){const p=d.data(),a=node("article");a.append(button(p.lastMessage||"محادثة",()=>openChat(d.id,p)));el("view").append(a);}
    if(!docs.length)el("view").append(node("p","لا توجد محادثات."));
   });
- }else extraPage(next);
+ }else if(next==="settings"){settingsUI?.render();}else extraPage(next);
 }
 function openChat(id,chat){
  clear();el("view").append(button("رجوع للمحادثات",()=>go("chats")));
@@ -349,10 +350,13 @@ el("logout").onclick=()=>signOut(auth).catch(fail);
 document.querySelectorAll("[data-page]").forEach(b=>b.onclick=()=>go(b.dataset.page));
 onAuthStateChanged(auth,async u=>{
  await authUI.wait();if(auth.currentUser!==u)return;
- clear();if(notificationStop)notificationStop();notificationStop=null;user=u;profile={};friendIds=new Set();calls.listen(null);
+ clear();if(notificationStop)notificationStop();notificationStop=null;user=u;profile={};friendIds=new Set();settingsUI=null;calls.listen(null);
  el("welcome").hidden=!!u;el("workspace").hidden=true;el("headerActions").hidden=!u;el("accountSetup").hidden=true;
  if(u){try{const p=await getDoc(doc(db,"users",u.uid));if(user!==u)return;profile=p.data()||{};
   if(!authUI.ensure(u,profile))return;
+  settingsUI=createSettings({auth,db,user:u,getProfile:()=>profile,setProfile:v=>{profile=v;},go,fail});
+  if(!localStorage.getItem("dooshat-theme")&&profile.preferredTheme){document.documentElement.dataset.theme=profile.preferredTheme;}
+  const language=localStorage.getItem("dooshat-language")||profile.uiLanguage||"ar";document.documentElement.lang=language;document.documentElement.dir=language==="ar"?"rtl":"ltr";
   calls.listen(u.uid);
   el("workspace").hidden=false;
   try{friendIds=await loadFriends(u.uid);}catch(e){fail(e);}if(user!==u)return;
