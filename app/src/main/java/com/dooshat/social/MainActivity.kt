@@ -2638,7 +2638,7 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(4) })
         top.addView(topIcon("+") { createPostScreen() }, LinearLayout.LayoutParams(dp(42), dp(44)))
         top.addView(topIcon("⌕") { friendsScreen() }, LinearLayout.LayoutParams(dp(42), dp(44)))
-        top.addView(topIcon("♧") { privateMessagesScreen() }, LinearLayout.LayoutParams(dp(42), dp(44)))
+        top.addView(topIcon("♧") { notificationsScreen() }, LinearLayout.LayoutParams(dp(42), dp(44)))
         content.addView(top, LinearLayout.LayoutParams(-1, dp(54)))
         val signedInUser = auth.currentUser
         if (signedInUser?.email != null && !signedInUser.isEmailVerified &&
