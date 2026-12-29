@@ -9366,18 +9366,21 @@ private class SwipeFrameLayout(
                     val validPage = pageGesture && !drawerEdge &&
                         ((dx < 0 && pageIndex < 5) || (dx > 0 && pageIndex > 0))
                     if (validDrawer || validPage) {
-                        tracking = true
-                        draggingChild = getChildAt(0)
                         if (validPage) {
                             neighborDirection = if (dx < 0) 1 else -1
                             neighborChild?.let { removeView(it) }
-                            neighborChild = prepareNeighbor(neighborDirection)?.also { page ->
-                                addView(page, 0, FrameLayout.LayoutParams(-1, -1))
-                                page.translationX = if (neighborDirection > 0) width.toFloat() else -width.toFloat()
-                                page.elevation = -dp(2).toFloat()
-                            }
-                            draggingChild?.elevation = dp(2).toFloat()
+                            neighborChild = prepareNeighbor(neighborDirection)
+                            if (neighborChild == null) return false
+                            val current = getChildAt(0)
+                            addView(neighborChild, 0, FrameLayout.LayoutParams(-1, -1))
+                            neighborChild?.translationX = if (neighborDirection > 0) width.toFloat() else -width.toFloat()
+                            neighborChild?.elevation = 0f
+                            current?.elevation = dp(3).toFloat()
+                            draggingChild = current
+                        } else {
+                            draggingChild = getChildAt(0)
                         }
+                        tracking = true
                         parent?.requestDisallowInterceptTouchEvent(true)
                         return true
                     }
@@ -9399,7 +9402,7 @@ private class SwipeFrameLayout(
                     val dx = event.x - downX
                     if (drawerEdge) {
                         val amount = if (drawerIsOpen) dx.coerceAtMost(0f) else dx.coerceAtLeast(0f)
-                        val drawer = getChildAt(2)
+                        val drawer = getChildAt(childCount - 1)
                         if (drawer != null) drawer.translationX =
                             -dp(310).toFloat() + amount.coerceIn(0f, dp(310).toFloat())
                     } else {
