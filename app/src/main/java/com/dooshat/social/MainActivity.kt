@@ -990,7 +990,7 @@ class MainActivity : Activity() {
             this, id, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val notification = androidx.core.app.NotificationCompat.Builder(this, channelId)
-            .setSmallIcon(R.drawable.ic_notifications)
+            .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle("تحديث DOOSHAT جاهز")
             .setContentText("الإصدار $targetVersion تم تنزيله. افتح التطبيق واضغط تثبيت.")
             .setStyle(androidx.core.app.NotificationCompat.BigTextStyle()
