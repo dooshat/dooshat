@@ -901,9 +901,24 @@ class MainActivity : Activity() {
         val keepSignedIn = getSharedPreferences("dooshat_settings", MODE_PRIVATE).getBoolean("remember_me", true)
         if (!keepSignedIn) auth.signOut()
         splash()
-        handler.postDelayed({ checkForAppUpdate() }, 3200)
+        handler.postDelayed({
+            if (intent?.getStringExtra("notification_type") == "app_update") {
+                intent.removeExtra("notification_type")
+                checkForAppUpdate()
+            } else {
+                checkForAppUpdate()
+            }
+        }, 3200)
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getStringExtra("notification_type") == "app_update") {
+            intent.removeExtra("notification_type")
+            checkForAppUpdate()
+        }
+    }
 
     private fun checkForAppUpdate(manualCheck: Boolean = false) {
         if (manualCheck) toast("جاري التحقق من وجود تحديث...")
@@ -955,13 +970,48 @@ class MainActivity : Activity() {
                         updateProgressLabel?.text = "التحديث جاهز — اضغط تثبيت عندما تكون مستعدًا"
                         showUpdateReadyNotification(tag)
                     } else {
-                        downloadAndInstallUpdate(apkUrl!!, tag, apkSize, apkDigest)
+                        // Never download automatically: ask the user first.
+                        showUpdateAvailableNotification(tag)
+                        showModernUpdateDialog(current, tag, apkUrl!!, apkSize, apkDigest)
                     }
                 }
             } catch (_: Exception) {
                 if (manualCheck) runOnUiThread { if (!isFinishing && !isDestroyed) toast("تعذر التحقق من التحديث. حاول مرة أخرى") }
             }
         }
+    }
+
+    private fun showUpdateAvailableNotification(targetVersion: String) {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) return
+        val channelId = "dooshat_update_available_v1"
+        val manager = getSystemService(android.app.NotificationManager::class.java)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
+            manager.getNotificationChannel(channelId) == null) {
+            manager.createNotificationChannel(android.app.NotificationChannel(
+                channelId, "تحديثات DOOSHAT", android.app.NotificationManager.IMPORTANCE_HIGH
+            ).apply { description = "تنبيه عند توفر إصدار جديد من DOOSHAT" })
+        }
+        val open = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra("notification_type", "app_update")
+        }
+        val pending = PendingIntent.getActivity(
+            this, 91091, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = androidx.core.app.NotificationCompat.Builder(this, channelId)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("تحديث جديد من DOOSHAT")
+            .setContentText("الإصدار $targetVersion متاح — اضغط لفتح التطبيق")
+            .setStyle(androidx.core.app.NotificationCompat.BigTextStyle()
+                .bigText("الإصدار $targetVersion متاح. افتح DOOSHAT واضغط «تحديث الآن» لبدء التنزيل عندما تكون مستعدًا."))
+            .setPriority(androidx.core.app.NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(pending)
+            .build()
+        try { androidx.core.app.NotificationManagerCompat.from(this).notify(91091, notification) }
+        catch (error: SecurityException) { android.util.Log.e("DOOSHAT_UPDATE", "Could not show update-available notification", error) }
     }
 
     private fun showUpdateReadyNotification(targetVersion: String) {
