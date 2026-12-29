@@ -304,7 +304,7 @@ function go(next){
    if(page!=="feed"||!notices.isConnected)return;
    for(const d of s.docs){const a=d.data();if(a.active){const card=node("article");card.className="post-card announcement-post";const head=node("div");head.className="post-head";const logo=node("img");logo.className="post-avatar announcement-logo";logo.src="dooshat-logo-black.png";logo.alt="صفحة DOOSHAT";const identity=node("div");identity.className="post-author";const line=node("div");line.className="post-author-line";line.append(node("b",a.title||"صفحة DOOSHAT"));const verified=node("span","✓");verified.className="verified-mark";line.append(verified);identity.append(line,node("small","منشور من الصفحة الرسمية"));head.append(logo,identity);card.append(head);if(a.message)card.append(node("p",a.message));notices.append(card);}}
   }).catch(fail);
-  const box=panel(), input=node("input"),f=fileInput(),vis=visibility();box.classList.add("composer-card");
+  const box=panel(), input=node("input"),f=fileInput(),vis=visibility();box.classList.add("composer-inline");
   const composerRow=node("div");composerRow.className="composer-row";
   const composerAvatar=node("img");composerAvatar.className="post-avatar";composerAvatar.alt="صورتك الشخصية";composerAvatar.src=profile.photoData?"data:image/jpeg;base64,"+profile.photoData:"dooshat-logo-black.png";
   input.type="text";input.placeholder="اكتب منشورًا جديدًا...";input.classList.add("composer-input");
