@@ -2805,9 +2805,10 @@ class MainActivity : Activity() {
             0 -> { screenStack.clear(); home() }
             1 -> privateMessagesScreen()
             2 -> friendsScreen()
-            3 -> auth.currentUser?.uid?.let { createGroupScreen(it) } ?: loginScreen()
+            3 -> voiceRoomsScreen()
             4 -> auth.currentUser?.uid?.let { profileScreen(it) } ?: loginScreen()
             5 -> watchDiscoverScreen()
+                        6 -> voiceRoomsScreen()
         }
     }
 
@@ -8792,7 +8793,7 @@ class MainActivity : Activity() {
             Triple("ic_home", tr("الرئيسية"), 0),
             Triple("ic_messenger", tr("الدردشة"), 1),
             Triple("ic_friends", tr("الأصدقاء"), 2),
-            Triple("ic_group", tr("المجموعات"), 3),
+            Triple("ic_voice_room", tr("غرف صوتية"), 6),
             Triple("ic_profile", tr("الملف الشخصي"), 4),
             Triple("ic_video", tr("الفيديوهات"), 5)
         )
