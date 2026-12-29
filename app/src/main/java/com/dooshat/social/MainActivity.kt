@@ -649,6 +649,7 @@ class MainActivity : Activity() {
                 updateProgressHost?.visibility = View.VISIBLE
                 startUpdateDownloadMonitor()
             } else {
+                showUpdateProgressPanel(0, false, 0L, prefs.getLong("expected_size", 0L))
                 updateProgressLabel?.text = "التحديث لم يكتمل — اضغط استكمال / إعادة المحاولة"
                 updateRetryButton?.visibility = View.VISIBLE
                 updateProgressHost?.visibility = View.VISIBLE
@@ -946,7 +947,7 @@ class MainActivity : Activity() {
                     val target = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "dooshat-update.apk")
                     val prefs = getSharedPreferences("dooshat_update", MODE_PRIVATE)
                     val alreadyDownloaded = prefs.getString("pending_update_version", null) == tag &&
-                        target.exists() && target.length() > 100000
+                        prefs.getBoolean("verified_ready", false) && target.exists() && target.length() == apkSize
                     if (alreadyDownloaded) {
                         pendingUpdateFile = target
                         showUpdateProgressPanel(100, true, target.length(), target.length())
