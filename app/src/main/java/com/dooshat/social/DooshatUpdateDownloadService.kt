@@ -139,7 +139,7 @@ class DooshatUpdateDownloadService : Service() {
         )
         val details = if (total > 0L) "${formatSize(downloaded)} من ${formatSize(total)} ميجابايت • $percent%" else "${formatSize(downloaded)} ميجابايت"
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notifications)
+            .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle("DOOSHAT • تحديث الإصدار $version")
             .setContentText("$status — $details")
             .setStyle(NotificationCompat.BigTextStyle().bigText("الإصدار $version\n$status\nتم تحميل $details"))
