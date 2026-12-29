@@ -4879,6 +4879,59 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun voiceRoomsScreen() {
+        if (auth.currentUser == null) { loginScreen(); return }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(12)); setBackgroundColor(C.bg) }
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        header.addView(iconImage("ic_voice_room", 30, C.blue), LinearLayout.LayoutParams(dp(42), dp(42)))
+        val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        titles.addView(txt("DOOSHAT VOICE", 20f, C.white, true))
+        titles.addView(txt("غرف صوتية ومجتمعك في مكان واحد", 12f, C.muted))
+        header.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(topIcon("✕") { home() })
+        root.addView(header)
+        val hero = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(18), dp(16), dp(18)); background = GradientDrawable().apply { cornerRadius = dp(22).toFloat(); colors = intArrayOf(0xFF173A59.toInt(), 0xFF245A7C.toInt()); orientation = GradientDrawable.Orientation.TL_BR } }
+        hero.addView(txt("مساحتك الصوتية", 22f, Color.WHITE, true))
+        hero.addView(txt("اجتمع مع الأصدقاء أو افتح غرفة خاصة بدعوة.", 13f, 0xFFD5E7F4.toInt()))
+        root.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12); bottomMargin = dp(12) })
+        val name = EditText(this).apply { hint = "اسم الغرفة"; setSingleLine(true); setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, C.line, 1); setPadding(dp(12), 0, dp(12), 0) }
+        root.addView(name, LinearLayout.LayoutParams(-1, dp(48)))
+        val cap = Spinner(this)
+        cap.adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("شخصان", "5 أشخاص", "10 أشخاص"))
+        root.addView(cap, LinearLayout.LayoutParams(-1, dp(46)))
+        val privateRoom = CheckBox(this).apply { text = "إنشاء غرفة خاصة"; setTextColor(C.white) }
+        root.addView(privateRoom)
+        root.addView(action("إنشاء غرفة") {
+            val roomName = name.text.toString().trim()
+            if (roomName.length < 3) { toast("اكتب اسم الغرفة"); return@action }
+            val size = listOf(2, 5, 10)[cap.selectedItemPosition]
+            val code = if (privateRoom.isChecked) (100000..999999).random().toString() else ""
+            val data = hashMapOf<String, Any>("ownerUid" to auth.currentUser!!.uid, "name" to roomName, "visibility" to if (privateRoom.isChecked) "private" else "public", "status" to "open", "maxParticipants" to size, "inviteCode" to code, "participantCount" to 0, "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())
+            db.collection("studyRooms").add(data).addOnSuccessListener { doc ->
+                if (code.isNotEmpty()) android.app.AlertDialog.Builder(this).setTitle("كود الغرفة الخاصة").setMessage(code).setPositiveButton("تم", null).show()
+                toast("تم إنشاء الغرفة")
+            }.addOnFailureListener { toast("تعذر إنشاء الغرفة") }
+        }, LinearLayout.LayoutParams(-1, dp(48)))
+        root.addView(txt("الغرف العامة", 17f, C.white, true).apply { setPadding(0, dp(18), 0, dp(8)) })
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        db.collection("studyRooms").whereEqualTo("visibility", "public").whereEqualTo("status", "open").addSnapshotListener(this) { snap, error ->
+            list.removeAllViews()
+            if (error != null) { list.addView(txt("تعذر تحميل الغرف.", 13f, C.muted)); return@addSnapshotListener }
+            val rooms = snap?.documents.orEmpty()
+            if (rooms.isEmpty()) list.addView(txt("لا توجد غرف عامة الآن. أنشئ أول غرفة.", 13f, C.muted))
+            rooms.forEach { room ->
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(12), dp(12), dp(12)); background = shape(C.panel, C.line, 1) }
+                row.addView(iconImage("ic_voice_room", 24, C.blue), LinearLayout.LayoutParams(dp(42), dp(42)))
+                val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                info.addView(txt(room.getString("name") ?: "غرفة صوتية", 14f, C.white, true))
+                info.addView(txt("حتى " + (room.getLong("maxParticipants") ?: 5) + " مشاركين", 11f, C.muted))
+                row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+                list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+            }
+        }
+        showScreen(root)
+    }
     private fun createGroupScreen(currentUid: String) {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(16)); setBackgroundColor(C.bg) }
         root.addView(homeShortcut())
