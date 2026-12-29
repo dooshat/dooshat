@@ -9308,7 +9308,7 @@ private class SwipeFrameLayout(
                         if (drawer != null) drawer.translationX = -dp(310).toFloat() + amount.coerceIn(0f, dp(310).toFloat())
                     } else if (pageEdge) {
                         // Move the page content only; never translate the outer root (prevents whole-screen jitter).
-                        draggingChild?.translationX = dx.coerceIn(-width.toFloat(), 0f)
+                        draggingChild?.translationX = dx.coerceIn(-width.toFloat(), width.toFloat())
                     }
                 }
                 return true
@@ -9322,7 +9322,7 @@ private class SwipeFrameLayout(
                     } else if (pageEdge) {
                         val commit = kotlin.math.abs(dx) > width * .22f
                         val child = draggingChild
-                        child?.animate()?.translationX(if (commit) -width.toFloat() else 0f)
+                        child?.animate()?.translationX(if (commit) if (dx < 0) -width.toFloat() else width.toFloat() else 0f)
                             ?.setDuration(if (commit) 170L else 190L)
                             ?.setInterpolator(android.view.animation.DecelerateInterpolator(1.4f))
                             ?.withEndAction {
