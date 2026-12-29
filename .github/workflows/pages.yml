@@ -41,6 +41,15 @@ jobs:
           rm -f _site/web/serve.mjs
           rm -rf _site/assets/uploads _site/assets/archives
           touch _site/.nojekyll
+          test -f _site/index.html
+          test -f _site/admin/index.html
+          test -f _site/web/index.html
+          test -f _site/ios/index.html
+          test ! -e _site/app
+          test ! -e _site/scripts
+          test ! -e _site/config
+          test ! -e _site/assets/uploads
+          test ! -e _site/assets/archives
       - uses: actions/upload-pages-artifact@v3
         with:
           path: "_site"
