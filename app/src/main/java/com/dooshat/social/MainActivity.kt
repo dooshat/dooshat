@@ -802,7 +802,8 @@ class MainActivity : Activity() {
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             val prefs = getSharedPreferences("dooshat_settings", MODE_PRIVATE)
-            if (!prefs.getBoolean("notification_permission_requested", false)) {
+            val requested = prefs.getBoolean("notification_permission_requested", false)
+            if (!requested || shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS)) {
                 prefs.edit().putBoolean("notification_permission_requested", true).apply()
                 requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 4117)
             }
@@ -814,8 +815,13 @@ class MainActivity : Activity() {
         val messaging = com.google.firebase.messaging.FirebaseMessaging.getInstance()
         // كل جهاز مسجل دخول يشترك في موضوع تحديثات التطبيق لاستقبال إشعار الإصدار الجديد.
         messaging.subscribeToTopic("dooshat_updates")
+            .addOnSuccessListener { android.util.Log.i("DOOSHAT_FCM", "Subscribed to app update topic") }
+            .addOnFailureListener { android.util.Log.e("DOOSHAT_FCM", "Topic subscription failed", it) }
         messaging.token.addOnSuccessListener { token ->
-            if (token.isNullOrBlank() || auth.currentUser?.uid != user.uid) return@addOnSuccessListener
+            if (token.isNullOrBlank() || auth.currentUser?.uid != user.uid) {
+                android.util.Log.w("DOOSHAT_FCM", "FCM token is empty or account changed before registration")
+                return@addOnSuccessListener
+            }
             db.collection("userDevices").document(user.uid).collection("tokens").document(token)
                 .set(mapOf(
                     "uid" to user.uid,
@@ -823,6 +829,10 @@ class MainActivity : Activity() {
                     "platform" to "android",
                     "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
                 ), com.google.firebase.firestore.SetOptions.merge())
+                .addOnSuccessListener { android.util.Log.i("DOOSHAT_FCM", "FCM token registered for current user") }
+                .addOnFailureListener { android.util.Log.e("DOOSHAT_FCM", "Could not register FCM token in Firestore", it) }
+        }.addOnFailureListener {
+            android.util.Log.e("DOOSHAT_FCM", "Could not retrieve FCM token", it)
         }
     }
 
@@ -5245,7 +5255,16 @@ class MainActivity : Activity() {
                         .put("messageId", messageId)
                         .toString()
                     connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
-                    android.util.Log.d("DOOSHAT_PUSH", "Apps Script response: ${connection.responseCode}")
+                    val status = connection.responseCode
+                    val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                    val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    val result = try { JSONObject(response) } catch (_: Exception) { JSONObject() }
+                    val ok = result.optBoolean("ok", status in 200..299)
+                    android.util.Log.i("DOOSHAT_PUSH", "Chat gateway HTTP $status response: $response")
+                    if (status !in 200..299 || !ok) {
+                        val reason = result.optString("error").ifBlank { "HTTP $status" }
+                        runOnUiThread { if (!isFinishing && !isDestroyed) toast("تعذر إرسال إشعار الرسالة: $reason") }
+                    }
                 } catch (e: Exception) {
                     android.util.Log.e("DOOSHAT_PUSH", "Push request failed", e)
                 } finally {
@@ -6731,6 +6750,16 @@ class MainActivity : Activity() {
             else "سيطلب DOOSHAT إذن إشعارات الهاتف تلقائيًا عند أول تسجيل أو إنشاء حساب. لو رفضت الإذن، يمكنك تفعيله من إعدادات الهاتف.",
             13f, C.silver
         ).apply { setPadding(0, dp(8), 0, dp(12)) })
+        root.addView(action("فتح إعدادات إشعارات DOOSHAT على الهاتف") {
+            try {
+                val settingsIntent = Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+                startActivity(settingsIntent)
+            } catch (_: Exception) {
+                try { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
+                catch (_: Exception) { toast("افتح إعدادات الهاتف ثم التطبيقات ثم DOOSHAT ثم الإشعارات") }
+            }
+        }, LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(10) })
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this).apply { addView(list) }
         root.addView(pullToRefresh(scroll) { loadNotifications(list, current.uid) }, LinearLayout.LayoutParams(-1, 0, 1f))
