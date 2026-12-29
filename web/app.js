@@ -243,7 +243,11 @@ function go(next){
    if(page!=="feed"||!notices.isConnected)return;
    for(const d of s.docs){const a=d.data();if(a.active){const card=node("article");card.className="announcement";card.append(node("b",a.title||"إعلان دوشات"),node("p",a.message||""));notices.append(card);}}
   }).catch(fail);
-  const box=panel(), input=node("textarea"),f=fileInput(),vis=visibility();input.placeholder="بتفكر في إيه؟";box.append(input,f,mediaTools(f),vis,button("نشر",async()=>{
+  const box=panel(), input=node("textarea"),f=fileInput(),vis=visibility();box.classList.add("composer-card");
+  const composerHead=node("div");composerHead.className="composer-head";
+  const composerAvatar=node("img");composerAvatar.className="post-avatar";composerAvatar.alt="صورتك الشخصية";composerAvatar.src=profile.photoData?"data:image/jpeg;base64,"+profile.photoData:"dooshat-logo-black.png";
+  const composerHint=node("span","اكتب منشورًا جديدًا...");composerHead.append(composerAvatar,composerHint);box.append(composerHead);
+  input.placeholder="بتفكر في إيه؟";input.classList.add("composer-input");box.append(input,f,mediaTools(f),vis,button("نشر",async()=>{
    const content=input.value.trim(),file=editedFiles.get(f)||f.files[0];if(!content&&!file)return;
    const data={ownerUid:user.uid,authorName:profile.displayName||"مستخدم DOOSHAT",content,visibility:profile.privateAccount&&vis.value==="public"?"friends":vis.value,createdAt:serverTimestamp()};
    if(file){data.mediaUrl=await upload(file);data.mediaType=file.type.startsWith("video/")?"video":"image";if(data.mediaType==="image")data.imageUrl=data.mediaUrl;}
@@ -274,7 +278,7 @@ function go(next){
     const summary=node("div");summary.className="post-summary";summary.append(node("span","👍 ❤️ 😂"),node("span","التفاعلات"));card.append(summary);
     const actions=node("div");actions.className="post-actions";
     const react=button("👍  تفاعل",()=>reactToPost(d.id));react.classList.add("reaction-action");
-    actions.append(react,button("💬  تعليق",()=>comments(d.id)),button("↗  مشاركة",()=>navigator.share?.({title:"DOOSHAT",text:p.content||"",url:location.href}).catch(()=>GenUI)));
+    actions.append(react,button("💬  تعليق",()=>comments(d.id)),button("↗  مشاركة",async()=>{if(navigator.share){await navigator.share({title:"DOOSHAT",text:p.content||"",url:location.href});}else if(navigator.clipboard){await navigator.clipboard.writeText(location.href);alert("تم نسخ رابط دوشات");}}));
     card.append(actions);
     const countsRef=collection(db,"posts",d.id,"likes");
     const stopCounts=onSnapshot(countsRef,snap=>{summary.replaceChildren();const counts=snap.docs.map(x=>x.data().reaction||"like");const emojis=["love","like","haha","wow","sad","angry"].map(k=>({k,n:counts.filter(x=>x===k).length})).filter(x=>x.n).sort((x,y)=>y.n-x.n).slice(0,3).map(x=>({love:"❤️",like:"👍",haha:"😂",wow:"😮",sad:"😢",angry:"😡"}[x.k]));summary.append(node("span",emojis.join(" ")||""),node("span",String(snap.size)+" تفاعل"));});cleanups.push(stopCounts);
@@ -370,6 +374,8 @@ onAuthStateChanged(auth,async u=>{
  clear();if(notificationStop)notificationStop();notificationStop=null;user=u;profile={};friendIds=new Set();settingsUI=null;calls.listen(null);
  el("welcome").hidden=!!u;el("workspace").hidden=true;el("headerActions").hidden=!u;el("accountSetup").hidden=true;
  if(u){try{const p=await getDoc(doc(db,"users",u.uid));if(user!==u)return;profile=p.data()||{};
+  const profileTab=document.querySelector('[data-page="profile"] .nav-icon');
+  if(profileTab&&profile.photoData){const pic=node("img");pic.src="data:image/jpeg;base64,"+profile.photoData;pic.alt="حسابي";pic.className="nav-profile-photo";profileTab.replaceChildren(pic);}
   if(!authUI.ensure(u,profile))return;
   settingsUI=createSettings({auth,db,user:u,getProfile:()=>profile,setProfile:v=>{profile=v;},go,fail});
   if(!localStorage.getItem("dooshat-theme")&&profile.preferredTheme){document.documentElement.dataset.theme=profile.preferredTheme;}
