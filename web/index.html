@@ -31,6 +31,7 @@
     <button data-page="settings"><img class="nav-icon" src="../assets/ui-icons/settings.svg" alt=""><span class="nav-label">الإعدادات</span></button>
    </nav>
 
+   <button id="drawerToggle" type="button" aria-label="فتح القائمة الجانبية" title="القائمة"><span aria-hidden="true">☰</span></button>
    <button id="themeToggle" type="button" aria-label="تغيير المظهر" title="تغيير المظهر"><span class="theme-symbol" aria-hidden="true">☾</span></button>
    <button id="settingsShortcut" type="button" aria-label="الإعدادات" title="الإعدادات"><img src="../assets/ui-icons/settings.svg" alt=""></button>
    <a class="header-brand" href="./" aria-label="DOOSHAT"><img src="dooshat-logo-black.png" alt=""><span>DOOSHAT</span></a>
@@ -78,7 +79,8 @@
   <section id="accountSetup" class="setup-card" hidden></section>
   <section id="workspace" hidden>
    <p id="status" role="status"></p><div id="view"></div>
-   <aside id="rightRail" aria-label="اختصارات المجتمع"></aside>
+   <button id="drawerBackdrop" type="button" aria-label="إغلاق القائمة" hidden></button>
+   <aside id="leftDrawer" aria-label="قائمة DOOSHAT"></aside>
   </section>
   <p id="error" role="alert"></p>
  </main>
