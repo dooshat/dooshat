@@ -3,6 +3,7 @@ import {getAuth,signOut,onAuthStateChanged} from "https://www.gstatic.com/fireba
 import {getFirestore,collection,doc,getDoc,getDocs,query,where,orderBy,limit,onSnapshot,addDoc,setDoc,updateDoc,deleteDoc,deleteField,arrayUnion,arrayRemove,serverTimestamp,Timestamp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import {firebaseConfig} from "./firebase-config.js";
 import {createCalls} from "./calls.js";
+import {createStudyRooms} from "./study-rooms.js";
 import {createAuthUI} from "./auth-ui.js";
 import {editMedia} from "./studio.js";
 import {createSettings} from "./settings.js";
@@ -21,6 +22,7 @@ el("themeToggle").onclick=()=>{
  const theme=dark?"light":"dark";document.documentElement.dataset.theme=theme;localStorage.setItem("dooshat-theme",theme);
 };
 const calls=createCalls(db,()=>user,fail);
+const studyRooms=createStudyRooms({db,getUser:()=>user,getProfile:()=>profile,report:fail,addCleanup:stop=>cleanups.push(stop)});
 if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(fail));
 const notificationEndpoint="https://script.google.com/macros/s/AKfycby_Y7OsvHr0f1Vv7EPE6LNQn8dcCL6uc2rUS7zk2fApVY197QluFVAflGF315bMTmNAfw/exec";
 async function notifyEvent(event){
@@ -359,7 +361,7 @@ function go(next){
    el("view").replaceChildren();for(const d of docs){const p=d.data(),a=node("article");a.className="chat-list";const peer=p.participantUids?.find(x=>x!==user.uid);const row=node("div");row.className="chat-row";const title=node("button",p.lastMessage||"ابدأ المحادثة");title.onclick=()=>openChat(d.id,p).catch(fail);row.append(title);a.append(row);el("view").append(a);if(peer)getDoc(doc(db,"users",peer)).then(u=>{if(u.exists()){const ud=u.data();const name=node("b",ud.displayName||"مستخدم");row.prepend(name);if(ud.photoData){const av=node("img");av.src="data:image/jpeg;base64,"+ud.photoData;av.className="post-avatar";row.prepend(av);}}}).catch(fail);}
    if(!docs.length)el("view").append(node("p","لا توجد محادثات حتى الآن. ابحث عن صديق وابدأ محادثة."));
   },err=>{const code=err?.code||"unknown";el("view").replaceChildren(node("p",code==="permission-denied"?"لا تسمح قواعد Firestore الحالية بقراءة محادثات هذا الحساب. يلزم نشر قواعد chats المحدثة من المستودع.":"تعذر تحميل المحادثات: "+code+" — "+(err?.message||"حاول تحديث الصفحة.")));fail(err);});
- }else if(next==="settings"){settingsUI?.render();}else extraPage(next);
+ }else if(next==="study"){studyRooms.render(el("view"));}else if(next==="settings"){settingsUI?.render();}else extraPage(next);
 }
 async function openChat(id,chat){
  const parentRef=doc(db,"chats",id),parentSnap=await getDoc(parentRef);
