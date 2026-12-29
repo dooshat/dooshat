@@ -168,3 +168,32 @@ details{margin:12px 0;color:var(--muted)}details pre{white-space:pre-wrap;font:i
 .chat-row .post-avatar{width:46px;height:46px;flex-basis:46px}
 .chat-row b{font-size:14px;min-width:80px}
 .chat-row button{flex:1}
+
+/* Official DOOSHAT SVG navigation assets */
+#workspace nav .nav-icon{display:block;width:25px;height:25px;object-fit:contain;flex:0 0 25px;filter:var(--nav-icon-filter,none)}
+#workspace nav button[aria-current=true] .nav-icon{filter:invert(34%) sepia(94%) saturate(1737%) hue-rotate(199deg) brightness(98%)}
+.people-search-panel{padding:16px!important}
+.people-search-row{display:flex;gap:9px;align-items:center}
+.people-search-row input{flex:1;min-width:0;margin:0}
+.people-search-row button{flex:0 0 76px;margin:0}
+.people-tabs,.profile-content-tabs{display:flex;gap:8px;align-items:center;margin:13px 0 5px;padding:0;background:transparent;border:0;box-shadow:none}
+.people-tabs button,.profile-content-tabs button{flex:1;min-width:0;border-radius:22px;background:var(--bg);color:var(--muted);padding:10px 8px;font-weight:700}
+.people-tabs button.active,.profile-content-tabs button.active{background:#1877f2;color:white}
+.people-tab-content{padding-top:8px}
+.people-tab-content section{margin:8px 0 14px}
+.people-tab-content section h3{font-size:14px}
+.people-result{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.people-result b{flex:1;min-width:100px}
+.people-result button{padding:8px 10px;font-size:12px}
+.profile-page{text-align:center;background:var(--paper);border:1px solid var(--line);border-radius:16px;overflow:hidden;padding-bottom:18px}
+.profile-cover{height:220px;background:linear-gradient(135deg,#263f53,#78917d,#c2b49b);background-size:cover;background-position:center}
+.profile-avatar{width:132px;height:132px;object-fit:cover;border-radius:50%;border:5px solid var(--paper);margin-top:-68px;background:var(--paper)}
+.profile-page h2{margin:8px 0 3px;font-size:23px}
+.profile-page>p{margin:4px 12px;color:var(--muted)}
+.profile-stats{padding:12px;font-weight:700}
+.profile-page>button{margin:5px auto 12px;background:#1877f2;color:white;border-radius:22px;padding:10px 22px}
+.profile-content-tabs{padding:0 12px}
+.profile-posts{text-align:start;padding:8px 12px}
+.profile-posts .post-card{margin:9px 0}
+body:has(#workspace:not([hidden])) .site-footer{display:none}
+@media(max-width:760px){.profile-cover{height:170px}.profile-avatar{width:112px;height:112px;margin-top:-58px}.people-search-panel{padding:12px!important}.people-tabs button{font-size:12px;padding:9px 4px}}
