@@ -3,24 +3,24 @@ import {
   linkWithCredential, sendPasswordResetEmail, sendEmailVerification
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {
-  collection, deleteDoc, doc, getDocs, query, runTransaction,
+  addDoc, collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, orderBy, query, runTransaction,
   serverTimestamp, updateDoc, where
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const make=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined&&text!==null)n.textContent=text;return n;};
-const action=(label,fn)=>{const b=make("button",label);b.type="button";b.onclick=()=>Promise.resolve().then(fn).catch(e=>{throw e;});return b;};
+const action=(label,fn,report=fail)=>{const b=make("button",label);b.type="button";b.onclick=()=>Promise.resolve().then(fn).catch(report);return b;};
 const field=(label,type="text",value="")=>{const wrap=make("label",label),input=make("input");input.type=type;input.value=value??"";wrap.append(input);return {wrap,input};};
 const note=text=>{const n=make("p",text);n.className="settings-note";return n;};
 const readImage=file=>new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(",")[1]);r.onerror=reject;r.readAsDataURL(file);});
 
 export function createSettings({auth,db,user,getProfile,setProfile,go,fail}){
  const host=document.getElementById("view");
- const back=()=>action("العودة للإعدادات",()=>render("home"));
+ const back=()=>action("العودة للإعدادات",()=>render("home"),fail);
  function shell(title,description=""){
   host.replaceChildren();
   const card=make("section");card.className="panel settings-panel";
   const top=make("div");top.className="settings-heading";
-  top.append(make("h2",title),action("رجوع",()=>render("home")));
+  top.append(make("h2",title),action("رجوع",()=>render("home"),fail));
   card.append(top);if(description)card.append(note(description));host.append(card);return card;
  }
  function status(parent){const s=make("p","");s.className="settings-status";s.setAttribute("role","status");parent.append(s);return s;}
@@ -41,15 +41,15 @@ export function createSettings({auth,db,user,getProfile,setProfile,go,fail}){
     ["حول DOOSHAT","about","معلومات المنصة وإصدار الويب"]
    ];
    const grid=make("div");grid.className="settings-grid";
-   for(const [title,key,desc] of items){const b=action("",()=>render(key));b.className="settings-tile";b.append(make("b",title),make("small",desc),make("span","فتح ←"));grid.append(b);}
+   for(const [title,key,desc] of items){const b=action("",()=>render(key),fail);b.className="settings-tile";b.append(make("b",title),make("small",desc),make("span","فتح ←"));grid.append(b);}
    p.append(grid);
    const theme=action(document.documentElement.dataset.theme==="dark"?"تفعيل المظهر الفاتح":"تفعيل المظهر الداكن",()=>{
     const next=document.documentElement.dataset.theme==="dark"?"light":"dark";
     document.documentElement.dataset.theme=next;localStorage.setItem("dooshat-theme",next);
     updateDoc(doc(db,"users",user.uid),{preferredTheme:next}).catch(fail);render("home");
-   });p.append(theme);
-   getDocs(query(collection(db,"admins"),where("__name__","==",user.uid))).then(s=>{
-    if(s.docs[0]?.data()?.active===true)p.append(action("مركز إدارة DOOSHAT",()=>location.href="../admin/"));
+   },fail);p.append(theme);
+   getDoc(doc(db,"admins",user.uid)).then(s=>{
+    if(s.exists()&&s.data()?.active===true)p.append(action("مركز إدارة DOOSHAT",()=>location.href="../admin/",fail));
    }).catch(()=>{});
    return;
   }
@@ -185,13 +185,13 @@ export function createSettings({auth,db,user,getProfile,setProfile,go,fail}){
    const s=status(p);
    p.append(action("إرسال طلب الدعم",async()=>{
     if(subject.input.value.trim().length<3||body.value.trim().length<5)throw Error("اكتب عنوانًا وتفاصيل أوضح للمشكلة.");
-    await (await import("https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js")).addDoc(collection(db,"supportTickets"),{
+    await addDoc(collection(db,"supportTickets"),{
      userUid:user.uid,userName:getProfile()?.displayName||"مستخدم DOOSHAT",email:user.email||"",
      subject:subject.input.value.trim(),message:body.value.trim(),status:"new",createdAt:serverTimestamp(),appVersion:"web"
     });subject.input.value="";body.value="";s.textContent="تم إرسال طلب الدعم.";
    }));
    const history=make("div");p.append(make("h3","طلبات الدعم السابقة"),history);
-   const {orderBy,limit,onSnapshot}=await import("https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js");
+   
    const stop=onSnapshot(query(collection(db,"supportTickets"),where("userUid","==",user.uid)),snap=>{
     history.replaceChildren();const rows=snap.docs.sort((a,b)=>(b.data().createdAt?.toMillis?.()||0)-(a.data().createdAt?.toMillis?.()||0)).slice(0,30);
     if(!rows.length)history.append(note("لا توجد طلبات دعم سابقة."));
