@@ -8510,10 +8510,10 @@ class MainActivity : Activity() {
         }
         val items = listOf(
             Triple("ic_home", tr("الرئيسية"), 0),
-            Triple("ic_comment", tr("الدردشة"), 1),
+            Triple("ic_messenger", tr("الدردشة"), 1),
             Triple("ic_friends", tr("الأصدقاء"), 2),
-            Triple("ic_store", tr("المجموعات"), 3),
-            Triple("ic_watch", tr("الفيديوهات"), 4),
+            Triple("ic_group", tr("المجموعات"), 3),
+            Triple("ic_video", tr("الفيديوهات"), 4),
             Triple("ic_profile", tr("الملف الشخصي"), 5)
         )
         items.forEach { (iconName, label, index) ->
