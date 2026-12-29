@@ -3023,7 +3023,7 @@ class MainActivity : Activity() {
         drawer = settingsDrawer()
         drawer.translationX = -dp(310).toFloat()
         root.addView(drawer, FrameLayout.LayoutParams(dp(300), -1, Gravity.LEFT))
-        updateDrawerOpener = { root.performDrawerSwipe(true) }
+        if (!buildingSwipeNeighbor) updateDrawerOpener = { root.performDrawerSwipe(true) }
         // A swipe neighbor is a fully built live page, not a placeholder.
         if (buildingSwipeNeighbor) {
             preparedSwipeNeighbor = root
