@@ -1204,19 +1204,24 @@ class MainActivity : Activity() {
 
     private fun downloadAndInstallUpdate(apkUrl: String, targetVersion: String, expectedSize: Long, expectedSha256: String) {
         val prefs = getSharedPreferences("dooshat_update", MODE_PRIVATE)
-        val oldId = prefs.getLong("download_id", -1L)
-        if (oldId >= 0L) try { (getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager).remove(oldId) } catch (_: Exception) {}
         val part = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "dooshat-update.part")
         val ready = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "dooshat-update.apk")
-        part.delete()
-        ready.delete()
+        val sameUpdate = prefs.getString("pending_update_version", null) == targetVersion &&
+            prefs.getString("download_url", null) == apkUrl &&
+            prefs.getLong("expected_size", 0L) == expectedSize
+        // Keep a partial file for the same release. Only discard it when the release identity changes.
+        if (!sameUpdate) {
+            part.delete()
+            ready.delete()
+        }
+        val offset = if (sameUpdate && part.exists()) part.length() else 0L
         prefs.edit()
             .putString("pending_update_version", targetVersion)
             .putString("download_url", apkUrl)
             .putLong("expected_size", expectedSize)
             .putString("expected_sha256", expectedSha256)
             .putString("download_state", "starting")
-            .putLong("downloaded_bytes", 0L)
+            .putLong("downloaded_bytes", offset)
             .remove("download_id")
             .apply()
         enqueueUpdateDownload(apkUrl, targetVersion, expectedSize, expectedSha256)
