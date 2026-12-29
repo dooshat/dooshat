@@ -8490,7 +8490,7 @@ class MainActivity : Activity() {
         val iconName = when (symbol) {
             "⌂" -> "ic_home"
             "⚙" -> "ic_settings"
-            "♧" -> "ic_notifications"
+            "♧" -> "ic_bell"
             "♟" -> "ic_friends"
             "⌕" -> "ic_search"
             "+" -> "ic_add"
