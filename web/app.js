@@ -365,7 +365,7 @@ async function openChat(id,chat){
   const text=input.value.trim(),f=voiceFile||file.files[0];if((!text&&!f)||!peer)return;
   const data={text};
   let preview=text;
-  if(f){if(f.size>650000)throw Error("المرفق أكبر من الحجم المتاح للمحادثة");const bytes=await readFile(f);
+  if(f){const maxBytes=f.type.startsWith("image/")||f.type.startsWith("audio/")?210000:145000;if(f.size>maxBytes)throw Error("حجم المرفق أكبر من الحد الآمن للمحادثة. الحد الحالي: "+Math.round(maxBytes/1024)+" كيلوبايت.");const bytes=await readFile(f);
    if(f.type.startsWith("image/")){data.mediaType="image";data.imageData=bytes;preview="صورة";}
    else if(f.type.startsWith("audio/")){data.mediaType="audio";data.audioData=bytes;data.mimeType=f.type;preview="رسالة صوتية";}
    else{data.mediaType="file";data.fileData=bytes;data.fileName=f.name;data.mimeType=f.type||"application/octet-stream";preview="ملف";}
