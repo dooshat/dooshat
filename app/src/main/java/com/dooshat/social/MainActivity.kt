@@ -9369,12 +9369,12 @@ private class SwipeFrameLayout(
                         if (validPage) {
                             neighborDirection = if (dx < 0) 1 else -1
                             neighborChild?.let { removeView(it) }
-                            neighborChild = prepareNeighbor(neighborDirection)
-                            if (neighborChild == null) return false
+                            val prepared = prepareNeighbor(neighborDirection) ?: return false
+                            neighborChild = prepared
                             val current = getChildAt(0)
-                            addView(neighborChild, 0, FrameLayout.LayoutParams(-1, -1))
-                            neighborChild?.translationX = if (neighborDirection > 0) width.toFloat() else -width.toFloat()
-                            neighborChild?.elevation = 0f
+                            addView(prepared, 0, FrameLayout.LayoutParams(-1, -1))
+                            prepared.translationX = if (neighborDirection > 0) width.toFloat() else -width.toFloat()
+                            prepared.elevation = 0f
                             current?.elevation = dp(3).toFloat()
                             draggingChild = current
                         } else {
