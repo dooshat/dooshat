@@ -583,6 +583,7 @@ class MainActivity : Activity() {
             when (type) {
                 "message" -> if (senderUid.isNotBlank()) openChat(senderUid) else notificationsScreen()
                 "app_update" -> {
+                    checkForAppUpdate()
                     updateProgressHost?.visibility = View.VISIBLE
                     val prefs = getSharedPreferences("dooshat_update", MODE_PRIVATE)
                     val version = prefs.getString("pending_update_version", "").orEmpty()
@@ -909,15 +910,6 @@ class MainActivity : Activity() {
                 checkForAppUpdate()
             }
         }, 3200)
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        if (intent.getStringExtra("notification_type") == "app_update") {
-            intent.removeExtra("notification_type")
-            checkForAppUpdate()
-        }
     }
 
     private fun checkForAppUpdate(manualCheck: Boolean = false) {
