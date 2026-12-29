@@ -25,7 +25,7 @@ export function createSettings({auth,db,user,getProfile,setProfile,go,fail}){
  }
  function status(parent){const s=make("p","");s.className="settings-status";s.setAttribute("role","status");parent.append(s);return s;}
  function row(parent,label,control){const l=make("label",label);l.className="settings-row";l.append(control);parent.append(l);return l;}
- function render(which="home"){
+ async function render(which="home"){
   if(!user){go("feed");return;}
   if(which==="home"){
    const p=shell("الإعدادات والخصوصية","كل إعدادات حسابك على DOOSHAT من الكمبيوتر، مع حفظ الخيارات المرتبطة بالحساب على Firebase.");
