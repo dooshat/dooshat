@@ -4947,18 +4947,21 @@ class MainActivity : Activity() {
 
         root.addView(txt("الغرف العامة", 17f, C.white, true).apply { setPadding(0, dp(18), 0, dp(8)) })
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        var lastRoomError: String? = null
-        fun renderRooms(snap: com.google.firebase.firestore.QuerySnapshot?, error: Exception?) {
+        val roomCache = linkedMapOf<String, com.google.firebase.firestore.DocumentSnapshot>()
+        var publicRoomError: Exception? = null
+        var ownedRoomError: Exception? = null
+        fun renderRooms() {
             list.removeAllViews()
+            val error = publicRoomError ?: ownedRoomError
             if (error != null) {
-                lastRoomError = error.localizedMessage ?: error.javaClass.simpleName
                 list.addView(txt("تعذر تحميل الغرف. اسحب لأسفل لإعادة المحاولة.", 13f, C.muted))
                 list.addView(txt("تفاصيل الاتصال: ${error.localizedMessage ?: error.javaClass.simpleName}", 11f, C.muted))
                 return
             }
-            lastRoomError = null
-            val rooms = snap?.documents.orEmpty()
-            if (rooms.isEmpty()) list.addView(txt("لا توجد غرف عامة الآن. أنشئ أول غرفة.", 13f, C.muted))
+            val rooms = roomCache.values
+                .filter { it.getString("status") == StudyRoomProtocol.ROOM_OPEN }
+                .sortedByDescending { it.getTimestamp("createdAt")?.seconds ?: 0L }
+            if (rooms.isEmpty()) list.addView(txt("لا توجد غرف متاحة الآن. أنشئ أول غرفة.", 13f, C.muted))
             rooms.forEach { room ->
                 val row = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -4968,25 +4971,61 @@ class MainActivity : Activity() {
                 }
                 row.addView(iconImage("ic_voice_room", 24, C.blue), LinearLayout.LayoutParams(dp(42), dp(42)))
                 val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-                info.addView(txt(room.getString("name") ?: "غرفة صوتية", 14f, C.white, true))
+                val privateLabel = if (room.getString("visibility") == StudyRoomProtocol.VISIBILITY_PRIVATE) " • خاصة" else " • عامة"
+                info.addView(txt((room.getString("name") ?: "غرفة صوتية") + privateLabel, 14f, C.white, true))
                 info.addView(txt("حتى " + (room.getLong("maxParticipants") ?: 4) + " مشاركين", 11f, C.muted))
                 row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+                if (room.getString("ownerUid") == auth.currentUser?.uid) {
+                    row.addView(txt("غرفتي", 11f, C.blue, true))
+                }
                 list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
             }
         }
-        val scroll = ScrollView(this).apply { isFillViewport = true; addView(list) }
-        root.addView(pullToRefresh(scroll) {
-            db.collection(StudyRoomProtocol.ROOMS)
-                .whereEqualTo("visibility", StudyRoomProtocol.VISIBILITY_PUBLIC)
-                .whereEqualTo("status", StudyRoomProtocol.ROOM_OPEN)
-                .get()
-                .addOnSuccessListener { snap -> renderRooms(snap, null); toast("تم تحديث الغرف") }
-                .addOnFailureListener { e -> renderRooms(null, e); toast("فشل تحديث الغرف") }
-        }, LinearLayout.LayoutParams(-1, 0, 1f))
-        db.collection(StudyRoomProtocol.ROOMS)
+        val publicRoomsQuery = db.collection(StudyRoomProtocol.ROOMS)
             .whereEqualTo("visibility", StudyRoomProtocol.VISIBILITY_PUBLIC)
             .whereEqualTo("status", StudyRoomProtocol.ROOM_OPEN)
-            .addSnapshotListener(this) { snap, error -> renderRooms(snap, error) }
+        val ownedRoomsQuery = db.collection(StudyRoomProtocol.ROOMS)
+            .whereEqualTo("ownerUid", auth.currentUser!!.uid)
+            .whereEqualTo("status", StudyRoomProtocol.ROOM_OPEN)
+        fun refreshRooms(showToast: Boolean) {
+            var completed = 0
+            var failed = false
+            fun finish() {
+                completed++
+                if (completed == 2) {
+                    renderRooms()
+                    if (showToast) toast(if (failed) "فشل تحديث الغرف؛ راجع صلاحيات Firestore" else "تم تحديث الغرف")
+                }
+            }
+            publicRoomsQuery.get()
+                .addOnSuccessListener { snap ->
+                    snap.documents.forEach { roomCache[it.id] = it }
+                    finish()
+                }
+                .addOnFailureListener { e -> publicRoomError = e; failed = true; finish() }
+            ownedRoomsQuery.get()
+                .addOnSuccessListener { snap ->
+                    snap.documents.forEach { roomCache[it.id] = it }
+                    finish()
+                }
+                .addOnFailureListener { e -> ownedRoomError = e; failed = true; finish() }
+        }
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(list) }
+        root.addView(pullToRefresh(scroll) {
+            publicRoomError = null
+            ownedRoomError = null
+            refreshRooms(true)
+        }, LinearLayout.LayoutParams(-1, 0, 1f))
+        publicRoomsQuery.addSnapshotListener(this) { snap, error ->
+            publicRoomError = error
+            if (snap != null) snap.documents.forEach { roomCache[it.id] = it }
+            renderRooms()
+        }
+        ownedRoomsQuery.addSnapshotListener(this) { snap, error ->
+            ownedRoomError = error
+            if (snap != null) snap.documents.forEach { roomCache[it.id] = it }
+            renderRooms()
+        }
         showMainSection(root, 3)
     }
     private fun createGroupScreen(currentUid: String) {
