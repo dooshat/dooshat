@@ -1180,22 +1180,18 @@ class MainActivity : Activity() {
 
     private fun enqueueUpdateDownload(apkUrl: String, targetVersion: String, expectedSize: Long, expectedSha256: String) {
         try {
-            val request = android.app.DownloadManager.Request(Uri.parse(apkUrl)).apply {
-                setTitle("تحديث DOOSHAT $targetVersion")
-                setDescription("تنزيل ملف التطبيق والتحقق من سلامته")
-                setAllowedOverMetered(true)
-                setAllowedOverRoaming(false)
-                setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                setDestinationInExternalFilesDir(this@MainActivity, Environment.DIRECTORY_DOWNLOADS, "dooshat-update.part")
+            val intent = Intent(this, DooshatUpdateDownloadService::class.java).apply {
+                action = DooshatUpdateDownloadService.ACTION_START
+                putExtra(DooshatUpdateDownloadService.EXTRA_URL, apkUrl)
+                putExtra(DooshatUpdateDownloadService.EXTRA_VERSION, targetVersion)
+                putExtra(DooshatUpdateDownloadService.EXTRA_SIZE, expectedSize)
             }
-            val manager = getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager
-            val id = manager.enqueue(request)
-            getSharedPreferences("dooshat_update", MODE_PRIVATE).edit().putLong("download_id", id).apply()
+            androidx.core.content.ContextCompat.startForegroundService(this, intent)
             pendingUpdateFile = null
             updateInstallButton?.visibility = View.GONE
             updateRetryButton?.visibility = View.GONE
             showUpdateProgressPanel(0, false, 0L, expectedSize)
-            updateProgressLabel?.text = "بدأ التنزيل في خدمة أندرويد — سيستمر حتى لو أغلقت DOOSHAT"
+            updateProgressLabel?.text = "جاري بدء تنزيل تحديث DOOSHAT..."
             updateProgressHost?.visibility = View.VISIBLE
             startUpdateDownloadMonitor()
         } catch (e: Exception) {
@@ -1211,43 +1207,30 @@ class MainActivity : Activity() {
             override fun run() {
                 if (isFinishing || isDestroyed) return
                 val prefs = getSharedPreferences("dooshat_update", MODE_PRIVATE)
-                val id = prefs.getLong("download_id", -1L)
-                if (id < 0L) return
-                try {
-                    val manager = getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager
-                    val cursor = manager.query(android.app.DownloadManager.Query().setFilterById(id))
-                    cursor.use {
-                        if (it == null || !it.moveToFirst()) {
-                            updateProgressLabel?.text = "حالة التحميل غير متاحة — اضغط إعادة المحاولة"
-                            updateRetryButton?.visibility = View.VISIBLE
-                            return
-                        }
-                        val status = it.getInt(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS))
-                        val downloaded = it.getLong(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
-                        val total = it.getLong(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES)).takeIf { n -> n > 0L } ?: prefs.getLong("expected_size", 0L)
-                        when (status) {
-                            android.app.DownloadManager.STATUS_PENDING, android.app.DownloadManager.STATUS_RUNNING, android.app.DownloadManager.STATUS_PAUSED -> {
-                                val percent = if (total > 0L) ((downloaded * 100L) / total).toInt().coerceIn(0, 99) else 0
-                                showUpdateProgressPanel(percent, false, downloaded, total)
-                                updateProgressLabel?.text = when (status) {
-                                    android.app.DownloadManager.STATUS_PAUSED -> "التحميل متوقف مؤقتًا — خدمة أندرويد ستحاول استكماله"
-                                    android.app.DownloadManager.STATUS_PENDING -> "التحميل في قائمة الانتظار — ${formatUpdateSize(downloaded)} / ${formatUpdateSize(total)}"
-                                    else -> "جاري التحميل — ${formatUpdateSize(downloaded)} / ${formatUpdateSize(total)} • $percent%"
-                                }
-                                handler.postDelayed(this, 900L)
-                            }
-                            android.app.DownloadManager.STATUS_SUCCESSFUL -> verifyCompletedUpdate(prefs)
-                            android.app.DownloadManager.STATUS_FAILED -> {
-                                val reason = it.getInt(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_REASON))
-                                updateProgressLabel?.text = "فشل التنزيل (رمز $reason) — اضغط استكمال / إعادة المحاولة"
-                                updateRetryButton?.visibility = View.VISIBLE
-                                updateInstallButton?.visibility = View.GONE
-                            }
-                        }
+                val state = prefs.getString("download_state", "idle")
+                val downloaded = prefs.getLong("downloaded_bytes", 0L)
+                val total = prefs.getLong("expected_size", 0L)
+                val percent = if (total > 0L) ((downloaded * 100L) / total).toInt().coerceIn(0, 100) else 0
+                when (state) {
+                    "running" -> {
+                        showUpdateProgressPanel(percent.coerceAtMost(99), false, downloaded, total)
+                        updateProgressLabel?.text = "جاري التحميل من DOOSHAT — ${formatUpdateSize(downloaded)} / ${formatUpdateSize(total)} • ${percent.coerceAtMost(99)}%"
+                        handler.postDelayed(this, 700L)
                     }
-                } catch (e: Exception) {
-                    updateProgressLabel?.text = "تعذر فحص التحميل — اضغط إعادة المحاولة"
-                    updateRetryButton?.visibility = View.VISIBLE
+                    "completed" -> {
+                        prefs.edit().putString("download_state", "verifying").apply()
+                        verifyCompletedUpdate(prefs)
+                    }
+                    "verifying" -> handler.postDelayed(this, 700L)
+                    "failed" -> {
+                        updateProgressLabel?.text = "فشل تنزيل التحديث — اضغط إعادة المحاولة"
+                        updateRetryButton?.visibility = View.VISIBLE
+                        updateInstallButton?.visibility = View.GONE
+                    }
+                    else -> {
+                        updateProgressLabel?.text = "لم يبدأ التحميل — اضغط إعادة المحاولة"
+                        updateRetryButton?.visibility = View.VISIBLE
+                    }
                 }
             }
         }
@@ -1301,32 +1284,14 @@ class MainActivity : Activity() {
         val version = prefs.getString("pending_update_version", "").orEmpty()
         val size = prefs.getLong("expected_size", 0L)
         val hash = prefs.getString("expected_sha256", "").orEmpty()
-        val id = prefs.getLong("download_id", -1L)
-        if (id >= 0L) {
-            try {
-                val manager = getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager
-                manager.query(android.app.DownloadManager.Query().setFilterById(id)).use { cursor ->
-                    if (cursor != null && cursor.moveToFirst()) {
-                        val status = cursor.getInt(cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS))
-                        if (status == android.app.DownloadManager.STATUS_PENDING || status == android.app.DownloadManager.STATUS_RUNNING || status == android.app.DownloadManager.STATUS_PAUSED) {
-                            showUpdateProgressPanel(0, false, 0L, size)
-                            updateProgressLabel?.text = "جاري استكمال طلب التنزيل الحالي — لن نبدأ من الصفر"
-                            updateRetryButton?.visibility = View.GONE
-                            startUpdateDownloadMonitor()
-                            return
-                        }
-                        if (status == android.app.DownloadManager.STATUS_SUCCESSFUL) {
-                            showUpdateProgressPanel(100, false, size, size)
-                            verifyCompletedUpdate(prefs)
-                            return
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                android.util.Log.w("DOOSHAT_UPDATE", "Could not inspect existing download; starting a new request", e)
+        when (prefs.getString("download_state", "idle")) {
+            "running" -> {
+                updateRetryButton?.visibility = View.GONE
+                startUpdateDownloadMonitor()
             }
+            "completed" -> verifyCompletedUpdate(prefs)
+            else -> downloadAndInstallUpdate(url, version, size, hash)
         }
-        downloadAndInstallUpdate(url, version, size, hash)
     }
 
     private fun launchUpdateInstallWhenReady() {
