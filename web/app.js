@@ -54,7 +54,7 @@ async function loadFriends(uid){
  return new Set(snaps.flatMap(s=>s.docs.filter(d=>d.data().status==="accepted").map(d=>d.data().senderUid===uid?d.data().recipientUid:d.data().senderUid)));
 }
 function startChat(peer){
- const ids=[user.uid,peer].sort();openChat(ids.join("_"),{participantUids:ids});
+ const ids=[user.uid,peer].sort();openChat(ids.join("_"),{participantUids:ids}).catch(fail);
 }
 function readFile(file){
  return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(",")[1]);reader.onerror=reject;reader.readAsDataURL(file);});
@@ -406,8 +406,8 @@ async function renderOwnProfile(){
   tabs.querySelectorAll("button").forEach(b=>b.classList.toggle("active",b.textContent===({posts:"المنشورات",photos:"الصور",about:"حول"}[key])));
   content.replaceChildren();
   if(key==="about"){content.append(node("p",profile.bio||"لا توجد نبذة مضافة."),node("p","اسم المستخدم: @"+(profile.username||"")));return;}
-  try{const snap=await getDocs(query(collection(db,"posts"),where("ownerUid","==",user.uid),orderBy("createdAt","desc"),limit(50)));
-   const docs=snap.docs.filter(d=>key==="posts"||!!(d.data().imageData||d.data().imageUrl||d.data().mediaUrl));
+  try{const snap=await getDocs(query(collection(db,"posts"),where("ownerUid","==",user.uid),limit(50)));
+   const docs=snap.docs.sort((a,b)=>(b.data().createdAt?.toMillis?.()||0)-(a.data().createdAt?.toMillis?.()||0)).filter(d=>key==="posts"||!!(d.data().imageData||d.data().imageUrl||d.data().mediaUrl));
    if(!docs.length){content.append(node("p",key==="posts"?"لا توجد منشورات حتى الآن.":"لا توجد صور منشورة."));return;}
    for(const d of docs){const v=d.data(),card=node("article");card.className="post-card";card.append(node("p",v.content||""));if(v.mediaUrl||v.imageUrl)card.append(media(v.mediaUrl||v.imageUrl,v.mediaType||"image"));content.append(card);}
   }catch(e){content.append(node("p","تعذر تحميل المنشورات."));fail(e);}
