@@ -2631,7 +2631,8 @@ class MainActivity : Activity() {
         lateinit var drawer: View
         lateinit var shade: View
         var drawerOpen = false
-        val root = SwipeFrameLayout(this) { open ->
+        var mainPageIndex = 0
+        val root = SwipeFrameLayout(this, { open ->
             if (open && !drawerOpen) {
                 drawerOpen = true
                 shade.visibility = View.VISIBLE
@@ -2643,6 +2644,21 @@ class MainActivity : Activity() {
                     shade.visibility = View.GONE
                 }.start()
                 shade.animate().alpha(0f).setDuration(180).start()
+            }
+        }) { direction ->
+            if (!drawerOpen) {
+                val next = (mainPageIndex + direction).coerceIn(0, 5)
+                if (next != mainPageIndex) {
+                    mainPageIndex = next
+                    when (next) {
+                        0 -> { screenStack.clear(); home() }
+                        1 -> privateMessagesScreen()
+                        2 -> friendsScreen()
+                        3 -> auth.currentUser?.uid?.let { createGroupScreen(it) } ?: loginScreen()
+                        4 -> watchDiscoverScreen()
+                        5 -> auth.currentUser?.uid?.let { profileScreen(it) } ?: loginScreen()
+                    }
+                }
             }
         }.apply {
             setBackgroundColor(C.bg)
@@ -9057,11 +9073,13 @@ private class ZoomablePostImageView(context: android.content.Context) : ImageVie
 
 private class SwipeFrameLayout(
     context: android.content.Context,
-    private val onDrawerSwipe: (Boolean) -> Unit
+    private val onDrawerSwipe: (Boolean) -> Unit,
+    private val onPageSwipe: (Int) -> Unit
 ) : FrameLayout(context) {
     private var downX = 0f
     private var downY = 0f
     private var handledSwipe = false
+    private var startAtDrawerEdge = false
 
     fun performDrawerSwipe(open: Boolean) = onDrawerSwipe(open)
 
@@ -9071,6 +9089,7 @@ private class SwipeFrameLayout(
                 downX = event.x
                 downY = event.y
                 handledSwipe = false
+                startAtDrawerEdge = downX >= width - dp(34)
             }
             MotionEvent.ACTION_MOVE -> {
                 val dx = event.x - downX
@@ -9087,11 +9106,13 @@ private class SwipeFrameLayout(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_UP && handledSwipe) {
             val dx = event.x - downX
-            if (dx < -dp(42)) onDrawerSwipe(true)
-            else if (dx > dp(42)) onDrawerSwipe(false)
+            if (startAtDrawerEdge && dx < -dp(42)) onDrawerSwipe(true)
+            else if (startAtDrawerEdge && dx > dp(42)) onDrawerSwipe(false)
+            else if (kotlin.math.abs(dx) > dp(70)) onPageSwipe(if (dx < 0) 1 else -1)
             handledSwipe = false
             return true
         }
+        if (event.actionMasked == MotionEvent.ACTION_CANCEL) handledSwipe = false
         return true
     }
 
