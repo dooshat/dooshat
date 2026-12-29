@@ -87,14 +87,19 @@ function media(url,type){
  try{const u=new URL(url);if(u.protocol!=="https:")return node("span","وسائط غير متاحة");n.src=u.href;}catch{return node("span","وسائط غير متاحة");}
  if(type==="video"){n.controls=true;n.playsInline=true;}else n.alt="صورة";return n;
 }
+async function cloudinaryUpload(file,kind,maxBytes){
+ if(!file||file.size>maxBytes)throw Error("حجم الملف أكبر من الحد المسموح");
+ const body=new FormData();body.append("upload_preset","dooshat_stories");body.append("file",file);
+ const r=await fetch("https://api.cloudinary.com/v1_1/udivymfz/"+kind+"/upload",{method:"POST",body});
+ const data=await r.json();if(!r.ok||!data.secure_url)throw Error(data.error?.message||"تعذر رفع الملف إلى مساحة الوسائط");return data.secure_url;
+}
 async function upload(file){
  if(!file)return "";
- if(!/^(image|video)\//.test(file.type)||file.size>100*1024*1024)throw Error("اختر صورة أو فيديو حتى 100 ميجابايت");
- const kind=file.type.startsWith("video/")?"video":"image", body=new FormData();
- body.append("upload_preset","dooshat_stories");body.append("file",file);
- const r=await fetch("https://api.cloudinary.com/v1_1/udivymfz/"+kind+"/upload",{method:"POST",body});
- const data=await r.json();if(!r.ok||!data.secure_url)throw Error("تعذر رفع الوسائط");return data.secure_url;
+ if(!/^(image|video)\//.test(file.type))throw Error("اختر صورة أو فيديو");
+ return cloudinaryUpload(file,file.type.startsWith("video/")?"video":"image",100*1024*1024);
 }
+async function uploadAudio(file){return cloudinaryUpload(file,"video",25*1024*1024);}
+function audioDuration(file){return new Promise(resolve=>{const a=new Audio();a.preload="metadata";a.onloadedmetadata=()=>{const n=Number.isFinite(a.duration)?Math.round(a.duration*1000):0;URL.revokeObjectURL(a.src);resolve(n);};a.onerror=()=>resolve(0);a.src=URL.createObjectURL(file);});}
 function fileInput(){const f=node("input");f.type="file";f.accept="image/*,video/*";f.onchange=()=>editedFiles.delete(f);return f;}
 function mediaTools(input){
  const row=node("div"),status=node("small","");
@@ -106,8 +111,13 @@ function mediaTools(input){
 }
 function visibility(){const s=node("select");for(const [v,t] of [["public","عام"],["friends","الأصدقاء"],["private","أنا فقط"]]){const o=node("option",t);o.value=v;s.append(o);}s.value=profile.defaultPostVisibility||"public";return s;}
 function storyCard(d){
- const p=d.data(),a=node("article");a.append(node("b",p.authorName||"قصة"),media(p.mediaUrl,p.mediaType),node("p",p.caption||""),button("عرض القصة",()=>viewStory(d)));
- return a;
+ const p=d.data(),a=node("article");a.className="story-card";
+ const head=node("div"),name=node("b",p.authorName||"قصة");head.className="story-card-head";head.append(name);
+ const stage=node("div");stage.className="story-media-stage";stage.append(media(p.mediaUrl,p.mediaType));
+ if(p.overlayText){const over=node("span",p.overlayText);over.className="story-overlay";over.style.left=((p.overlayX??.5)*100)+"%";over.style.top=((p.overlayY??.82)*100)+"%";over.style.color=p.overlayColor||"#fff";stage.append(over);}
+ a.append(head,stage,node("p",p.caption||""));
+ if(p.musicUrl){const audio=node("audio");audio.src=p.musicUrl;audio.controls=true;audio.preload="none";a.append(audio);}
+ a.append(button("عرض القصة",()=>viewStory(d)));return a;
 }
 function viewStory(d){
  clear();const p=d.data(),a=panel();a.append(button("رجوع",()=>go("stories")),node("h2",p.authorName||"قصة"),media(p.mediaUrl,p.mediaType),node("p",p.caption||""));
@@ -135,19 +145,34 @@ function extraPage(next){
    }if(!list.childElementCount)list.append(node("p","لا توجد فيديوهات للعرض."));
   });
  }else if(next==="stories"){
-  const p=panel(),f=fileInput(),caption=node("textarea"),overlay=node("input"),color=node("input"),vis=visibility();
-  caption.placeholder="وصف القصة";overlay.placeholder="نص فوق القصة";color.type="color";color.value="#ffffff";
-  p.append(node("h2","إنشاء قصة"),f,mediaTools(f),caption,overlay,color,vis,button("نشر القصة",async()=>{
+  const p=panel(),f=fileInput(),caption=node("textarea"),overlay=node("input"),color=node("input"),music=node("input"),vis=visibility();
+  caption.placeholder="وصف القصة";overlay.placeholder="النص الذي سيظهر فوق الصورة";color.type="color";color.value="#ffffff";music.type="file";music.accept="audio/*";
+  const stage=node("div");stage.className="story-editor-stage";const preview=node("div");preview.className="story-editor-placeholder";preview.textContent="معاينة القصة";
+  const overlayBox=node("div");overlayBox.className="story-editor-overlay";overlayBox.textContent="اكتب نص القصة";stage.append(preview,overlayBox);
+  let overlayX=.5,overlayY=.78,dragging=false;
+  const paintOverlay=()=>{overlayBox.textContent=overlay.value||"اكتب نص القصة";overlayBox.style.left=(overlayX*100)+"%";overlayBox.style.top=(overlayY*100)+"%";overlayBox.style.color=color.value;};
+  overlay.oninput=paintOverlay;color.oninput=paintOverlay;
+  f.onchange=()=>{editedFiles.delete(f);preview.replaceChildren();const file=f.files[0];if(!file)return;const url=URL.createObjectURL(file),m=node(file.type.startsWith("video/")?"video":"img");m.src=url;if(m.tagName==="VIDEO"){m.controls=true;m.muted=true;m.playsInline=true;}preview.append(m);};
+  overlayBox.onpointerdown=e=>{dragging=true;overlayBox.setPointerCapture(e.pointerId);e.preventDefault();};
+  overlayBox.onpointermove=e=>{if(!dragging)return;const r=stage.getBoundingClientRect();overlayX=Math.max(.05,Math.min(.95,(e.clientX-r.left)/r.width));overlayY=Math.max(.05,Math.min(.95,(e.clientY-r.top)/r.height));paintOverlay();};
+  overlayBox.onpointerup=()=>dragging=false;overlayBox.onpointercancel=()=>dragging=false;
+  p.append(node("h2","إنشاء قصة"),f,mediaTools(f),stage,overlay,color,caption,node("label","إضافة موسيقى أو صوت من الكمبيوتر"),music,vis,button("نشر القصة",async()=>{
    const file=editedFiles.get(f)||f.files[0];if(!file)throw Error("اختر صورة أو فيديو");
-   const url=await upload(file);
-   await addDoc(collection(db,"stories"),{ownerUid:user.uid,authorName:profile.displayName||"DOOSHAT",mediaUrl:url,mediaType:file.type.startsWith("video/")?"video":"image",caption:caption.value,overlayText:overlay.value,overlayColor:color.value,overlayX:0.5,overlayY:0.5,visibility:vis.value,durationMs:10000,createdAt:serverTimestamp(),expiresAt:Timestamp.fromMillis(Date.now()+12*3600000)});go("stories");
+   const url=await upload(file);let musicUrl="",musicName="",musicDurationMs=0;
+   if(music.files[0]){const audioFile=music.files[0];if(!audioFile.type.startsWith("audio/")||audioFile.size>25*1024*1024)throw Error("اختر ملف صوتي لا يتجاوز 25 ميجابايت");musicUrl=await uploadAudio(audioFile);musicName=audioFile.name.slice(0,200);musicDurationMs=await audioDuration(audioFile);}
+   const now=serverTimestamp();
+   await addDoc(collection(db,"stories"),{ownerUid:user.uid,authorName:profile.displayName||"DOOSHAT",mediaUrl:url,mediaType:file.type.startsWith("video/")?"video":"image",caption:caption.value,overlayText:overlay.value,overlayColor:color.value,overlayX,overlayY,overlaySize:1,visibility:vis.value,durationMs:10000,createdAt:now,updatedAt:now,expiresAt:Timestamp.fromMillis(Date.now()+12*3600000),likesCount:0,viewsCount:0,...(musicUrl?{musicUrl,musicName,musicStartMs:0,musicDurationMs,musicVolume:1}:{})});go("stories");
   }));
-  const list=node("div");el("view").append(list);
-  watch(query(collection(db,"stories"),orderBy("createdAt","desc"),limit(100)),docs=>{
-   list.replaceChildren();for(const d of docs){const s=d.data();
-    if((s.expiresAt?.toMillis()||0)>Date.now()&&(s.ownerUid===user.uid||s.visibility==="public"||(s.visibility==="friends"&&friendIds.has(s.ownerUid))))list.append(storyCard(d));
-   }
-  });
+  const list=node("div");list.className="story-list";el("view").append(list);
+  list.append(...Array.from({length:3},()=>{const sk=node("div");sk.className="skeleton-story";sk.append(node("i"),node("b"),node("span"));return sk;}));
+  const tasks=[getDocs(query(collection(db,"stories"),where("ownerUid","==",user.uid),limit(100))),getDocs(query(collection(db,"stories"),where("visibility","==","public"),limit(100)))];
+  const friends=[...friendIds].filter(id=>id!==user.uid);
+  for(let n=0;n<friends.length;n+=10)tasks.push(getDocs(query(collection(db,"stories"),where("ownerUid","in",friends.slice(n,n+10)),where("visibility","==","friends"),limit(100))));
+  Promise.all(tasks).then(snaps=>{
+   const unique=new Map();for(const snap of snaps)for(const d of snap.docs)unique.set(d.id,d);
+   const docs=[...unique.values()].filter(d=>(d.data().expiresAt?.toMillis?.()||0)>Date.now()).sort((a,b)=>(b.data().createdAt?.toMillis?.()||0)-(a.data().createdAt?.toMillis?.()||0));
+   list.replaceChildren();for(const d of docs)list.append(storyCard(d));if(!docs.length)list.append(node("p","لا توجد قصص متاحة حاليًا."));
+  }).catch(err=>{list.replaceChildren(node("p","تعذر تحميل القصص: "+(err.code||err.message)));fail(err);});
  }else if(next==="people"){
   const p=panel();p.classList.add("people-search-panel");
   const heading=node("h2","البحث عن الأصدقاء"),searchRow=node("div"),input=node("input"),search=button("بحث",async()=>{
