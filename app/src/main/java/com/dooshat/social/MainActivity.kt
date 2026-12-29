@@ -4920,7 +4920,7 @@ class MainActivity : Activity() {
             val size = listOf(2, 5, 10)[cap.selectedItemPosition]
             val code = if (privateRoom.isChecked) (100000..999999).random().toString() else ""
             val uid = auth.currentUser!!.uid
-            val invited = if (privateRoom.isChecked) listOf(uid) else emptyList<String>()
+            val invited = listOf(uid)
             val data = hashMapOf<String, Any>(
                 "schemaVersion" to 1,
                 "ownerUid" to uid,
@@ -4929,6 +4929,7 @@ class MainActivity : Activity() {
                 "status" to "open",
                 "invitedUids" to invited,
                 "maxParticipants" to size,
+                "inviteCode" to code,
                 "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
                 "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
             )
@@ -9685,6 +9686,16 @@ private class PullRefreshContainer(
     private var pull = 0f
     private var dragging = false
     private var refreshing = false
+    private var rotation = 0f
+    private val spinnerAnimator = ValueAnimator.ofFloat(0f, 360f).apply {
+        duration = 850L
+        repeatCount = ValueAnimator.INFINITE
+        interpolator = LinearInterpolator()
+        addUpdateListener {
+            rotation = it.animatedValue as Float
+            invalidate()
+        }
+    }
 
     init {
         clipChildren = false
@@ -9728,10 +9739,14 @@ private class PullRefreshContainer(
                     if (shouldRefresh && !refreshing) {
                         refreshing = true
                         pull = trigger
+                        rotation = 0f
+                        spinnerAnimator.start()
                         invalidate()
                         refresh()
                         postDelayed({
                             refreshing = false
+                            spinnerAnimator.cancel()
+                            rotation = 0f
                             pull = 0f
                             invalidate()
                         }, 1400)
@@ -9757,18 +9772,15 @@ private class PullRefreshContainer(
         paint.style = Paint.Style.STROKE
         paint.strokeCap = Paint.Cap.ROUND
         paint.strokeWidth = 2.8f * density
-        paint.alpha = 48
+        paint.alpha = 42
         canvas.drawCircle(cx, cy, radius, paint)
         paint.alpha = 255
-        val sweep = 300f * progress
-        val start = -90f
-        canvas.drawArc(cx - radius, cy - radius, cx + radius, cy + radius,
-            start, sweep, false, paint)
+        val start = if (refreshing) -90f + rotation else -90f
+        val sweep = if (refreshing) 292f else 300f * progress
+        canvas.drawArc(cx - radius, cy - radius, cx + radius, cy + radius, start, sweep, false, paint)
         val angle = Math.toRadians((start + sweep).toDouble())
         val tipX = cx + kotlin.math.cos(angle).toFloat() * radius
         val tipY = cy + kotlin.math.sin(angle).toFloat() * radius
-        // Tangent-aligned arrowhead: the tip follows the arc and both wings sit
-        // behind it, keeping the arrow visually joined to the circular stroke.
         val tx = -kotlin.math.sin(angle).toFloat()
         val ty = kotlin.math.cos(angle).toFloat()
         val nx = kotlin.math.cos(angle).toFloat()
