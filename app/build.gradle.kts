@@ -12,10 +12,8 @@ android {
         applicationId = "com.dooshat.social"
         minSdk = 23
         targetSdk = 35
-        // Release tag is kept in sync with .github/workflows/android.yml.
-        // Ensure the release APK is published by the matching workflow release configuration.
-        versionCode = 191
-        versionName = "1.10.91"
+        versionCode = 192
+        versionName = "1.10.92"
     }
 
     signingConfigs {
