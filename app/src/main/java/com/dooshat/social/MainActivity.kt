@@ -9080,6 +9080,7 @@ private class SwipeFrameLayout(
     private var downY = 0f
     private var handledSwipe = false
     private var startAtDrawerEdge = false
+    private var pageDrag = false
 
     fun performDrawerSwipe(open: Boolean) = onDrawerSwipe(open)
 
@@ -9089,13 +9090,15 @@ private class SwipeFrameLayout(
                 downX = event.x
                 downY = event.y
                 handledSwipe = false
+                pageDrag = false
                 startAtDrawerEdge = downX >= width - dp(34)
             }
             MotionEvent.ACTION_MOVE -> {
                 val dx = event.x - downX
                 val dy = event.y - downY
-                if (kotlin.math.abs(dx) > dp(42) && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.25f) {
+                if (kotlin.math.abs(dx) > dp(12) && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.25f) {
                     handledSwipe = true
+                    pageDrag = !startAtDrawerEdge
                     return true
                 }
             }
@@ -9104,15 +9107,41 @@ private class SwipeFrameLayout(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_UP && handledSwipe) {
-            val dx = event.x - downX
-            if (startAtDrawerEdge && dx < -dp(42)) onDrawerSwipe(true)
-            else if (startAtDrawerEdge && dx > dp(42)) onDrawerSwipe(false)
-            else if (kotlin.math.abs(dx) > dp(70)) onPageSwipe(if (dx < 0) 1 else -1)
-            handledSwipe = false
-            return true
+        when (event.actionMasked) {
+            MotionEvent.ACTION_MOVE -> {
+                if (handledSwipe && pageDrag) {
+                    val dx = event.x - downX
+                    translationX = dx.coerceIn(-width * .88f, width * .88f)
+                }
+                return true
+            }
+            MotionEvent.ACTION_UP -> {
+                if (handledSwipe) {
+                    val dx = event.x - downX
+                    if (startAtDrawerEdge && dx < -dp(42)) onDrawerSwipe(true)
+                    else if (startAtDrawerEdge && dx > dp(42)) onDrawerSwipe(false)
+                    else if (pageDrag) {
+                        val commit = kotlin.math.abs(dx) > width * .22f
+                        animate().translationX(if (commit) if (dx < 0) -width.toFloat() else width.toFloat() else 0f)
+                            .setDuration(if (commit) 190L else 220L)
+                            .setInterpolator(android.view.animation.DecelerateInterpolator(1.5f))
+                            .withEndAction {
+                                translationX = 0f
+                                if (commit) onPageSwipe(if (dx < 0) 1 else -1)
+                            }.start()
+                    }
+                }
+                handledSwipe = false
+                pageDrag = false
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                animate().translationX(0f).setDuration(180L).start()
+                handledSwipe = false
+                pageDrag = false
+                return true
+            }
         }
-        if (event.actionMasked == MotionEvent.ACTION_CANCEL) handledSwipe = false
         return true
     }
 
