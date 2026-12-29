@@ -594,23 +594,13 @@ class MainActivity : Activity() {
         incoming.removeExtra("notification_type")
         incoming.removeExtra("notification_sender")
         incoming.removeExtra("notification_target")
-        if (authOrNull()?.currentUser == null) return
+        if (type != "app_update" && authOrNull()?.currentUser == null) return
         handler.postDelayed({
             when (type) {
                 "message" -> if (senderUid.isNotBlank()) openChat(senderUid) else notificationsScreen()
                 "app_update" -> {
-                    checkForAppUpdate()
                     updateProgressHost?.visibility = View.VISIBLE
-                    val prefs = getSharedPreferences("dooshat_update", MODE_PRIVATE)
-                    val version = prefs.getString("pending_update_version", "").orEmpty()
-                    if (version.isNotBlank()) {
-                        android.app.AlertDialog.Builder(this)
-                            .setTitle("تحديث DOOSHAT جاهز")
-                            .setMessage("تم تنزيل الإصدار $version. هل تريد فتح شاشة التثبيت الآن؟")
-                            .setNegativeButton("لاحقًا", null)
-                            .setPositiveButton("تثبيت") { _, _ -> continueInstallUpdate() }
-                            .show()
-                    }
+                    checkForAppUpdate(manualCheck = true)
                 }
                 else -> notificationsScreen()
             }
@@ -956,8 +946,14 @@ class MainActivity : Activity() {
                         break
                     }
                 }
-                val current = packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0.0"
-                if (apkUrl.isNullOrBlank() || compareVersions(tag, current) <= 0) {
+                val installedInfo = packageManager.getPackageInfo(packageName, 0)
+                val current = installedInfo.versionName ?: "1.0.0"
+                val currentCode = if (android.os.Build.VERSION.SDK_INT >= 28) installedInfo.longVersionCode else installedInfo.versionCode.toLong()
+                val publishedCode = Regex("(?m)^DOOSHAT_VERSION_CODE=(\\d+)\\s*$")
+                    .find(release.optString("body").orEmpty())?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 0L
+                // Keep versionCode monotonic when restarting the visible versionName series.
+                val isNewer = if (publishedCode > 0L) publishedCode > currentCode else compareVersions(tag, current) > 0
+                if (apkUrl.isNullOrBlank() || !isNewer) {
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
                             clearUpdateProgressPanel()
