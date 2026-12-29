@@ -214,3 +214,6 @@ body:has(#workspace:not([hidden])) .site-footer{display:none}
  #workspace nav .nav-icon{width:24px;height:24px;max-width:24px;max-height:24px;flex-basis:24px}
  #workspace nav button{gap:1px}
 }
+
+html[data-theme="dark"] #workspace nav .nav-icon{filter:invert(1)}
+html[data-theme="light"] #workspace nav .nav-icon{filter:none}
