@@ -193,7 +193,8 @@ export function createSettings({auth,db,user,getProfile,setProfile,go,fail}){
   }
   if(which==="share"){
    const p=shell("مشاركة DOOSHAT","شارك رابط نسخة الويب مع أصدقائك.");
-   const link=location.origin+location.pathname.replace(/\\/$/,"")+"/";
+   const base=location.pathname.endsWith("/")?location.pathname.slice(0,-1):location.pathname;
+    const link=location.origin+base+"/";
    p.append(note(link),action("مشاركة الرابط",async()=>{
     if(navigator.share)await navigator.share({title:"DOOSHAT",text:"انضم إلى مجتمع DOOSHAT",url:link});
     else{await navigator.clipboard.writeText(link);window.alert("تم نسخ رابط DOOSHAT.");}
