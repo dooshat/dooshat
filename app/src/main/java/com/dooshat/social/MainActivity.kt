@@ -4910,13 +4910,19 @@ class MainActivity : Activity() {
         val friendsStrip = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false
+            clipToPadding = false
+            setPadding(dp(5), dp(2), dp(5), dp(2))
         }
         val friendsStripScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
+            clipChildren = false
+            clipToPadding = false
+            setFillViewport(false)
             addView(friendsStrip)
         }
-        root.addView(friendsStripScroll, LinearLayout.LayoutParams(-1, dp(82)).apply { bottomMargin = dp(5) })
+        root.addView(friendsStripScroll, LinearLayout.LayoutParams(-1, dp(88)).apply { bottomMargin = dp(5) })
         // فاصل بصري هادئ بين شريط الأصدقاء وقائمة المحادثات.
         root.addView(View(this).apply {
             background = GradientDrawable(
@@ -4985,21 +4991,24 @@ class MainActivity : Activity() {
                     val item = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
                         gravity = Gravity.CENTER
-                        setPadding(dp(5), 0, dp(5), 0)
+                        clipChildren = false
+                        clipToPadding = false
+                        setPadding(dp(3), 0, dp(3), 0)
                     }
                     item.addView(friendAvatar(friendUid, 50) { openChat(friendUid) })
                     val name = txt("...", 10f, C.white, true).apply {
                         gravity = Gravity.CENTER
                         maxLines = 1
+                        ellipsize = android.text.TextUtils.TruncateAt.END
                     }
-                    item.addView(name, LinearLayout.LayoutParams(dp(64), dp(18)))
+                    item.addView(name, LinearLayout.LayoutParams(dp(74), dp(18)))
                     db.collection("users").document(friendUid).addSnapshotListener { profile, _ ->
                         if (profile != null && profile.exists()) {
                             name.text = profile.getString("displayName") ?: "صديق"
                             name.setTextColor(if (isRecentlyOnline(profile)) 0xFF20C76A.toInt() else C.white)
                         }
                     }
-                    friendsStrip.addView(item, LinearLayout.LayoutParams(dp(68), -2))
+                    friendsStrip.addView(item, LinearLayout.LayoutParams(dp(80), -2))
                 }
             }
         }
