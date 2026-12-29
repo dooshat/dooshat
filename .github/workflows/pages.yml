@@ -5,6 +5,7 @@ on:
     branches: ["main"]
     paths:
       - "index.html"
+      - "thanks.html"
       - "google1bd3d689db48d126.html"
       - "admin/**"
       - "ios/**"
@@ -31,9 +32,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      - name: Prepare public website files only
+        run: |
+          mkdir -p _site
+          cp index.html thanks.html google1bd3d689db48d126.html _site/
+          cp -R admin ios web assets _site/
+          rm -f _site/admin/README.md _site/web/README.md _site/assets/README.md
+          rm -f _site/web/serve.mjs
+          rm -rf _site/assets/uploads _site/assets/archives
+          touch _site/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: "."
+          path: "_site"
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
