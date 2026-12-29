@@ -4894,7 +4894,7 @@ class MainActivity : Activity() {
         hero.addView(txt("مساحتك الصوتية", 22f, Color.WHITE, true))
         hero.addView(txt("اجتمع مع الأصدقاء أو افتح غرفة خاصة بدعوة.", 13f, 0xFFD5E7F4.toInt()))
         root.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12); bottomMargin = dp(12) })
-        val name = EditText(this).apply { hint = "اسم الغرفة"; setSingleLine(true); setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, C.line, 1); setPadding(dp(12), 0, dp(12), 0) }
+        val name = EditText(this).apply { hint = "اسم الغرفة"; setSingleLine(true); setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), 0, dp(12), 0) }
         root.addView(name, LinearLayout.LayoutParams(-1, dp(48)))
         val cap = Spinner(this)
         cap.adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("شخصان", "5 أشخاص", "10 أشخاص"))
@@ -4921,7 +4921,7 @@ class MainActivity : Activity() {
             val rooms = snap?.documents.orEmpty()
             if (rooms.isEmpty()) list.addView(txt("لا توجد غرف عامة الآن. أنشئ أول غرفة.", 13f, C.muted))
             rooms.forEach { room ->
-                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(12), dp(12), dp(12)); background = shape(C.panel, C.line, 1) }
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(12), dp(12), dp(12)); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1) }
                 row.addView(iconImage("ic_voice_room", 24, C.blue), LinearLayout.LayoutParams(dp(42), dp(42)))
                 val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                 info.addView(txt(room.getString("name") ?: "غرفة صوتية", 14f, C.white, true))
