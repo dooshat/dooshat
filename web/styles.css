@@ -80,3 +80,24 @@ details{margin:12px 0;color:var(--muted)}details pre{white-space:pre-wrap;font:i
 .chat-list{background-size:cover;background-position:center;border-radius:16px;padding:6px}
 :root[data-theme=dark]{--ink:#edf3fa;--muted:#afbdd0;--line:#34495e;--paper:#1a2838;--bg:#111c29;--blue:#247bb7;--shadow:none}
 :root[data-theme=light]{--ink:#14233d;--muted:#61718a;--line:#dce5ef;--paper:#fff;--bg:#f1f5fa;--blue:#267ebd;--shadow:0 5px 20px #17345b0d}
+
+/* Full desktop workspace and account settings */
+#workspace nav{max-height:calc(100vh - 100px);overflow-y:auto;overscroll-behavior:contain}
+#workspace #view{min-width:0}
+#workspace #view>.panel{border-radius:20px}
+.settings-panel{padding:clamp(16px,2.4vw,28px)}
+.settings-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.settings-heading h2{margin:0;font-size:clamp(21px,2.4vw,28px)}
+.settings-note{color:var(--muted);line-height:1.8;font-size:13px}
+.settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:18px 0}
+.settings-tile{display:flex;flex-direction:column;align-items:flex-start;gap:8px;text-align:right;min-height:112px;padding:17px;background:var(--bg);border:1px solid var(--line);border-radius:16px;color:var(--ink)}
+.settings-tile b{font-size:15px}.settings-tile small{font-size:12px;color:var(--muted);line-height:1.6}.settings-tile span{margin-top:auto;color:var(--blue);font-size:12px}
+.settings-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.settings-row select{min-width:min(240px,52%);max-width:60%}
+.settings-status{color:#23804b;font-size:13px;min-height:1.5em}
+.settings-blocked,.settings-ticket{margin:10px 0;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--bg)}
+.settings-ticket small{display:block;margin:7px 0;color:var(--blue)}
+.settings-panel input[type=file]{max-width:100%}
+.settings-panel button{margin:5px 4px 5px 0}
+@media(max-width:900px){.settings-grid{grid-template-columns:1fr 1fr}}
+@media(max-width:560px){.settings-grid{grid-template-columns:1fr}.settings-row{align-items:flex-start;flex-direction:column}.settings-row select{max-width:100%;width:100%}}
