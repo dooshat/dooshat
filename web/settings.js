@@ -8,7 +8,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const make=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined&&text!==null)n.textContent=text;return n;};
-const action=(label,fn,report=fail)=>{const b=make("button",label);b.type="button";b.onclick=()=>Promise.resolve().then(fn).catch(report);return b;};
+const action=(label,fn,report)=>{const b=make("button",label);b.type="button";b.onclick=()=>Promise.resolve().then(fn).catch(e=>{if(report)report(e);else window.alert(e?.message||String(e));});return b;};
 const field=(label,type="text",value="")=>{const wrap=make("label",label),input=make("input");input.type=type;input.value=value??"";wrap.append(input);return {wrap,input};};
 const note=text=>{const n=make("p",text);n.className="settings-note";return n;};
 const readImage=file=>new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(",")[1]);r.onerror=reject;r.readAsDataURL(file);});
