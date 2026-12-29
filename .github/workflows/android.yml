@@ -61,14 +61,15 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.1
-          name: DOOSHAT 1.2.1
-          body: "DOOSHAT_VERSION_CODE=214"
+          tag_name: v1.2.2
+          name: DOOSHAT 1.2.2
+          body: "DOOSHAT_VERSION_CODE=215"
           make_latest: true
           files: app/build/outputs/apk/release/app-release.apk
 
       - name: Authenticate Firebase Cloud Messaging
         if: ${{ env.FCM_SERVICE_ACCOUNT != '' }}
+        continue-on-error: true
         id: auth
         uses: google-github-actions/auth@v2
         with:
@@ -78,7 +79,7 @@ jobs:
           access_token_lifetime: 300s
 
       - name: Notify DOOSHAT devices that the release is available
-        if: ${{ env.FCM_SERVICE_ACCOUNT != '' }}
+        if: ${{ env.FCM_SERVICE_ACCOUNT != '' && steps.auth.outcome == 'success' }}
         env:
           ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
         run: |
@@ -87,5 +88,5 @@ jobs:
             -X POST "https://fcm.googleapis.com/v1/projects/eldoshm/messages:send" \
             -H "Authorization: Bearer $ACCESS_TOKEN" \
             -H "Content-Type: application/json; UTF-8" \
-            -d '{"message":{"topic":"dooshat_updates","android":{"priority":"HIGH"},"data":{"type":"app_update","title":"تحديث جديد من DOOSHAT","body":"الإصدار 1.2.1 متاح الآن. اضغط لفتح شاشة التحديث.","targetId":"1.2.1"}}}'
+            -d '{"message":{"topic":"dooshat_updates","android":{"priority":"HIGH"},"data":{"type":"app_update","title":"تحديث جديد من DOOSHAT","body":"الإصدار 1.2.2 متاح الآن. اضغط لفتح شاشة التحديث.","targetId":"1.2.2"}}}'
 # Includes the latest story archive, expiry and full-screen publishing flow.
