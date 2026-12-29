@@ -289,6 +289,11 @@ function go(next){
  if(profile.displayName)rail.prepend(node("b",profile.displayName));
  if(next==="feed"){
   const stories=panel();stories.classList.add("story-shortcut");stories.append(button("القصص",()=>go("stories")));
+   const storyStrip=node("div");storyStrip.className="story-strip";storyStrip.append(...Array.from({length:4},()=>{const sk=node("div");sk.className="skeleton-story";sk.append(node("i"),node("b"),node("span"));return sk;}));stories.append(storyStrip);
+   const storyTasks=[getDocs(query(collection(db,"stories"),where("ownerUid","==",user.uid),limit(40))),getDocs(query(collection(db,"stories"),where("visibility","==","public"),limit(40)))];
+   const storyFriends=[...friendIds].filter(id=>id!==user.uid);
+   for(let n=0;n<storyFriends.length;n+=10)storyTasks.push(getDocs(query(collection(db,"stories"),where("ownerUid","in",storyFriends.slice(n,n+10)),where("visibility","==","friends"),limit(40))));
+   Promise.all(storyTasks).then(snaps=>{if(page!=="feed"||!storyStrip.isConnected)return;const map=new Map();for(const snap of snaps)for(const d of snap.docs)map.set(d.id,d);const docs=[...map.values()].filter(d=>(d.data().expiresAt?.toMillis?.()||0)>Date.now()).sort((a,b)=>(b.data().createdAt?.toMillis?.()||0)-(a.data().createdAt?.toMillis?.()||0));storyStrip.replaceChildren();for(const d of docs){const v=d.data(),tile=node("button");tile.className="story-tile";const m=media(v.mediaUrl,v.mediaType);tile.append(m,node("b",v.authorName||"قصة"));tile.onclick=()=>viewStory(d);storyStrip.append(tile);}if(!docs.length)storyStrip.append(node("span","لا توجد قصص جديدة"));}).catch(fail);
   const notices=node("div");el("view").append(notices);
   getDocs(query(collection(db,"adminAnnouncements"),orderBy("createdAt","desc"),limit(20))).then(s=>{
    if(page!=="feed"||!notices.isConnected)return;
