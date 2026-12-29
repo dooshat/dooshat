@@ -156,3 +156,15 @@ details{margin:12px 0;color:var(--muted)}details pre{white-space:pre-wrap;font:i
  header{height:58px}
 }
 @media(min-width:761px){#workspace nav{top:70px}}
+
+.composer-card{padding:14px!important;border-radius:15px!important}
+.composer-head{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.composer-head span{font-size:14px;font-weight:650;color:var(--muted)}
+.composer-input{min-height:72px!important;margin:0 0 9px!important;border:0!important;background:var(--bg)!important;border-radius:13px!important}
+.nav-profile-photo{width:24px;height:24px;border-radius:50%;object-fit:cover;border:2px solid #1877f2}
+.post-head-wrap .post-menu button{width:100%;margin:2px 0;padding:10px 12px}
+.post-head-wrap .post-menu button:hover{background:var(--bg)}
+.chat-row{display:flex;align-items:center;gap:10px;width:100%}
+.chat-row .post-avatar{width:46px;height:46px;flex-basis:46px}
+.chat-row b{font-size:14px;min-width:80px}
+.chat-row button{flex:1}
