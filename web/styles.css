@@ -276,3 +276,11 @@ html[data-theme="dark"] .skeleton-story b,html[data-theme="dark"] .skeleton-stor
 html[data-theme="dark"] .skeleton-row span,html[data-theme="dark"] .skeleton-row b{background:#45474a}
 html[data-theme="dark"] .skeleton-story:after,html[data-theme="dark"] .skeleton-row:after{background:linear-gradient(100deg,transparent 20%,rgba(255,255,255,.10) 45%,transparent 70%)}
 @media(prefers-reduced-motion:reduce){.skeleton-story:after,.skeleton-row:after{animation:none}}
+
+
+.story-strip{display:flex;gap:10px;overflow-x:auto;padding:8px 2px 12px;scroll-snap-type:x mandatory}
+.story-tile{position:relative;flex:0 0 112px;height:174px;padding:0!important;overflow:hidden;border-radius:14px!important;background:#20242a!important;box-shadow:0 3px 12px rgba(0,0,0,.18)!important;scroll-snap-align:start}
+.story-tile img,.story-tile video{width:100%;height:100%;object-fit:cover;margin:0;opacity:.9}
+.story-tile b{position:absolute;bottom:0;left:0;right:0;padding:20px 7px 8px;color:#fff;background:linear-gradient(transparent,#000b);font-size:12px;text-align:start}
+.story-tile .story-overlay{display:none}
+.story-strip .skeleton-story{flex:0 0 112px;height:174px;padding:9px}
