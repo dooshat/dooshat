@@ -267,7 +267,7 @@ service cloud.firestore {
 
     // بيانات قائمة المحادثات الخاصة وآخر رسالة
     match /chats/{chatId} {
-      allow get: if isActiveMember()
+      allow get: if request.auth != null
         && (
           resource == null
           || (
@@ -279,9 +279,9 @@ service cloud.firestore {
       // استعلام التطبيق مقيد بالمستخدم الحالي باستخدام whereArrayContains.
       // يطابق مباشرة استعلام array-contains في تطبيق Android.
       // يظل كل مستخدم قادرًا على قراءة محادثاته فقط.
-      allow list: if isActiveMember()
+      allow list: if request.auth != null
         && resource.data.participantUids is list
-        && request.auth.uid in resource.data.participantUids;
+        && resource.data.participantUids.hasAny([request.auth.uid]);
 
       allow create: if isActiveMember()
         && request.resource.data.keys().hasOnly([
@@ -315,7 +315,7 @@ service cloud.firestore {
     // رسائل المحادثة الخاصة: القراءة للطرفين المسجلين في مستند المحادثة فقط.
     match /chats/{chatId}/messages/{messageId} {
       function chatExists() {
-        return isActiveMember()
+        return request.auth != null
           && exists(/databases/$(database)/documents/chats/$(chatId));
       }
 
