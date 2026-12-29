@@ -3918,11 +3918,11 @@ class MainActivity : Activity() {
             val scrollView = view as ScrollView
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    scrollView.setTag(R.id.comment_scroll_touch_y, event.y)
+                    scrollView.setTag(event.y)
                     scrollView.parent?.requestDisallowInterceptTouchEvent(false)
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val previousY = (scrollView.getTag(R.id.comment_scroll_touch_y) as? Float) ?: event.y
+                    val previousY = (scrollView.tag as? Float) ?: event.y
                     val deltaY = previousY - event.y
                     scrollView.setTag(R.id.comment_scroll_touch_y, event.y)
                     val canScrollInGestureDirection =
