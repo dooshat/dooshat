@@ -7,7 +7,7 @@ provider.setCustomParameters({prompt:"select_account"});
 const $=id=>document.getElementById(id);
 const loginPanel=$("loginPanel"),appPanel=$("appPanel"),pageContent=$("pageContent");
 let currentAdmin=null,currentPage="overview",cache={users:[],posts:[],reports:[],tickets:[],logs:[]};
-const titles={media:["معرض الصور","استعراض الصور الشخصية وصور الغلاف وصور المنشورات."],videos:["معرض الفيديوهات","فيديوهات القصص المنشورة وأصحابها."],overview:["نظرة عامة","متابعة حالة المنصة وأعمال الدعم والإشراف."],users:["إدارة المستخدمين","مراجعة الحسابات وحالات الإيقاف."],posts:["مراجعة المنشورات","مراجعة المحتوى واتخاذ إجراءات الإشراف."],reports:["مركز البلاغات","متابعة البلاغات الواردة من المستخدمين."],support:["مركز الدعم الفني","متابعة تذاكر الدعم والرد عليها."],announcements:["إعلانات التطبيق","نشر رسائل داخل التطبيق للمستخدمين."],logs:["سجل العمليات","سجل موثق للإجراءات الإدارية."]};
+const titles={media:["معرض الصور","استعراض الصور الشخصية وصور الغلاف وصور المنشورات."],videos:["معرض الفيديوهات","فيديوهات القصص المنشورة وأصحابها."],overview:["نظرة عامة","متابعة حالة المنصة وأعمال الدعم والإشراف."],users:["إدارة المستخدمين","مراجعة الحسابات وحالات الإيقاف."],verification:["علامة التوثيق","منح علامة التوثيق الزرقاء أو سحبها من الحسابات."],posts:["مراجعة المنشورات","مراجعة المحتوى واتخاذ إجراءات الإشراف."],reports:["مركز البلاغات","متابعة البلاغات الواردة من المستخدمين."],support:["مركز الدعم الفني","متابعة تذاكر الدعم والرد عليها."],announcements:["إعلانات التطبيق","نشر رسائل داخل التطبيق للمستخدمين."],logs:["سجل العمليات","سجل موثق للإجراءات الإدارية."]};
 function safeImage(v){const s=String(v||"");return s.startsWith("data:image/")||s.startsWith("https://")?s:"";}
 function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function toast(msg){const t=$("toast");t.textContent=msg;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2600);}
@@ -18,7 +18,7 @@ async function verifyAdmin(user){const snap=await getDoc(doc(db,"admins",user.ui
 async function audit(action,targetType,targetId,details){try{await addDoc(collection(db,"adminAuditLogs"),{adminUid:currentAdmin.uid,adminEmail:currentAdmin.email||"",action,targetType:targetType||"",targetId:targetId||"",details:details||"",createdAt:serverTimestamp()});}catch(e){console.warn("Audit log failed",e);}}
 async function countOf(name){try{return (await getCountFromServer(collection(db,name))).data().count;}catch(e){return "—";}}
 function setPage(name){currentPage=name;document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.page===name));$("pageTitle").textContent=titles[name][0];$("pageSubtitle").textContent=titles[name][1];loadPage(name);}
-async function loadPage(name){pageContent.innerHTML='<div class="loading">جارٍ تحميل البيانات…</div>';try{if(name==="overview")await overview();if(name==="users")await users();if(name==="posts")await posts();if(name==="media")await mediaGallery();if(name==="videos")await videoGallery();if(name==="reports")await reports();if(name==="support")await tickets();if(name==="announcements")await announcements();if(name==="logs")await logs();}catch(e){pageContent.innerHTML='<div class="empty">تعذر تحميل البيانات: '+esc(e.message||"تحقق من صلاحيات Firebase")+'</div>';}}
+async function loadPage(name){pageContent.innerHTML='<div class="loading">جارٍ تحميل البيانات…</div>';try{if(name==="overview")await overview();if(name==="users")await users();if(name==="verification")await verification();if(name==="posts")await posts();if(name==="media")await mediaGallery();if(name==="videos")await videoGallery();if(name==="reports")await reports();if(name==="support")await tickets();if(name==="announcements")await announcements();if(name==="logs")await logs();}catch(e){pageContent.innerHTML='<div class="empty">تعذر تحميل البيانات: '+esc(e.message||"تحقق من صلاحيات Firebase")+'</div>';}}
 async function overview(){const [u,p,r,s]=await Promise.all([countOf("users"),countOf("posts"),countOf("postReports"),countOf("supportTickets")]);pageContent.innerHTML='<div class="stats"><article class="stat"><small>إجمالي الحسابات</small><strong class="accent">'+u+'</strong></article><article class="stat"><small>المنشورات</small><strong>'+p+'</strong></article><article class="stat"><small>بلاغات المنشورات</small><strong>'+r+'</strong></article><article class="stat"><small>تذاكر الدعم</small><strong>'+s+'</strong></article></div><div class="grid-two"><section class="panel"><h3>مركز العمل</h3><div class="quick-list"><div class="quick-row"><span>الحسابات التي تحتاج مراجعة</span><b>إدارة المستخدمين ←</b></div><div class="quick-row"><span>بلاغات المحتوى</span><b>مركز البلاغات ←</b></div><div class="quick-row"><span>طلبات المساعدة</span><b>الدعم الفني ←</b></div></div></section><section class="panel"><h3>حالة الحماية</h3><p>الدخول مرتبط بحساب Google موثق داخل قائمة admins في Firebase. كل إجراء إداري يسجل في سجل العمليات، وصلاحيات قاعدة البيانات هي المرجع النهائي.</p><span class="status">حساب إداري موثّق</span></section></div>';}
 async function readRecent(name,sort="createdAt"){const q=query(collection(db,name),orderBy(sort,"desc"),limit(60));return (await getDocs(q)).docs.map(d=>({id:d.id,...d.data()}));}
 function card(title,meta,actions,status){return '<article class="data-card"><div class="data-main"><b>'+esc(title)+'</b><small>'+esc(meta)+'</small></div>'+(status?'<span class="status '+(status==="new"?"new":status==="resolved"?"resolved":"")+'">'+esc(status)+'</span>':"")+'<div class="actions">'+actions+'</div></article>';}
@@ -40,6 +40,28 @@ async function users(){
   if(!confirm(action==="suspend"?"تأكيد إيقاف هذا الحساب؟":"إعادة تفعيل هذا الحساب؟"))return;
   await updateDoc(doc(db,"users",id),{accountStatus:status,accountStatusUpdatedAt:serverTimestamp(),accountStatusUpdatedBy:currentAdmin.uid});
   await audit(action,"user",id,"accountStatus="+status);toast("تم تحديث حالة الحساب");await users();
+ });
+}
+async function verification(){
+ cache.users=await readRecent("users");
+ pageContent.innerHTML='<div class="section-toolbar"><h2>إدارة شارات التوثيق</h2><input id="verifyFilter" class="search" placeholder="ابحث بالاسم أو اسم المستخدم أو البريد"></div><section class="panel"><p>الحساب الموثّق تظهر بجوار اسمه علامة زرقاء في المنشورات والتعليقات والملفات الشخصية والمحادثات وأي مكان يعرض اسمه. لا تظهر العلامة فوق الصورة الشخصية.</p><div id="verificationRows" class="list"></div></section>';
+ const draw=filter=>{
+  const rows=cache.users.filter(u=>([u.displayName,u.email,u.username,u.uid,u.id].join(" ").toLowerCase()).includes(filter.toLowerCase()));
+  $("verificationRows").innerHTML=rows.map(u=>{
+   const verified=u.isVerified===true;
+   return '<article class="data-card"><img class="user-thumb" src="'+esc(safeImage(u.photoData)||"../assets/dooshat-logo-white.png")+'" alt=""><div class="data-main"><b>'+esc(u.displayName||u.username||"مستخدم")+'</b><small>@'+esc(u.username||"بدون اسم مستخدم")+' · '+esc(u.email||u.id)+'</small></div><span class="status">'+(verified?"موثّق":"غير موثّق")+'</span><div class="actions"><button class="btn small '+(verified?"danger":"good")+'" data-verify-user="'+esc(u.id)+'" data-verified="'+(!verified)+'">'+(verified?"سحب التوثيق":"منح التوثيق")+'</button></div></article>';
+  }).join("")||'<div class="empty">لا توجد حسابات مطابقة.</div>';
+ };
+ draw("");$("verifyFilter").addEventListener("input",e=>draw(e.target.value));
+ $("verificationRows").addEventListener("click",async e=>{
+  const b=e.target.closest("button[data-verify-user]");if(!b)return;
+  const id=b.dataset.verifyUser,verified=b.dataset.verified==="true";
+  const user=cache.users.find(x=>x.id===id);if(!user)return;
+  if(!confirm(verified?"منح علامة التوثيق لهذا الحساب في جميع أنحاء DOOSHAT؟":"سحب علامة التوثيق من هذا الحساب؟"))return;
+  await updateDoc(doc(db,"users",id),{isVerified:verified,verificationUpdatedAt:serverTimestamp(),verificationUpdatedBy:currentAdmin.uid});
+  await audit(verified?"grant_verification":"revoke_verification","user",id,"isVerified="+verified);
+  toast(verified?"تم منح علامة التوثيق":"تم سحب علامة التوثيق");
+  await verification();
  });
 }
 async function posts(){
