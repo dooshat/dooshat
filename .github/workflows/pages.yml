@@ -32,6 +32,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      - name: Validate web JavaScript syntax
+        run: |
+          node --input-type=module --check < web/app.js
+          node --input-type=module --check < web/settings.js
+          node --input-type=module --check < web/auth-ui.js
+          node --input-type=module --check < web/calls.js
+          node --input-type=module --check < web/studio.js
       - name: Prepare public website files only
         run: |
           mkdir -p _site
