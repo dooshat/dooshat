@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
@@ -46,7 +47,6 @@ class DooshatMessagingService : FirebaseMessagingService() {
                 putExtra("body", body)
             })
         }
-        // A system notification is shown in foreground and background. The in-app banner remains additional.
         showNotification(title, body, type, targetId, senderUid)
     }
 
@@ -103,8 +103,12 @@ class DooshatMessagingService : FirebaseMessagingService() {
             this, notificationId, openApp,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        // Android requires a simple monochrome status-bar glyph; show the full DOOSHAT
+        // brand artwork separately as the notification's large icon.
+        val brandLargeIcon = BitmapFactory.decodeResource(resources, R.drawable.dooshat_logo_black)
         val notification = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(R.drawable.ic_notifications)
+            .setLargeIcon(brandLargeIcon)
             .setContentTitle(title.ifBlank { "DOOSHAT" })
             .setContentText(body.ifBlank { "لديك إشعار جديد" })
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -121,6 +125,8 @@ class DooshatMessagingService : FirebaseMessagingService() {
             Log.i(TAG, "Displayed system notification: type=$type")
         } catch (error: SecurityException) {
             Log.e(TAG, "Android blocked notification display", error)
+        } finally {
+            brandLargeIcon?.recycle()
         }
     }
 
