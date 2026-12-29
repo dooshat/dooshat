@@ -43,7 +43,8 @@ async function users(){
  });
 }
 async function verification(){
- cache.users=await readRecent("users");
+ // Load the complete users collection so accounts older than the recent-activity window remain searchable.
+ cache.users=(await getDocs(collection(db,"users"))).docs.map(d=>({id:d.id,...d.data()}));
  pageContent.innerHTML='<div class="section-toolbar"><h2>إدارة شارات التوثيق</h2><input id="verifyFilter" class="search" placeholder="ابحث بالاسم أو اسم المستخدم أو البريد"></div><section class="panel"><p>الحساب الموثّق تظهر بجوار اسمه علامة زرقاء في المنشورات والتعليقات والملفات الشخصية والمحادثات وأي مكان يعرض اسمه. لا تظهر العلامة فوق الصورة الشخصية.</p><div id="verificationRows" class="list"></div></section>';
  const draw=filter=>{
   const rows=cache.users.filter(u=>([u.displayName,u.email,u.username,u.uid,u.id].join(" ").toLowerCase()).includes(filter.toLowerCase()));
