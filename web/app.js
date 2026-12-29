@@ -290,7 +290,6 @@ async function groupSettings(id){
 
 const swipePages=Array.from(document.querySelectorAll("#tabs [data-page]"),b=>b.dataset.page);
 let swipeState=null;
-function closeDrawer(){el("leftDrawer")?.classList.remove("open");if(el("drawerBackdrop"))el("drawerBackdrop").hidden=true;}
 function bindPageSwipe(){
  const surface=el("view");
  surface.addEventListener("pointerdown",e=>{
@@ -321,11 +320,11 @@ function bindPageSwipe(){
   surface.style.opacity=String(1-Math.min(.12,Math.abs(s.dx)/surface.clientWidth*.12));
   e.preventDefault();
  });
- const finish=e=>{
+ const finish=(e,cancelled=false)=>{
   if(!swipeState||e.pointerId!==swipeState.id)return;
   const s=swipeState;swipeState=null;
   if(!s.drag)return;
-  const commit=!!s.target&&Math.abs(s.dx)>surface.clientWidth*.22;
+  const commit=!cancelled&&!!s.target&&Math.abs(s.dx)>surface.clientWidth*.22;
   surface.classList.remove("page-dragging");
   surface.style.transition="transform 220ms cubic-bezier(.2,.75,.25,1),opacity 220ms ease";
   surface.style.transform=commit?"translateX("+(s.dx<0?"-":"")+"105%)":"translateX(0)";
@@ -336,7 +335,7 @@ function bindPageSwipe(){
   }else setTimeout(()=>{surface.style.transition="";surface.style.transform="";surface.style.opacity="";},230);
  };
  surface.addEventListener("pointerup",finish);
- surface.addEventListener("pointercancel",finish);
+ surface.addEventListener("pointercancel",e=>finish(e,true));
 }
 bindPageSwipe();
 
@@ -538,7 +537,7 @@ function comments(id){
   list.replaceChildren();for(const d of docs){const p=d.data(),item=node("article");const who=node("b",p.authorName||"مستخدم");item.append(who,node("p",p.text||p.content||""));list.append(item);}
  });dialog.addEventListener("close",stop,{once:true});
 }
-el("logout").onclick=()=>signOut(auth).catch(fail);
+if(el("logout"))el("logout").onclick=()=>signOut(auth).catch(fail);
 document.querySelectorAll("[data-page]").forEach(b=>b.onclick=()=>go(b.dataset.page));
 syncThemeIcon();
 onAuthStateChanged(auth,async u=>{
@@ -550,7 +549,7 @@ onAuthStateChanged(auth,async u=>{
   if(profileTab&&profile.photoData){profileTab.src="data:image/jpeg;base64,"+profile.photoData;profileTab.alt="الملف الشخصي";profileTab.classList.add("nav-profile-photo");}
   if(!authUI.ensure(u,profile))return;
   settingsUI=createSettings({auth,db,user:u,getProfile:()=>profile,setProfile:v=>{profile=v;},go,fail});
-  if(!localStorage.getItem("dooshat-theme")&&profile.preferredTheme){document.documentElement.dataset.theme=profile.preferredTheme;}
+  if(!localStorage.getItem("dooshat-theme")&&profile.preferredTheme){document.documentElement.dataset.theme=profile.preferredTheme;syncThemeIcon();}
   const language=localStorage.getItem("dooshat-language")||profile.uiLanguage||"ar";document.documentElement.lang=language;document.documentElement.dir=language==="ar"?"rtl":"ltr";
   calls.listen(u.uid);
   el("workspace").hidden=false;
