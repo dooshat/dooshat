@@ -9071,6 +9071,7 @@ private class ZoomablePostImageView(context: android.content.Context) : ImageVie
 }
 
 
+// Native-only page drag: follows the finger, then snaps to the adjacent app section.
 private class SwipeFrameLayout(
     context: android.content.Context,
     private val onDrawerSwipe: (Boolean) -> Unit,
