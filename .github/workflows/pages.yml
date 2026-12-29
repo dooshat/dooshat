@@ -1,4 +1,5 @@
 name: Deploy DOOSHAT download website
+# Publish the refreshed DOOSHAT web client and original UI icon assets.
 
 on:
   push:
