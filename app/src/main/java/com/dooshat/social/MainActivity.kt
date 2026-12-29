@@ -3915,10 +3915,25 @@ class MainActivity : Activity() {
         val commentList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val commentScroll = ScrollView(this).apply { isFillViewport = false; addView(commentList) }
         commentScroll.setOnTouchListener { view, event ->
-            if (event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_MOVE) {
-                view.parent?.requestDisallowInterceptTouchEvent(true)
-            } else if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
-                view.parent?.requestDisallowInterceptTouchEvent(false)
+            val scrollView = view as ScrollView
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    scrollView.setTag(R.id.comment_scroll_touch_y, event.y)
+                    scrollView.parent?.requestDisallowInterceptTouchEvent(false)
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val previousY = (scrollView.getTag(R.id.comment_scroll_touch_y) as? Float) ?: event.y
+                    val deltaY = previousY - event.y
+                    scrollView.setTag(R.id.comment_scroll_touch_y, event.y)
+                    val canScrollInGestureDirection =
+                        if (deltaY > 0) scrollView.canScrollVertically(1)
+                        else if (deltaY < 0) scrollView.canScrollVertically(-1)
+                        else false
+                    scrollView.parent?.requestDisallowInterceptTouchEvent(canScrollInGestureDirection)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    scrollView.parent?.requestDisallowInterceptTouchEvent(false)
+                }
             }
             false
         }
@@ -3979,8 +3994,27 @@ class MainActivity : Activity() {
             imm.showSoftInput(commentInput, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
         }
         loadImagePostComments(postId, commentList, showEmptyMessage = false) { count ->
+            val desiredHeight = when {
+                count <= 0 -> 0
+                count <= 2 -> LinearLayout.LayoutParams.WRAP_CONTENT
+                else -> {
+                    val width = (commentScroll.parent as View).width.takeIf { it > 0 }
+                        ?: (resources.displayMetrics.widthPixels - dp(48))
+                    var twoCommentsHeight = 0
+                    for (index in 0 until minOf(2, commentList.childCount)) {
+                        val child = commentList.getChildAt(index)
+                        child.measure(
+                            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+                        )
+                        val lp = child.layoutParams as? LinearLayout.LayoutParams
+                        twoCommentsHeight += child.measuredHeight + (lp?.topMargin ?: 0) + (lp?.bottomMargin ?: 0)
+                    }
+                    twoCommentsHeight.coerceAtLeast(dp(1))
+                }
+            }
             commentScroll.layoutParams = (commentScroll.layoutParams as LinearLayout.LayoutParams).apply {
-                height = if (count == 0) 0 else dp(220)
+                height = desiredHeight
             }
             commentsPanel.requestLayout()
         }
@@ -8957,7 +8991,6 @@ class MainActivity : Activity() {
             .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.ASCENDING).limit(100).get()
             .addOnSuccessListener { result ->
                 if (result.isEmpty && showEmptyMessage) target.addView(txt("لسه مفيش تعليقات. اكتب أول تعليق.", 13f, C.silver))
-                onLoaded?.invoke(result.size())
                 result.documents.forEach { item ->
                     val block = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
@@ -9000,6 +9033,7 @@ class MainActivity : Activity() {
                         bottomMargin = dp(7)
                     })
                 }
+                onLoaded?.invoke(result.size())
             }.addOnFailureListener { e ->
                 target.addView(txt(e.localizedMessage ?: "تعذر تحميل التعليقات", 12f, 0xFFFFA0A0.toInt()))
             }
