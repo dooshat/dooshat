@@ -947,7 +947,7 @@ service cloud.firestore {
       allow create: if isActiveMember()
         && request.resource.data.keys().hasOnly([
           'schemaVersion','ownerUid','name','visibility','status','invitedUids',
-          'maxParticipants','createdAt','updatedAt'
+          'maxParticipants','inviteCode','createdAt','updatedAt'
         ])
         && request.resource.data.schemaVersion == 1
         && request.resource.data.ownerUid == request.auth.uid
@@ -959,7 +959,9 @@ service cloud.firestore {
         && request.resource.data.invitedUids is list
         && request.resource.data.invitedUids.size() <= 50
         && request.auth.uid in request.resource.data.invitedUids
-        && request.resource.data.maxParticipants == 4
+        && request.resource.data.maxParticipants in [2, 5, 10]
+        && request.resource.data.inviteCode is string
+        && request.resource.data.inviteCode.size() <= 6
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time;
 
