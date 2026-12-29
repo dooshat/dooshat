@@ -9273,62 +9273,12 @@ private class SwipeFrameLayout(
     private var downY = 0f
     private var tracking = false
     private var drawerEdge = false
-    private var pageEdge = false
+    private var pageGesture = false
     private var draggingChild: View? = null
-    private var previousPage: View? = null
-    private var nextPage: View? = null
     private var drawerIsOpen = false
 
-    init {
-        previousPage = buildPeekPage(pageIndex - 1)
-        nextPage = buildPeekPage(pageIndex + 1)
-        addView(previousPage, FrameLayout.LayoutParams(-1, -1))
-        addView(nextPage, FrameLayout.LayoutParams(-1, -1))
-        addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            previousPage?.translationX = -width.toFloat()
-            nextPage?.translationX = width.toFloat()
-        }
-    }
-
-    private fun buildPeekPage(index: Int): View {
-        val titles = listOf("الرئيسية", "الدردشة", "الأصدقاء", "المجموعات", "الملف الشخصي", "الفيديوهات")
-        if (index !in titles.indices) return View(context).apply {
-            setBackgroundColor(if (C.darkMode) 0xFF101B26.toInt() else 0xFFE9EFF5.toInt())
-        }
-        val panel = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(14), dp(42), dp(14), dp(18))
-            setBackgroundColor(if (C.darkMode) 0xFF172534.toInt() else 0xFFF7FAFD.toInt())
-        }
-        panel.addView(TextView(context).apply {
-            text = titles[index]
-            textSize = 20f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setTextColor(if (C.darkMode) Color.WHITE else 0xFF19334A.toInt())
-        }, LinearLayout.LayoutParams(-1, dp(44)))
-        panel.addView(TextView(context).apply {
-            text = "DOOSHAT"
-            textSize = 10f
-            gravity = Gravity.CENTER
-            setTextColor(0xFF2796FF.toInt())
-        }, LinearLayout.LayoutParams(-1, dp(24)))
-        repeat(4) { row ->
-            val placeholder = View(context).apply {
-                background = GradientDrawable().apply {
-                    setColor(if (C.darkMode) 0xFF263849.toInt() else 0xFFE1EAF2.toInt())
-                    cornerRadius = dp(13).toFloat()
-                }
-            }
-            panel.addView(placeholder, LinearLayout.LayoutParams(-1, dp(if (row == 0) 76 else 54)).apply {
-                topMargin = dp(10)
-            })
-        }
-        return panel
-    }
-
     fun performDrawerSwipe(open: Boolean) {
+        if (pageIndex != 0) return
         drawerIsOpen = open
         onDrawerSwipe(open)
     }
@@ -9339,21 +9289,22 @@ private class SwipeFrameLayout(
                 downX = event.x
                 downY = event.y
                 tracking = false
-                drawerEdge = downX <= dp(30)
-                // The left edge remains reserved for the drawer; page swipes work from the rest of the screen.
-                pageEdge = !drawerEdge && pageIndex in 0..5
+                // Drawer gesture is reserved for the home screen only.
+                drawerEdge = pageIndex == 0 && downX <= dp(30)
+                pageGesture = pageIndex in 0..5
                 return false
             }
             MotionEvent.ACTION_MOVE -> {
                 val dx = event.x - downX
                 val dy = event.y - downY
-                if (!tracking && kotlin.math.abs(dx) > dp(16) &&
-                    kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.35f) {
+                if (!tracking && kotlin.math.abs(dx) > dp(18) &&
+                    kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.45f) {
                     val validDrawer = drawerEdge && if (drawerIsOpen) dx < 0 else dx > 0
-                    val validPage = pageEdge && ((dx < 0 && pageIndex < 5) || (dx > 0 && pageIndex > 0))
+                    val validPage = pageGesture && !drawerEdge &&
+                        ((dx < 0 && pageIndex < 5) || (dx > 0 && pageIndex > 0))
                     if (validDrawer || validPage) {
                         tracking = true
-                        draggingChild = getChildAt(2)
+                        draggingChild = getChildAt(0)
                         parent?.requestDisallowInterceptTouchEvent(true)
                         return true
                     }
@@ -9362,7 +9313,7 @@ private class SwipeFrameLayout(
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 tracking = false
                 drawerEdge = false
-                pageEdge = false
+                pageGesture = false
             }
         }
         return false
@@ -9375,16 +9326,12 @@ private class SwipeFrameLayout(
                     val dx = event.x - downX
                     if (drawerEdge) {
                         val amount = if (drawerIsOpen) dx.coerceAtMost(0f) else dx.coerceAtLeast(0f)
-                        draggingChild?.translationX = 0f
-                        val drawer = getChildAt(4)
+                        val drawer = getChildAt(2)
                         if (drawer != null) drawer.translationX =
                             -dp(310).toFloat() + amount.coerceIn(0f, dp(310).toFloat())
-                    } else if (pageEdge) {
-                        // Keep the neighboring page flush beside the current page; never reveal a layer underneath.
-                        val offset = dx.coerceIn(-width.toFloat(), width.toFloat())
-                        draggingChild?.translationX = offset
-                        previousPage?.translationX = -width.toFloat() + offset
-                        nextPage?.translationX = width.toFloat() + offset
+                    } else {
+                        // No fake preview layer: the live page follows the finger without revealing a placeholder.
+                        draggingChild?.translationX = dx.coerceIn(-width.toFloat(), width.toFloat())
                     }
                 }
                 return true
@@ -9395,36 +9342,32 @@ private class SwipeFrameLayout(
                     if (drawerEdge) {
                         val open = if (drawerIsOpen) dx > -dp(52) else dx > dp(52)
                         performDrawerSwipe(open)
-                    } else if (pageEdge) {
+                    } else {
                         val commit = kotlin.math.abs(dx) > width * .22f
                         val child = draggingChild
                         child?.animate()?.translationX(
                             if (commit) if (dx < 0) -width.toFloat() else width.toFloat() else 0f
-                        )?.setDuration(if (commit) 170L else 190L)
-                            ?.setInterpolator(android.view.animation.DecelerateInterpolator(1.4f))
+                        )?.setDuration(if (commit) 150L else 170L)
+                            ?.setInterpolator(android.view.animation.DecelerateInterpolator(1.2f))
                             ?.withEndAction {
                                 child.translationX = 0f
-                                previousPage?.translationX = -width.toFloat()
-                                nextPage?.translationX = width.toFloat()
                                 if (commit) onPageSwipe(if (dx < 0) 1 else -1)
                             }?.start()
                     }
                 }
                 tracking = false
                 drawerEdge = false
-                pageEdge = false
+                pageGesture = false
                 draggingChild = null
                 parent?.requestDisallowInterceptTouchEvent(false)
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
-                draggingChild?.animate()?.translationX(0f)?.setDuration(160L)?.start()
-                previousPage?.translationX = -width.toFloat()
-                nextPage?.translationX = width.toFloat()
+                draggingChild?.animate()?.translationX(0f)?.setDuration(140L)?.start()
                 if (drawerEdge) performDrawerSwipe(drawerIsOpen)
                 tracking = false
                 drawerEdge = false
-                pageEdge = false
+                pageGesture = false
                 draggingChild = null
                 parent?.requestDisallowInterceptTouchEvent(false)
                 return true
@@ -9435,7 +9378,6 @@ private class SwipeFrameLayout(
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 }
-
 
 private class OrbitLogoView(activity: Activity) : FrameLayout(activity) {
     init {
