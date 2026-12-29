@@ -71,6 +71,14 @@ service cloud.firestore {
         ])
         && request.resource.data.accountStatus in ['active', 'suspended']
         && request.resource.data.accountStatusUpdatedBy == request.auth.uid;
+      // Only an authenticated Super Admin may grant or revoke the public verification badge.
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'isVerified', 'verificationUpdatedAt', 'verificationUpdatedBy'
+        ])
+        && request.resource.data.isVerified is bool
+        && request.resource.data.verificationUpdatedBy == request.auth.uid
+        && request.resource.data.verificationUpdatedAt == request.time;
       allow delete: if isAdmin();
 
       // إشعارات الحساب: القراءة والتحديث والحذف لصاحب الحساب فقط؛ الإنشاء يتم من بوابة الإشعارات الموثوقة.
