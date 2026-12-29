@@ -9228,16 +9228,19 @@ private class SwipeFrameLayout(
     private var drawerEdge = false
     private var pageEdge = false
     private var draggingChild: View? = null
+    private var previousPage: View? = null
+    private var nextPage: View? = null
     private var drawerIsOpen = false
 
     init {
-        val previewStrip = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(if (C.darkMode) 0xFF101B26.toInt() else 0xFFE9EFF5.toInt())
+        previousPage = buildPeekPage(pageIndex - 1)
+        nextPage = buildPeekPage(pageIndex + 1)
+        addView(previousPage, FrameLayout.LayoutParams(-1, -1))
+        addView(nextPage, FrameLayout.LayoutParams(-1, -1))
+        addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            previousPage?.translationX = -width.toFloat()
+            nextPage?.translationX = width.toFloat()
         }
-        previewStrip.addView(buildPeekPage(pageIndex - 1), LinearLayout.LayoutParams(0, -1, 1f))
-        previewStrip.addView(buildPeekPage(pageIndex + 1), LinearLayout.LayoutParams(0, -1, 1f))
-        addView(previewStrip, FrameLayout.LayoutParams(-1, -1))
     }
 
     private fun buildPeekPage(index: Int): View {
@@ -9303,7 +9306,7 @@ private class SwipeFrameLayout(
                     val validPage = pageEdge && ((dx < 0 && pageIndex < 5) || (dx > 0 && pageIndex > 0))
                     if (validDrawer || validPage) {
                         tracking = true
-                        draggingChild = getChildAt(1)
+                        draggingChild = getChildAt(2)
                         parent?.requestDisallowInterceptTouchEvent(true)
                         return true
                     }
@@ -9326,12 +9329,15 @@ private class SwipeFrameLayout(
                     if (drawerEdge) {
                         val amount = if (drawerIsOpen) dx.coerceAtMost(0f) else dx.coerceAtLeast(0f)
                         draggingChild?.translationX = 0f
-                        val drawer = getChildAt(3)
+                        val drawer = getChildAt(4)
                         if (drawer != null) drawer.translationX =
                             -dp(310).toFloat() + amount.coerceIn(0f, dp(310).toFloat())
                     } else if (pageEdge) {
-                        // The visible page follows the finger continuously, revealing the neighboring preview beneath it.
-                        draggingChild?.translationX = dx.coerceIn(-width.toFloat(), width.toFloat())
+                        // Keep the neighboring page flush beside the current page; never reveal a layer underneath.
+                        val offset = dx.coerceIn(-width.toFloat(), width.toFloat())
+                        draggingChild?.translationX = offset
+                        previousPage?.translationX = -width.toFloat() + offset
+                        nextPage?.translationX = width.toFloat() + offset
                     }
                 }
                 return true
@@ -9351,6 +9357,8 @@ private class SwipeFrameLayout(
                             ?.setInterpolator(android.view.animation.DecelerateInterpolator(1.4f))
                             ?.withEndAction {
                                 child.translationX = 0f
+                                previousPage?.translationX = -width.toFloat()
+                                nextPage?.translationX = width.toFloat()
                                 if (commit) onPageSwipe(if (dx < 0) 1 else -1)
                             }?.start()
                     }
@@ -9364,6 +9372,8 @@ private class SwipeFrameLayout(
             }
             MotionEvent.ACTION_CANCEL -> {
                 draggingChild?.animate()?.translationX(0f)?.setDuration(160L)?.start()
+                previousPage?.translationX = -width.toFloat()
+                nextPage?.translationX = width.toFloat()
                 if (drawerEdge) performDrawerSwipe(drawerIsOpen)
                 tracking = false
                 drawerEdge = false
