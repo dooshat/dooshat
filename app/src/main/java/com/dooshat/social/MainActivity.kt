@@ -3950,7 +3950,7 @@ class MainActivity : Activity() {
                 MotionEvent.ACTION_MOVE -> {
                     val previousY = (scrollView.tag as? Float) ?: event.y
                     val deltaY = previousY - event.y
-                    scrollView.setTag(R.id.comment_scroll_touch_y, event.y)
+                    scrollView.setTag(event.y)
                     val canScrollInGestureDirection =
                         if (deltaY > 0) scrollView.canScrollVertically(1)
                         else if (deltaY < 0) scrollView.canScrollVertically(-1)
