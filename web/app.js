@@ -32,6 +32,7 @@ async function notifyEvent(event){
  }catch(e){el("error").textContent="تم حفظ التغيير، وتعذر تأكيد إرسال الإشعار.";}
 }
 function node(tag,text){const n=document.createElement(tag); if(text!=null)n.textContent=text;return n;}
+function skeletonRow(){const n=node("div");n.className="skeleton-row";n.append(node("i"),node("span"),node("b"));return n;}
 function button(label,fn){const b=node("button",label);b.onclick=()=>Promise.resolve().then(fn).catch(fail);return b;}
 function fail(e){el("error").textContent=e.message||String(e);}
 function clear(){if(unsubscribe)unsubscribe();unsubscribe=null;for(const stop of cleanups)stop();cleanups=[];el("view").replaceChildren();el("error").textContent="";}
@@ -120,8 +121,11 @@ function storyCard(d){
  a.append(button("عرض القصة",()=>viewStory(d)));return a;
 }
 function viewStory(d){
- clear();const p=d.data(),a=panel();a.append(button("رجوع",()=>go("stories")),node("h2",p.authorName||"قصة"),media(p.mediaUrl,p.mediaType),node("p",p.caption||""));
- if(p.overlayText)a.append(node("p",p.overlayText));
+ clear();const p=d.data(),a=panel();a.append(button("رجوع",()=>go("stories")),node("h2",p.authorName||"قصة"));
+ const stage=node("div");stage.className="story-media-stage";stage.append(media(p.mediaUrl,p.mediaType));
+ if(p.overlayText){const over=node("span",p.overlayText);over.className="story-overlay";over.style.left=((p.overlayX??.5)*100)+"%";over.style.top=((p.overlayY??.82)*100)+"%";over.style.color=p.overlayColor||"#fff";stage.append(over);}
+ a.append(stage,node("p",p.caption||""));
+ if(p.musicUrl){const audio=node("audio");audio.src=p.musicUrl;audio.controls=true;audio.autoplay=true;a.append(audio);}
  if(p.ownerUid===user.uid)a.append(button("حذف القصة",async()=>{if(confirm("حذف القصة؟")){await deleteDoc(d.ref);go("stories");}}));
 }
 function extraPage(next){
@@ -334,7 +338,7 @@ function go(next){
    }if(!docs.length)list.append(node("p","لا توجد منشورات عامة."));
   });
  }else if(next==="notifications"){
-  const controls=panel(),list=node("div");el("view").append(list);
+  const controls=panel(),list=node("div");list.className="notification-list";el("view").append(list);list.append(...Array.from({length:3},()=>skeletonRow()));
   controls.append(button("تفعيل إشعارات المتصفح",async()=>{
    if(!("Notification" in window))throw Error("المتصفح لا يدعم الإشعارات");
    const permission=await Notification.requestPermission();
