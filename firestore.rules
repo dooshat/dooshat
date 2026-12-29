@@ -922,6 +922,107 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // DOOSHAT Study Rooms — device-session access. Media is never stored here.
+    function canEnterStudyRoom(roomId) {
+      let room = get(/databases/$(database)/documents/studyRooms/$(roomId)).data;
+      return isActiveMember()
+        && room.status == 'open'
+        && (room.visibility == 'public'
+          || room.ownerUid == request.auth.uid
+          || request.auth.uid in room.invitedUids);
+    }
+
+    function isStudyRoomParticipant(roomId) {
+      return isActiveMember()
+        && exists(/databases/$(database)/documents/studyRooms/$(roomId)/participants/$(request.auth.uid));
+    }
+
+    match /studyRooms/{roomId} {
+      allow get, list: if isActiveMember()
+        && ((resource.data.visibility == 'public' && resource.data.status == 'open')
+          || resource.data.ownerUid == request.auth.uid
+          || request.auth.uid in resource.data.invitedUids
+          || isStudyRoomParticipant(roomId));
+
+      allow create: if isActiveMember()
+        && request.resource.data.keys().hasOnly([
+          'schemaVersion','ownerUid','name','visibility','status','invitedUids',
+          'maxParticipants','createdAt','updatedAt'
+        ])
+        && request.resource.data.schemaVersion == 1
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 3
+        && request.resource.data.name.size() <= 60
+        && request.resource.data.visibility in ['public','private']
+        && request.resource.data.status == 'open'
+        && request.resource.data.invitedUids is list
+        && request.resource.data.invitedUids.size() <= 50
+        && request.auth.uid in request.resource.data.invitedUids
+        && request.resource.data.maxParticipants == 4
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isActiveMember()
+        && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name','status','invitedUids','updatedAt'
+        ])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 3
+        && request.resource.data.name.size() <= 60
+        && request.resource.data.status in ['open','closed']
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if isActiveMember() && resource.data.ownerUid == request.auth.uid;
+
+      match /participants/{sessionId} {
+        allow read: if isActiveMember()
+          && (isStudyRoomParticipant(roomId)
+            || canEnterStudyRoom(roomId)
+            || get(/databases/$(database)/documents/studyRooms/$(roomId)).data.ownerUid == request.auth.uid);
+
+        allow create: if canEnterStudyRoom(roomId)
+          && request.resource.data.keys().hasOnly([
+            'uid','sessionId','platform','displayName','photoUrl','micEnabled',
+            'cameraEnabled','screenSharing','speaking','pingMs','joinedAt','lastSeenAt','state'
+          ])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.sessionId == sessionId
+          && request.resource.data.platform in ['android','web']
+          && request.resource.data.displayName is string
+          && request.resource.data.displayName.size() <= 80
+          && request.resource.data.photoUrl is string
+          && request.resource.data.photoUrl.size() <= 2048
+          && request.resource.data.micEnabled == false
+          && request.resource.data.cameraEnabled == false
+          && request.resource.data.screenSharing == false
+          && request.resource.data.speaking == false
+          && request.resource.data.state == 'joining'
+          && request.resource.data.joinedAt == request.time
+          && request.resource.data.lastSeenAt == request.time;
+
+        allow update: if isActiveMember()
+          && resource.data.uid == request.auth.uid
+          && resource.data.sessionId == sessionId
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.sessionId == sessionId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'micEnabled','cameraEnabled','screenSharing','speaking','pingMs','lastSeenAt','state'
+          ])
+          && request.resource.data.micEnabled is bool
+          && request.resource.data.cameraEnabled is bool
+          && request.resource.data.screenSharing is bool
+          && request.resource.data.speaking is bool
+          && request.resource.data.lastSeenAt == request.time
+          && request.resource.data.state in ['joining','connected','left'];
+
+        allow delete: if isActiveMember() && resource.data.uid == request.auth.uid;
+      }
+    }
+
     // منع الوصول لأي بيانات أخرى
     match /{document=**} {
       allow read, write: if false;
