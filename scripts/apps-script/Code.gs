@@ -51,8 +51,18 @@ function doPost(e) {
     }
 
     const sender = firestoreGet_("users/" + encodeURIComponent(callerUid));
-    const senderName = fieldString_(sender, "name") || fieldString_(sender, "username") || "رسالة جديدة";
-    const notificationBody = (text || "أرسل لك رسالة").substring(0, 180);
+    const senderName = fieldString_(sender, "displayName") || fieldString_(sender, "name") ||
+      fieldString_(sender, "username") || "رسالة جديدة";
+    const mediaType = fieldString_(message, "mediaType");
+    const mediaPreview = ({
+      image: "📷 أرسل صورة",
+      audio: "🎙 أرسل رسالة صوتية",
+      file: "📎 أرسل ملفًا",
+      contact: "👤 أرسل جهة اتصال",
+      location: "📍 أرسل موقعًا",
+      call: "📞 مكالمة"
+    })[mediaType] || "أرسل لك رسالة";
+    const notificationBody = (text || mediaPreview).substring(0, 180);
     firestoreCreateNotification_(recipientUid, "message_" + messageId, {
       type: "message", title: senderName, body: notificationBody,
       senderUid: callerUid, targetId: chatId, read: false
