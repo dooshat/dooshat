@@ -8833,9 +8833,6 @@ class MainActivity : Activity() {
             setBackgroundColor(if (C.darkMode) 0xFF17212B.toInt() else Color.WHITE)
             elevation = dp(9).toFloat()
         }
-        bar.addView(View(this).apply {
-            setBackgroundColor(if (C.darkMode) 0xFF33404B.toInt() else 0xFFD6D8DC.toInt())
-        }, LinearLayout.LayoutParams(-1, dp(1)))
         val navRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -8846,7 +8843,7 @@ class MainActivity : Activity() {
             Triple("ic_home", tr("الرئيسية"), 0),
             Triple("ic_messenger", tr("الدردشة"), 1),
             Triple("ic_friends", tr("الأصدقاء"), 2),
-            Triple("ic_voice_room", tr("غرف صوتية"), 6),
+            Triple("ic_voice_room", tr("غرف صوتية"), 3),
             Triple("ic_profile", tr("الملف الشخصي"), 4),
             Triple("ic_video", tr("الفيديوهات"), 5)
         )
