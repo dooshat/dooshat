@@ -1173,6 +1173,8 @@ class MainActivity : Activity() {
             .putString("download_url", apkUrl)
             .putLong("expected_size", expectedSize)
             .putString("expected_sha256", expectedSha256)
+            .putString("download_state", "starting")
+            .putLong("downloaded_bytes", 0L)
             .remove("download_id")
             .apply()
         enqueueUpdateDownload(apkUrl, targetVersion, expectedSize, expectedSha256)
@@ -1212,6 +1214,7 @@ class MainActivity : Activity() {
                 val total = prefs.getLong("expected_size", 0L)
                 val percent = if (total > 0L) ((downloaded * 100L) / total).toInt().coerceIn(0, 100) else 0
                 when (state) {
+                    "starting" -> handler.postDelayed(this, 500L)
                     "running" -> {
                         showUpdateProgressPanel(percent.coerceAtMost(99), false, downloaded, total)
                         updateProgressLabel?.text = "جاري التحميل من DOOSHAT — ${formatUpdateSize(downloaded)} / ${formatUpdateSize(total)} • ${percent.coerceAtMost(99)}%"
@@ -1270,6 +1273,7 @@ class MainActivity : Activity() {
             updateInstallButton?.visibility = View.VISIBLE
             updatePermissionSettingsOpened = false
             updateInstallerLaunched = false
+            try { androidx.core.app.NotificationManagerCompat.from(this).cancel(91089) } catch (_: Exception) {}
             showUpdateReadyNotification(version)
         } catch (e: Exception) {
             updateProgressLabel?.text = "الملف لم يجتز الفحص: ${e.message} — أعد المحاولة"
