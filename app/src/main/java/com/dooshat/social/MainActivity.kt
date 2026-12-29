@@ -3952,6 +3952,7 @@ class MainActivity : Activity() {
         }
         loadComments(); dialog.show()
     }
+    // Search-first friends screen with a flat three-tab strip matching the web client.
     private fun friendsScreen() {
         val user = auth.currentUser ?: run { loginScreen(); return }
         val root = LinearLayout(this).apply {
