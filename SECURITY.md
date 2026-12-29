@@ -1,17 +1,20 @@
-# DOOSHAT Security
+# Security
 
 ## Reporting
-Please do not publish passwords, signing keys, service-account files, access tokens, or private credentials in issues or discussions. Contact the repository owner privately to report a security concern.
+
+Do not publish passwords, signing keys, service-account files, access tokens, or private credentials in issues or discussions. Report security concerns through a private channel.
 
 ## Repository visibility
-This repository is public. Source code and every committed file, including Git history, can be viewed and copied by anyone. Deleting a secret from the latest version does not remove it from earlier commits.
 
-## Keep private material out of Git
-- Android signing keystores and their passwords must stay outside the repository.
-- Keep service-account JSON files, OAuth client secrets, private keys, access tokens, and .env files out of Git.
-- Store build credentials in GitHub Actions Secrets and reference them through the secrets context.
-- The Firebase Android configuration file and Firebase client API key are client-side configuration, not server credentials. Restrict API key usage where supported and secure Firebase with Authentication, App Check where appropriate, and strict Firestore/Storage Security Rules.
-- Never put FCM server credentials or service-account private keys in Android code or public source files.
+Source code and committed files, including Git history, may be viewed and copied by anyone when repository visibility is public. Removing a value from the latest revision does not remove it from earlier commits.
 
-## If a secret is exposed
-Revoke or rotate it at its issuing provider immediately. Removing it from the current branch is not sufficient because Git history and forks may retain copies.
+## Private material
+
+- Keep signing keystores, passwords, private keys, service-account files, access tokens, and environment files out of source control.
+- Store build credentials in protected repository secrets.
+- Treat client-side configuration as public; enforce access through authentication, authorization policies, and provider-side restrictions.
+- Never include server credentials in client code.
+
+## Exposure response
+
+Revoke or rotate exposed credentials with the issuing provider. Removing them from the current branch is not sufficient because history and copies may retain them.
