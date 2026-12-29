@@ -129,8 +129,8 @@ function extraPage(next){
   });
  }else if(next==="watch"){
   const list=node("div");el("view").append(node("h2","الفيديوهات"),list);
-  watch(query(collection(db,"posts"),orderBy("createdAt","desc"),limit(100)),docs=>{
-   list.replaceChildren();for(const d of docs){const p=d.data();if(p.mediaType!=="video"||(!p.mediaUrl&&!p.videoUrl))continue;if(p.ownerUid!==user.uid&&p.visibility!=="public"&&!(p.visibility==="friends"&&friendIds.has(p.ownerUid)))continue;
+  watch(query(collection(db,"posts"),limit(150)),docs=>{
+   list.replaceChildren();docs.sort((a,b)=>(b.data().createdAt?.toMillis?.()||0)-(a.data().createdAt?.toMillis?.()||0));for(const d of docs){const p=d.data();if(p.mediaType!=="video"||(!p.mediaUrl&&!p.videoUrl))continue;if(p.ownerUid!==user.uid&&p.visibility!=="public"&&!(p.visibility==="friends"&&friendIds.has(p.ownerUid)))continue;
     const card=node("article");card.className="post-card";card.append(node("b",p.authorName||"DOOSHAT"),media(p.mediaUrl||p.videoUrl,"video"),node("p",p.content||""),button("التعليقات",()=>comments(d.id)));list.append(card);
    }if(!list.childElementCount)list.append(node("p","لا توجد فيديوهات للعرض."));
   });
@@ -164,7 +164,7 @@ function extraPage(next){
   });
   searchRow.className="people-search-row";input.placeholder="ابحث باسم المستخدم";searchRow.append(input,search);
   const tabs=node("div"),results=node("div");tabs.className="people-tabs";results.className="people-tab-content";
-  p.append(heading,searchRow,tabs,results);
+  p.append(heading,searchRow);el("view").append(tabs,results);
   const modes=[["search","الأصدقاء"],["requests","طلبات الصداقة"],["friends","قائمة الأصدقاء"]];
   function activate(mode){
    tabs.replaceChildren();for(const [key,label] of modes){const b=button(label,()=>activate(key));b.className="people-tab"+(key===mode?" active":"");tabs.append(b);}
@@ -324,7 +324,7 @@ function go(next){
   watch(query(collection(db,"chats"),where("participantUids","array-contains",user.uid)),docs=>{
    el("view").replaceChildren();for(const d of docs){const p=d.data(),a=node("article");a.className="chat-list";const peer=p.participantUids?.find(x=>x!==user.uid);const row=node("div");row.className="chat-row";const title=node("button",p.lastMessage||"ابدأ المحادثة");title.onclick=()=>openChat(d.id,p).catch(fail);row.append(title);a.append(row);el("view").append(a);if(peer)getDoc(doc(db,"users",peer)).then(u=>{if(u.exists()){const ud=u.data();const name=node("b",ud.displayName||"مستخدم");row.prepend(name);if(ud.photoData){const av=node("img");av.src="data:image/jpeg;base64,"+ud.photoData;av.className="post-avatar";row.prepend(av);}}}).catch(fail);}
    if(!docs.length)el("view").append(node("p","لا توجد محادثات حتى الآن. ابحث عن صديق وابدأ محادثة."));
-  },err=>{el("view").replaceChildren(node("p","تعذر تحميل المحادثات: "+(err.code||"permission-denied")+" — تأكد أن ملف حسابك مكتمل وأن صلاحيات Firestore تسمح بقراءة محادثاتك."));fail(err);});
+  },err=>{const code=err?.code||"unknown";el("view").replaceChildren(node("p",code==="permission-denied"?"لا تسمح قواعد Firestore الحالية بقراءة محادثات هذا الحساب. يلزم نشر قواعد chats المحدثة من المستودع.":"تعذر تحميل المحادثات: "+code+" — "+(err?.message||"حاول تحديث الصفحة.")));fail(err);});
  }else if(next==="settings"){settingsUI?.render();}else extraPage(next);
 }
 async function openChat(id,chat){
@@ -446,7 +446,7 @@ document.querySelectorAll("[data-page]").forEach(b=>b.onclick=()=>go(b.dataset.p
 onAuthStateChanged(auth,async u=>{
  await authUI.wait();if(auth.currentUser!==u)return;
  clear();if(notificationStop)notificationStop();notificationStop=null;user=u;profile={};friendIds=new Set();settingsUI=null;calls.listen(null);
- el("welcome").hidden=!!u;el("workspace").hidden=true;el("headerActions").hidden=!u;el("accountSetup").hidden=true;
+ el("welcome").hidden=!!u;el("workspace").hidden=true;el("headerActions").hidden=!u;el("accountSetup").hidden=true;if(el("webFooter"))el("webFooter").hidden=!!u;
  if(u){try{const p=await getDoc(doc(db,"users",u.uid));if(user!==u)return;profile=p.data()||{};
   const profileTab=document.querySelector('[data-page="profile"] .nav-icon');
   if(profileTab&&profile.photoData){profileTab.src="data:image/jpeg;base64,"+profile.photoData;profileTab.alt="الملف الشخصي";profileTab.classList.add("nav-profile-photo");}
