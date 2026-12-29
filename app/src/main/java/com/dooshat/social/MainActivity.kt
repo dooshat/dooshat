@@ -277,8 +277,11 @@ class MainActivity : Activity() {
     // Captures a real main-tab view while preparing the adjacent page for a finger swipe.
     private var buildingSwipeNeighbor = false
     private var preparedSwipeNeighbor: View? = null
+    // Keep each main tab's live view attached to its own state between visits.
+    private val mainPageCache = HashMap<Int, View>()
     private fun prepareSwipeNeighbor(index: Int): View? {
         if (index !in 0..5) return null
+        mainPageCache[index]?.let { return it }
         buildingSwipeNeighbor = true
         preparedSwipeNeighbor = null
         try { openMainPage(index) } catch (e: Exception) {
@@ -2791,7 +2794,14 @@ class MainActivity : Activity() {
     }
 
     private fun openMainPage(index: Int) {
-        when (index.coerceIn(0, 5)) {
+        val targetIndex = index.coerceIn(0, 5)
+        mainPageCache[targetIndex]?.let { cached ->
+            (cached.parent as? ViewGroup)?.removeView(cached)
+            setContentView(cached)
+            cached.post { applyBrandAccent(cached) }
+            return
+        }
+        when (targetIndex) {
             0 -> { screenStack.clear(); home() }
             1 -> privateMessagesScreen()
             2 -> friendsScreen()
@@ -2840,8 +2850,10 @@ class MainActivity : Activity() {
         // Main-section navigation is immediate; only a finger swipe animates the page.
         if (buildingSwipeNeighbor) {
             preparedSwipeNeighbor = frame
+            mainPageCache[index] = frame
             return
         }
+        mainPageCache[index] = frame
         setContentView(frame)
         frame.post { applyBrandAccent(frame) }
     }
@@ -3027,8 +3039,10 @@ class MainActivity : Activity() {
         // A swipe neighbor is a fully built live page, not a placeholder.
         if (buildingSwipeNeighbor) {
             preparedSwipeNeighbor = root
+            mainPageCache[0] = root
             return
         }
+        mainPageCache[0] = root
         // Avoid the old automatic right-to-left transition when the Home tab is tapped.
         setContentView(root)
         root.post { applyBrandAccent(root) }
@@ -9421,7 +9435,8 @@ private class SwipeFrameLayout(
                         val open = if (drawerIsOpen) dx > -dp(52) else dx > dp(52)
                         performDrawerSwipe(open)
                     } else {
-                        val commit = kotlin.math.abs(dx) > width * .22f
+                        // Settle on whichever page occupies the larger half of the screen.
+                        val commit = kotlin.math.abs(dx) >= width * .50f
                         val child = draggingChild
                         val target = if (commit) if (dx < 0) -width.toFloat() else width.toFloat() else 0f
                         val neighbor = neighborChild
