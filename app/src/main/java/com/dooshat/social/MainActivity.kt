@@ -274,6 +274,19 @@ class MainActivity : Activity() {
     private var presenceRunnable: Runnable? = null
     private var presenceUid: String? = null
     private val screenStack = java.util.ArrayDeque<View>()
+    // Captures a real main-tab view while preparing the adjacent page for a finger swipe.
+    private var buildingSwipeNeighbor = false
+    private var preparedSwipeNeighbor: View? = null
+    private fun prepareSwipeNeighbor(index: Int): View? {
+        if (index !in 0..5) return null
+        buildingSwipeNeighbor = true
+        preparedSwipeNeighbor = null
+        try { openMainPage(index) } catch (e: Exception) {
+            android.util.Log.w("DOOSHAT_SWIPE", "Could not prepare page $index", e)
+        } finally { buildingSwipeNeighbor = false }
+        return preparedSwipeNeighbor
+    }
+
     private var exitWatchFullscreen: (() -> Boolean)? = null
     private val feedVideoPlayers = mutableListOf<Pair<View, androidx.media3.exoplayer.ExoPlayer>>()
     private var feedScrollView: ScrollView? = null
@@ -2811,7 +2824,9 @@ class MainActivity : Activity() {
                 drawer.animate().translationX(-dp(310).toFloat()).setDuration(190).withEndAction { shade.visibility = View.GONE }.start()
                 shade.animate().alpha(0f).setDuration(160).start()
             }
-        }) { direction -> openMainPage((index + direction).coerceIn(0, 5)) }
+        }, { direction -> prepareSwipeNeighbor((index + direction).coerceIn(0, 5)) }) { direction ->
+            openMainPage((index + direction).coerceIn(0, 5))
+        }
         frame.addView(shell, FrameLayout.LayoutParams(-1, -1))
         shade = View(this).apply {
             setBackgroundColor(0x66000000)
@@ -2823,6 +2838,10 @@ class MainActivity : Activity() {
         drawer = settingsDrawer().apply { translationX = -dp(310).toFloat() }
         frame.addView(drawer, FrameLayout.LayoutParams(dp(300), -1, Gravity.LEFT))
         // Main-section navigation is immediate; only a finger swipe animates the page.
+        if (buildingSwipeNeighbor) {
+            preparedSwipeNeighbor = frame
+            return
+        }
         setContentView(frame)
         frame.post { applyBrandAccent(frame) }
     }
@@ -2846,6 +2865,8 @@ class MainActivity : Activity() {
                 }.start()
                 shade.animate().alpha(0f).setDuration(180).start()
             }
+        }, { direction ->
+            prepareSwipeNeighbor((mainPageIndex + direction).coerceIn(0, 5))
         }) { direction ->
             if (!drawerOpen) openMainPage((mainPageIndex + direction).coerceIn(0, 5))
         }.apply {
@@ -3003,6 +3024,11 @@ class MainActivity : Activity() {
         drawer.translationX = -dp(310).toFloat()
         root.addView(drawer, FrameLayout.LayoutParams(dp(300), -1, Gravity.LEFT))
         updateDrawerOpener = { root.performDrawerSwipe(true) }
+        // A swipe neighbor is a fully built live page, not a placeholder.
+        if (buildingSwipeNeighbor) {
+            preparedSwipeNeighbor = root
+            return
+        }
         // Avoid the old automatic right-to-left transition when the Home tab is tapped.
         setContentView(root)
         root.post { applyBrandAccent(root) }
@@ -9301,6 +9327,7 @@ private class SwipeFrameLayout(
     context: android.content.Context,
     private val pageIndex: Int,
     private val onDrawerSwipe: (Boolean) -> Unit,
+    private val prepareNeighbor: (Int) -> View?,
     private val onPageSwipe: (Int) -> Unit
 ) : FrameLayout(context) {
     private var downX = 0f
@@ -9309,6 +9336,8 @@ private class SwipeFrameLayout(
     private var drawerEdge = false
     private var pageGesture = false
     private var draggingChild: View? = null
+    private var neighborChild: View? = null
+    private var neighborDirection = 0
     private var drawerIsOpen = false
 
     fun performDrawerSwipe(open: Boolean) {
@@ -9339,6 +9368,16 @@ private class SwipeFrameLayout(
                     if (validDrawer || validPage) {
                         tracking = true
                         draggingChild = getChildAt(0)
+                        if (validPage) {
+                            neighborDirection = if (dx < 0) 1 else -1
+                            neighborChild?.let { removeView(it) }
+                            neighborChild = prepareNeighbor(neighborDirection)?.also { page ->
+                                addView(page, 0, FrameLayout.LayoutParams(-1, -1))
+                                page.translationX = if (neighborDirection > 0) width.toFloat() else -width.toFloat()
+                                page.elevation = -dp(2).toFloat()
+                            }
+                            draggingChild?.elevation = dp(2).toFloat()
+                        }
                         parent?.requestDisallowInterceptTouchEvent(true)
                         return true
                     }
@@ -9365,7 +9404,9 @@ private class SwipeFrameLayout(
                             -dp(310).toFloat() + amount.coerceIn(0f, dp(310).toFloat())
                     } else {
                         // No fake preview layer: the live page follows the finger without revealing a placeholder.
-                        draggingChild?.translationX = dx.coerceIn(-width.toFloat(), width.toFloat())
+                        val travel = dx.coerceIn(-width.toFloat(), width.toFloat())
+                        draggingChild?.translationX = travel
+                        neighborChild?.translationX = (if (neighborDirection > 0) width.toFloat() else -width.toFloat()) + travel
                     }
                 }
                 return true
@@ -9379,13 +9420,19 @@ private class SwipeFrameLayout(
                     } else {
                         val commit = kotlin.math.abs(dx) > width * .22f
                         val child = draggingChild
-                        child?.animate()?.translationX(
-                            if (commit) if (dx < 0) -width.toFloat() else width.toFloat() else 0f
+                        val target = if (commit) if (dx < 0) -width.toFloat() else width.toFloat() else 0f
+                        val neighbor = neighborChild
+                        child?.animate()?.translationX(target)?.setDuration(if (commit) 150L else 170L)
+                            ?.setInterpolator(android.view.animation.DecelerateInterpolator(1.2f))?.start()
+                        neighbor?.animate()?.translationX(
+                            if (commit) 0f else if (neighborDirection > 0) width.toFloat() else -width.toFloat()
                         )?.setDuration(if (commit) 150L else 170L)
                             ?.setInterpolator(android.view.animation.DecelerateInterpolator(1.2f))
                             ?.withEndAction {
-                                child.translationX = 0f
                                 if (commit) onPageSwipe(if (dx < 0) 1 else -1)
+                                neighborChild?.let { removeView(it) }
+                                neighborChild = null
+                                child?.translationX = 0f
                             }?.start()
                     }
                 }
@@ -9398,6 +9445,12 @@ private class SwipeFrameLayout(
             }
             MotionEvent.ACTION_CANCEL -> {
                 draggingChild?.animate()?.translationX(0f)?.setDuration(140L)?.start()
+                neighborChild?.animate()?.translationX(
+                    if (neighborDirection > 0) width.toFloat() else -width.toFloat()
+                )?.setDuration(140L)?.withEndAction {
+                    neighborChild?.let { removeView(it) }
+                    neighborChild = null
+                }?.start()
                 if (drawerEdge) performDrawerSwipe(drawerIsOpen)
                 tracking = false
                 drawerEdge = false
