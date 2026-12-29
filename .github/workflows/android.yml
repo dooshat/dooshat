@@ -21,6 +21,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      FCM_SERVICE_ACCOUNT: ${{ secrets.DOOSHAT_FIREBASE_SERVICE_ACCOUNT }}
     steps:
       - uses: actions/checkout@v4
 
@@ -59,22 +61,24 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.0
-          name: DOOSHAT 1.2.0
-          body: "DOOSHAT_VERSION_CODE=213"
+          tag_name: v1.2.1
+          name: DOOSHAT 1.2.1
+          body: "DOOSHAT_VERSION_CODE=214"
           make_latest: true
           files: app/build/outputs/apk/release/app-release.apk
 
       - name: Authenticate Firebase Cloud Messaging
+        if: ${{ env.FCM_SERVICE_ACCOUNT != '' }}
         id: auth
         uses: google-github-actions/auth@v2
         with:
-          credentials_json: ${{ secrets.DOOSHAT_FIREBASE_SERVICE_ACCOUNT }}
+          credentials_json: ${{ env.FCM_SERVICE_ACCOUNT }}
           token_format: access_token
           access_token_scopes: https://www.googleapis.com/auth/firebase.messaging
           access_token_lifetime: 300s
 
       - name: Notify DOOSHAT devices that the release is available
+        if: ${{ env.FCM_SERVICE_ACCOUNT != '' }}
         env:
           ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
         run: |
@@ -83,5 +87,5 @@ jobs:
             -X POST "https://fcm.googleapis.com/v1/projects/eldoshm/messages:send" \
             -H "Authorization: Bearer $ACCESS_TOKEN" \
             -H "Content-Type: application/json; UTF-8" \
-            -d '{"message":{"topic":"dooshat_updates","android":{"priority":"HIGH"},"data":{"type":"app_update","title":"تحديث جديد من DOOSHAT","body":"الإصدار 1.2.0 متاح الآن. اضغط لفتح شاشة التحديث.","targetId":"1.2.0"}}}'
+            -d '{"message":{"topic":"dooshat_updates","android":{"priority":"HIGH"},"data":{"type":"app_update","title":"تحديث جديد من DOOSHAT","body":"الإصدار 1.2.1 متاح الآن. اضغط لفتح شاشة التحديث.","targetId":"1.2.1"}}}'
 # Includes the latest story archive, expiry and full-screen publishing flow.
