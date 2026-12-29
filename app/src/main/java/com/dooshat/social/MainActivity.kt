@@ -3982,12 +3982,31 @@ class MainActivity : Activity() {
         root.addView(searchRow, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(14) })
         val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         val scroll = ScrollView(this).apply { addView(results) }
-        fun tab(label: String, load: () -> Unit) {
-            tabs.addView(action(label, load), LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+        var activeFriendTab: TextView? = null
+        fun tab(label: String, selected: Boolean = false, load: () -> Unit) {
+            val chip = action(label, load) as TextView
+            chip.background = shape(C.panel, if (C.darkMode) 0xFF40566B.toInt() else 0xFFD6E1E8.toInt(), 1)
+            chip.setTextColor(C.silver)
+            chip.setOnClickListener {
+                activeFriendTab?.apply {
+                    background = shape(C.panel, if (C.darkMode) 0xFF40566B.toInt() else 0xFFD6E1E8.toInt(), 1)
+                    setTextColor(C.silver)
+                }
+                activeFriendTab = chip
+                chip.background = shape(C.blue, C.blue, 0)
+                chip.setTextColor(Color.WHITE)
+                load()
+            }
+            tabs.addView(chip, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
                 marginStart = dp(3); marginEnd = dp(3); topMargin = dp(10); bottomMargin = dp(10)
             })
+            if (selected) {
+                activeFriendTab = chip
+                chip.background = shape(C.blue, C.blue, 0)
+                chip.setTextColor(Color.WHITE)
+            }
         }
-        tab("الأصدقاء") {
+        tab("الأصدقاء", true) {
             results.removeAllViews()
             results.addView(txt("ابحث عن أصدقائك باستخدام اسم المستخدم.", 13f, C.muted).apply {
                 setPadding(dp(8), dp(12), dp(8), dp(12))
