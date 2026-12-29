@@ -36,7 +36,9 @@ export function createSettings({auth,db,user,getProfile,setProfile,go,fail}){
     ["الأمان وتسجيل الدخول","security","تأكيد البريد وإعادة تعيين كلمة المرور"],
     ["اللغة","language","العربية أو English"],
     ["الإشعارات","notifications","إذن إشعارات المتصفح والتنبيهات"],
+    ["اختبار أجهزة الكمبيوتر","devices","اختبار الميكروفون والكاميرا ومشاركة الشاشة"],
     ["المستخدمون المحظورون","blocked","إدارة قائمة الحظر"],
+    ["مشاركة DOOSHAT","share","إرسال رابط المنصة للآخرين"],
     ["المساعدة والدعم","support","إرسال طلب ومتابعة الرد"],
     ["حول DOOSHAT","about","معلومات المنصة وإصدار الويب"]
    ];
@@ -164,6 +166,40 @@ export function createSettings({auth,db,user,getProfile,setProfile,go,fail}){
    p.append(note("تظهر الإشعارات الحية داخل الموقع، ويمكن للمتصفح عرض تنبيهات أثناء فتح الموقع. إشعارات الدفع عند إغلاق المتصفح تحتاج إعداد Web Push/VAPID مستقلًا ولم يتم تفعيلها بعد."));
    p.append(back());return;
   }
+  if(which==="devices"){
+   const p=shell("اختبار أجهزة الكمبيوتر","اختبر الأجهزة من المتصفح بأذونات واضحة. الاختبار لا يبدأ إلا بعد ضغطك على الزر.");
+   const preview=make("video");preview.autoplay=true;preview.playsInline=true;preview.muted=true;preview.className="device-preview";preview.hidden=true;
+   const state=note("لم يبدأ أي اختبار بعد.");p.append(preview,state);
+   let activeStream=null;
+   const stop=()=>{activeStream?.getTracks().forEach(t=>t.stop());activeStream=null;preview.srcObject=null;preview.hidden=true;};
+   p.append(action("اختبار الميكروفون",async()=>{
+    stop();if(!navigator.mediaDevices?.getUserMedia)throw Error("الميكروفون غير متاح في هذا المتصفح.");
+    activeStream=await navigator.mediaDevices.getUserMedia({audio:true});
+    state.textContent="الميكروفون يعمل: "+(activeStream.getAudioTracks()[0]?.label||"تم منح الإذن")+". اضغط إيقاف الاختبار بعد الانتهاء.";
+   }));
+   p.append(action("اختبار الكاميرا",async()=>{
+    stop();if(!navigator.mediaDevices?.getUserMedia)throw Error("الكاميرا غير متاحة في هذا المتصفح.");
+    activeStream=await navigator.mediaDevices.getUserMedia({video:true});preview.srcObject=activeStream;preview.hidden=false;
+    state.textContent="الكاميرا تعمل. تأكد من ظهور صورتك في المعاينة.";
+   }));
+   p.append(action("اختبار مشاركة الشاشة",async()=>{
+    stop();if(!navigator.mediaDevices?.getDisplayMedia)throw Error("مشاركة الشاشة غير مدعومة في هذا المتصفح.");
+    activeStream=await navigator.mediaDevices.getDisplayMedia({video:true});preview.srcObject=activeStream;preview.hidden=false;
+    activeStream.getVideoTracks()[0].addEventListener("ended",()=>{stop();state.textContent="انتهت مشاركة الشاشة."},{once:true});
+    state.textContent="مشاركة الشاشة تعمل. يمكنك إيقافها من المتصفح أو من الزر أدناه.";
+   }));
+   p.append(action("إيقاف الاختبار وإغلاق الكاميرا والميكروفون",()=>{stop();state.textContent="تم إيقاف جميع الأجهزة.";}),back());
+   return;
+  }
+  if(which==="share"){
+   const p=shell("مشاركة DOOSHAT","شارك رابط نسخة الويب مع أصدقائك.");
+   const link=location.origin+location.pathname.replace(/\\/$/,"")+"/";
+   p.append(note(link),action("مشاركة الرابط",async()=>{
+    if(navigator.share)await navigator.share({title:"DOOSHAT",text:"انضم إلى مجتمع DOOSHAT",url:link});
+    else{await navigator.clipboard.writeText(link);window.alert("تم نسخ رابط DOOSHAT.");}
+   }),action("نسخ رابط DOOSHAT",async()=>{await navigator.clipboard.writeText(link);window.alert("تم نسخ الرابط.");}),back());
+   return;
+  }
   if(which==="blocked"){
    const p=shell("المستخدمون المحظورون","يمكنك مراجعة الأشخاص المحظورين وإلغاء الحظر.");
    const list=make("div");p.append(list);
@@ -202,7 +238,7 @@ export function createSettings({auth,db,user,getProfile,setProfile,go,fail}){
   }
   if(which==="about"){
    const p=shell("حول DOOSHAT","مساحتك للتواصل والمشاركة.");
-   p.append(make("h3","DOOSHAT"),note("نسخة الويب — متصلة بمشروع Firebase نفسه المستخدم في التطبيق."),note("الويب يتيح حاليًا تسجيل الدخول، المنشورات، القصص، الأصدقاء، المحادثات، المجموعات، الفيديوهات، الملف الشخصي، المكالمات الصوتية الفردية، والإعدادات الأساسية."),note("بعض إمكانات Android التي تعتمد على الهاتف مثل FCM الأصلي، المكالمات الجماعية، مشاركة شاشة الهاتف، وأذونات الجهاز لا تتحول تلقائيًا إلى المتصفح وتحتاج تنفيذًا منفصلًا."));
+   p.append(make("h3","DOOSHAT"),note("نسخة الويب — متصلة بمشروع Firebase نفسه المستخدم في التطبيق."),note("المتاح: تسجيل الدخول، المنشورات، القصص، الأصدقاء، المحادثات، المجموعات، الفيديوهات، الملف الشخصي، المكالمات الصوتية الفردية، والإعدادات الأساسية."),note("يمكنك اختبار الميكروفون والكاميرا ومشاركة الشاشة من قسم اختبار الأجهزة. أما المكالمات الجماعية ومشاركة الشاشة داخل المكالمة وإشعارات الدفع عند إغلاق المتصفح فتحتاج تنفيذًا إضافيًا."),action("تحميل تطبيق Android",()=>window.open("https://github.com/dooshat/dooshat/releases/latest","_blank"),fail));
    p.append(back());return;
   }
  }
