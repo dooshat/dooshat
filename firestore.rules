@@ -330,7 +330,7 @@ service cloud.firestore {
 
       allow create: if isChatParticipant()
         && request.resource.data.keys().hasAll([
-          'senderUid', 'recipientUid', 'text', 'createdAt'
+          'senderUid', 'recipientUid', 'createdAt'
         ])
         && request.resource.data.keys().hasOnly([
           'senderUid', 'recipientUid', 'text', 'createdAt',
