@@ -3351,10 +3351,6 @@ class MainActivity : Activity() {
         }
         val avatarWrap = FrameLayout(this).apply { clipChildren = false; clipToPadding = false }
         avatarWrap.addView(avatar, FrameLayout.LayoutParams(-1, -1))
-        if (!ownerUid.isNullOrBlank()) isVerifiedSuperAdmin(ownerUid) { verified ->
-            if (verified) avatarWrap.addView(verificationMark(18),
-                FrameLayout.LayoutParams(dp(18), dp(18), Gravity.BOTTOM or Gravity.END))
-        }
         head.addView(avatarWrap, LinearLayout.LayoutParams(dp(44), dp(44)))
         val names = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -6957,10 +6953,23 @@ class MainActivity : Activity() {
     }
 
     private fun isVerifiedSuperAdmin(uid: String, onResult: (Boolean) -> Unit) {
+        // The official DOOSHAT Super Admin is always verified; other accounts
+        // receive the same badge only when explicitly approved from Admin Center.
         db.collection("admins").document(uid).get().addOnSuccessListener { admin ->
-            onResult(admin.exists() && admin.getBoolean("active") == true &&
-                admin.getString("role") == "super_admin")
-        }.addOnFailureListener { onResult(false) }
+            val isSuperAdmin = admin.exists() && admin.getBoolean("active") == true &&
+                admin.getString("role") == "super_admin"
+            if (isSuperAdmin) {
+                onResult(true)
+            } else {
+                db.collection("users").document(uid).get()
+                    .addOnSuccessListener { user -> onResult(user.getBoolean("isVerified") == true) }
+                    .addOnFailureListener { onResult(false) }
+            }
+        }.addOnFailureListener {
+            db.collection("users").document(uid).get()
+                .addOnSuccessListener { user -> onResult(user.getBoolean("isVerified") == true) }
+                .addOnFailureListener { onResult(false) }
+        }
     }
 
     private fun verifiedNameView(name: String, uid: String?, size: Float = 14f, color: Int = C.white): LinearLayout {
@@ -7079,10 +7088,6 @@ class MainActivity : Activity() {
                 }
             }
             avatarFrame.addView(avatar, FrameLayout.LayoutParams(-1, -1))
-            isVerifiedSuperAdmin(uid) { verified ->
-                if (verified) avatarFrame.addView(verificationMark(24),
-                    FrameLayout.LayoutParams(dp(24), dp(24), Gravity.BOTTOM or Gravity.END))
-            }
             hero.addView(avatarFrame, FrameLayout.LayoutParams(dp(136), dp(136), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
                 bottomMargin = dp(0)
             })
