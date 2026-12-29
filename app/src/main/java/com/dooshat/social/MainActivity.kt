@@ -1002,7 +1002,7 @@ class MainActivity : Activity() {
         catch (error: SecurityException) { android.util.Log.e("DOOSHAT_UPDATE", "Could not show update-ready notification", error) }
     }
 
-    private fun showModernUpdateDialog(current: String, latest: String, apkUrl: String) {
+    private fun showModernUpdateDialog(current: String, latest: String, apkUrl: String, expectedSize: Long, expectedSha256: String) {
         val dialog = android.app.Dialog(this)
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1062,7 +1062,7 @@ class MainActivity : Activity() {
             }
             setOnClickListener {
                 dialog.dismiss()
-                downloadAndInstallUpdate(apkUrl, latest)
+                downloadAndInstallUpdate(apkUrl, latest, expectedSize, expectedSha256)
             }
         }
         card.addView(updateButton, LinearLayout.LayoutParams(-1, dp(52)))
