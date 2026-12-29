@@ -15,6 +15,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
 
+// Update download supports byte-range resume; keep this file in the release build trigger.
 class DooshatUpdateDownloadService : Service() {
     companion object {
         const val ACTION_START = "com.dooshat.social.UPDATE_DOWNLOAD_START"
