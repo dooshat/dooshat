@@ -449,7 +449,7 @@ onAuthStateChanged(auth,async u=>{
  el("welcome").hidden=!!u;el("workspace").hidden=true;el("headerActions").hidden=!u;el("accountSetup").hidden=true;
  if(u){try{const p=await getDoc(doc(db,"users",u.uid));if(user!==u)return;profile=p.data()||{};
   const profileTab=document.querySelector('[data-page="profile"] .nav-icon');
-  if(profileTab&&profile.photoData){const pic=node("img");pic.src="data:image/jpeg;base64,"+profile.photoData;pic.alt="حسابي";pic.className="nav-profile-photo";profileTab.replaceChildren(pic);}
+  if(profileTab&&profile.photoData){profileTab.src="data:image/jpeg;base64,"+profile.photoData;profileTab.alt="الملف الشخصي";profileTab.classList.add("nav-profile-photo");}
   if(!authUI.ensure(u,profile))return;
   settingsUI=createSettings({auth,db,user:u,getProfile:()=>profile,setProfile:v=>{profile=v;},go,fail});
   if(!localStorage.getItem("dooshat-theme")&&profile.preferredTheme){document.documentElement.dataset.theme=profile.preferredTheme;}
