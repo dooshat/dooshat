@@ -5007,12 +5007,15 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this).apply { addView(list) }
 
         var chatListGeneration = 0L
+        // يمنع callbacks الخاصة بتحميل ملفات الأصدقاء من رسم صفوف نسخة أقدم من القائمة.
+        var chatRenderRevision = 0L
         var privateChatsListener: com.google.firebase.firestore.ListenerRegistration? = null
         // آخر نسخة وصلت من كاش Firestore؛ نحتفظ بها إذا رفض الخادم تحديث المستمع.
         var lastKnownChatDocuments: List<com.google.firebase.firestore.DocumentSnapshot> = emptyList()
 
         fun renderChatRows(chats: List<com.google.firebase.firestore.DocumentSnapshot>, generation: Long) {
             if (generation != chatListGeneration) return
+            val renderRevision = ++chatRenderRevision
             lastKnownChatDocuments = chats
             list.removeAllViews()
             val sorted = chats.sortedByDescending { it.getTimestamp("lastMessageAt")?.seconds ?: 0L }
@@ -5028,7 +5031,10 @@ class MainActivity : Activity() {
                     ?: return@forEach
                 db.collection("users").document(otherUid).get()
                     .addOnSuccessListener { profile ->
-                        if (generation != chatListGeneration || !profile.exists()) return@addOnSuccessListener
+                        // Firestore قد يرسل نسخة الكاش ثم نسخة الخادم؛ تجاهل أي تحميل
+                        // ملف صديق تابع للرسم السابق حتى لا يضيف صفًا مكررًا للقائمة الحالية.
+                        if (generation != chatListGeneration ||
+                            renderRevision != chatRenderRevision || !profile.exists()) return@addOnSuccessListener
                         val row = LinearLayout(this).apply {
                             orientation = LinearLayout.HORIZONTAL
                             gravity = Gravity.CENTER_VERTICAL
