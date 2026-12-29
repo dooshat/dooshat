@@ -9257,6 +9257,56 @@ private class SwipeFrameLayout(
     private var draggingChild: View? = null
     private var drawerIsOpen = false
 
+    init {
+        // A lightweight neighboring-page preview sits underneath the current page.
+        // As the page follows the finger, the next/previous section is revealed live.
+        val previewStrip = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(if (C.darkMode) 0xFF101B26.toInt() else 0xFFE9EFF5.toInt())
+        }
+        previewStrip.addView(buildPeekPage(pageIndex - 1), LinearLayout.LayoutParams(0, -1, 1f))
+        previewStrip.addView(buildPeekPage(pageIndex + 1), LinearLayout.LayoutParams(0, -1, 1f))
+        addView(previewStrip, FrameLayout.LayoutParams(-1, -1))
+    }
+
+    private fun buildPeekPage(index: Int): View {
+        val titles = listOf("الرئيسية", "الدردشة", "الأصدقاء", "المجموعات", "الملف الشخصي", "الفيديوهات")
+        if (index !in titles.indices) return View(context).apply {
+            setBackgroundColor(if (C.darkMode) 0xFF101B26.toInt() else 0xFFE9EFF5.toInt())
+        }
+        val panel = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(14), dp(42), dp(14), dp(18))
+            setBackgroundColor(if (C.darkMode) 0xFF172534.toInt() else 0xFFF7FAFD.toInt())
+        }
+        panel.addView(TextView(context).apply {
+            text = titles[index]
+            textSize = 20f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(if (C.darkMode) Color.WHITE else 0xFF19334A.toInt())
+        }, LinearLayout.LayoutParams(-1, dp(44)))
+        panel.addView(TextView(context).apply {
+            text = "DOOSHAT"
+            textSize = 10f
+            gravity = Gravity.CENTER
+            setTextColor(0xFF2796FF.toInt())
+        }, LinearLayout.LayoutParams(-1, dp(24)))
+        repeat(4) { row ->
+            val placeholder = View(context).apply {
+                background = GradientDrawable().apply {
+                    setColor(if (C.darkMode) 0xFF263849.toInt() else 0xFFE1EAF2.toInt())
+                    cornerRadius = dp(13).toFloat()
+                }
+            }
+            panel.addView(placeholder, LinearLayout.LayoutParams(-1, dp(if (row == 0) 76 else 54)).apply {
+                topMargin = dp(10)
+            })
+        }
+        return panel
+    }
+
     fun performDrawerSwipe(open: Boolean) {
         drawerIsOpen = open
         onDrawerSwipe(open)
@@ -9280,7 +9330,7 @@ private class SwipeFrameLayout(
                     val validPage = pageEdge && ((dx < 0 && pageIndex < 5) || (dx > 0 && pageIndex > 0))
                     if (validDrawer || validPage) {
                         tracking = true
-                        draggingChild = getChildAt(0)
+                        draggingChild = getChildAt(1)
                         parent?.requestDisallowInterceptTouchEvent(true)
                         return true
                     }
@@ -9304,7 +9354,7 @@ private class SwipeFrameLayout(
                         // Drawer is controlled only by a gesture beginning at the physical left edge.
                         val amount = if (drawerIsOpen) dx.coerceAtMost(0f) else dx.coerceAtLeast(0f)
                         draggingChild?.translationX = 0f
-                        val drawer = getChildAt(2)
+                        val drawer = getChildAt(3)
                         if (drawer != null) drawer.translationX = -dp(310).toFloat() + amount.coerceIn(0f, dp(310).toFloat())
                     } else if (pageEdge) {
                         // Move the page content only; never translate the outer root (prevents whole-screen jitter).
