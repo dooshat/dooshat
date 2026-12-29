@@ -332,9 +332,6 @@ service cloud.firestore {
         && request.resource.data.keys().hasAll([
           'senderUid', 'recipientUid', 'text', 'createdAt'
         ])
-        && request.resource.data.keys().hasAll([
-          'senderUid', 'recipientUid', 'text', 'createdAt'
-        ])
         && request.resource.data.keys().hasOnly([
           'senderUid', 'recipientUid', 'text', 'createdAt',
           'mediaType', 'imageData', 'audioData', 'fileData', 'fileName',
@@ -345,9 +342,8 @@ service cloud.firestore {
         && request.resource.data.recipientUid is string
         && request.resource.data.recipientUid != request.auth.uid
         && request.resource.data.recipientUid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantUids
-        && request.resource.data.text is string
-        && request.resource.data.text.size() > 0
-        && request.resource.data.text.size() <= 5000
+        && (!('text' in request.resource.data) || (request.resource.data.text is string && request.resource.data.text.size() <= 5000))
+        && (('text' in request.resource.data && request.resource.data.text.size() > 0) || ('mediaType' in request.resource.data && request.resource.data.mediaType in ['image', 'audio', 'file', 'contact', 'location', 'call']))
         && request.resource.data.createdAt == request.time
         && (
           !('mediaType' in request.resource.data)
