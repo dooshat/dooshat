@@ -3987,16 +3987,22 @@ class MainActivity : Activity() {
                 marginStart = dp(3); marginEnd = dp(3); topMargin = dp(10); bottomMargin = dp(10)
             })
         }
-        tab("طلبات واردة") { loadFriendRequests(user.uid, results, "incoming") }
-        tab("طلبات مرسلة") { loadFriendRequests(user.uid, results, "outgoing") }
-        tab("أصدقائي") { loadFriendRequests(user.uid, results, "friends") }
+        tab("الأصدقاء") {
+            results.removeAllViews()
+            results.addView(txt("ابحث عن أصدقائك باستخدام اسم المستخدم.", 13f, C.muted).apply {
+                setPadding(dp(8), dp(12), dp(8), dp(12))
+            })
+            search.requestFocus()
+        }
+        tab("طلبات الصداقة") { loadFriendRequests(user.uid, results, "incoming") }
+        tab("قائمة الأصدقاء") { loadFriendRequests(user.uid, results, "friends") }
         root.addView(tabs)
         root.addView(pullToRefresh(scroll) {
             loadFriendRequests(user.uid, results, "friends")
             loadFriendUids(user.uid) { ids -> friendCount.text = "عدد أصدقائك: ${ids.size}" }
         }, LinearLayout.LayoutParams(-1, 0, 1f))
         showScreen(root)
-        loadFriendRequests(user.uid, results, "friends")
+        results.addView(txt("ابحث عن أصدقائك باستخدام اسم المستخدم.", 13f, C.muted).apply { setPadding(dp(8), dp(12), dp(8), dp(12)) })
     }
 
     private fun openGroupChat(groupId: String, groupName: String, rememberCurrent: Boolean = true) {
@@ -8486,7 +8492,7 @@ class MainActivity : Activity() {
             Triple("ic_friends", tr("الأصدقاء"), 2),
             Triple("ic_store", tr("المجموعات"), 3),
             Triple("ic_watch", tr("الفيديوهات"), 4),
-            Triple("ic_profile", tr("حسابي"), 5)
+            Triple("ic_profile", tr("الملف الشخصي"), 5)
         )
         items.forEach { (iconName, label, index) ->
             val item = LinearLayout(this).apply {
