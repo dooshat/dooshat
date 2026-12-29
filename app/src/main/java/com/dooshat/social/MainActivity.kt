@@ -646,6 +646,7 @@ class MainActivity : Activity() {
                 updateProgressLabel?.text = "التحديث اجتاز الفحص وجاهز للتثبيت"
                 updateProgressHost?.visibility = View.VISIBLE
             } else if (prefs.getLong("download_id", -1L) >= 0L) {
+                showUpdateProgressPanel(0, false, 0L, prefs.getLong("expected_size", 0L))
                 updateProgressHost?.visibility = View.VISIBLE
                 startUpdateDownloadMonitor()
             } else {
@@ -1268,7 +1269,7 @@ class MainActivity : Activity() {
                     val buffer = ByteArray(64 * 1024)
                     while (true) { val n = input.read(buffer); if (n < 0) break; digest.update(buffer, 0, n) }
                 }
-                val actual = digest.digest().joinToString("") { "%02x".format(it) }
+                val actual = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
                 if (!actual.equals(expectedHash, ignoreCase = true)) throw IllegalStateException("فشل فحص SHA-256")
             }
             val info = packageManager.getPackageArchiveInfo(file.absolutePath, 0)
@@ -1300,6 +1301,31 @@ class MainActivity : Activity() {
         val version = prefs.getString("pending_update_version", "").orEmpty()
         val size = prefs.getLong("expected_size", 0L)
         val hash = prefs.getString("expected_sha256", "").orEmpty()
+        val id = prefs.getLong("download_id", -1L)
+        if (id >= 0L) {
+            try {
+                val manager = getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager
+                manager.query(android.app.DownloadManager.Query().setFilterById(id)).use { cursor ->
+                    if (cursor != null && cursor.moveToFirst()) {
+                        val status = cursor.getInt(cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS))
+                        if (status == android.app.DownloadManager.STATUS_PENDING || status == android.app.DownloadManager.STATUS_RUNNING || status == android.app.DownloadManager.STATUS_PAUSED) {
+                            showUpdateProgressPanel(0, false, 0L, size)
+                            updateProgressLabel?.text = "جاري استكمال طلب التنزيل الحالي — لن نبدأ من الصفر"
+                            updateRetryButton?.visibility = View.GONE
+                            startUpdateDownloadMonitor()
+                            return
+                        }
+                        if (status == android.app.DownloadManager.STATUS_SUCCESSFUL) {
+                            showUpdateProgressPanel(100, false, size, size)
+                            verifyCompletedUpdate(prefs)
+                            return
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("DOOSHAT_UPDATE", "Could not inspect existing download; starting a new request", e)
+            }
+        }
         downloadAndInstallUpdate(url, version, size, hash)
     }
 
