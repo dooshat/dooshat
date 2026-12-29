@@ -8673,7 +8673,7 @@ class MainActivity : Activity() {
                     "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
                 )
                 db.collection("posts").document(postId).collection("comments").add(data)
-                    .addOnSuccessListener { commentRef -> sendPostPushNotificationViaAppsScript(user, postId, "post_comment", commentRef.id); commentInput.setText(""); loadImagePostComments(postId, commentList); toast("تم إضافة تعليقك") }
+                    .addOnSuccessListener { commentRef -> sendPostPushNotificationViaAppsScript(user, postId, "post_comment", commentRef.id); playUiSound("comment"); commentInput.setText(""); loadImagePostComments(postId, commentList); toast("تم إضافة تعليقك") }
                     .addOnFailureListener { e -> toast(e.localizedMessage ?: "تعذر إضافة التعليق") }
             }.addOnFailureListener { toast("تعذر قراءة ملفك الشخصي") }
         }
