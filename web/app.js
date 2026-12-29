@@ -152,7 +152,7 @@ function extraPage(next){
   const p=panel();p.classList.add("people-search-panel");
   const heading=node("h2","البحث عن الأصدقاء"),searchRow=node("div"),input=node("input"),search=button("بحث",async()=>{
    const term=input.value.trim().replace(/^@/,"").toLowerCase();results.replaceChildren();if(!term)return;
-   try{const snap=await getDocs(query(collection(db,"users"),orderBy("username"),where("username",">=",term),where("username","<=",term+"\\uf8ff"),limit(30)));
+   try{const snap=await getDocs(query(collection(db,"users"),orderBy("username"),where("username",">=",term),where("username","<=",term+"\uf8ff"),limit(30)));
     for(const d of snap.docs){if(d.id===user.uid)continue;const v=d.data(),x=node("article"),line=node("div");line.className="people-result";
      if(v.photoData){const avatar=node("img");avatar.src="data:image/jpeg;base64,"+v.photoData;avatar.className="post-avatar";line.append(avatar);}
      const who=node("b",v.displayName||v.username||"مستخدم");line.append(who,button("عرض الملف",()=>viewPublicProfile(d.id,v)),button("مراسلة",()=>startChat(d.id)),button("طلب صداقة",async()=>{
@@ -375,7 +375,7 @@ async function openChat(id,chat){
  watch(query(collection(db,"chats",id,"messages"),orderBy("createdAt","asc"),limit(100)),docs=>{
   list.replaceChildren();for(const d of docs){const p=d.data();if(p.deletedFor?.includes(user.uid)&&!p.deleted)continue;
    const a=node("article",p.deleted?"تم حذف الرسالة":p.text||"");const m=p.deleted?null:messageMedia(p);if(m)a.append(m);a.append(node("small",labelTime(p.createdAt)));
-   if(!p.deleted){if(p.senderUid!==user.uid&&!p.readBy?.includes(user.uid))updateDoc(d.ref,{readBy:arrayUnion(user.uid)}).catch(fail);
+   if(!p.deleted){if(p.senderUid!==user.uid&&!p.readBy?.includes(user.uid))updateDoc(d.ref,{readBy:arrayUnion(user.uid)}).catch(()=>{});
     if(p.senderUid===user.uid)a.append(button("حذف لدى الجميع",async()=>{
      if(!confirm("حذف الرسالة لدى الجميع؟"))return;
      const changes={deleted:true,text:"",deletedFor:arrayUnion(user.uid)};
