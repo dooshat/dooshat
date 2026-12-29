@@ -4877,7 +4877,11 @@ class MainActivity : Activity() {
 
     private fun voiceRoomsScreen() {
         if (auth.currentUser == null) { loginScreen(); return }
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(12)); setBackgroundColor(C.bg) }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            setBackgroundColor(C.bg)
+        }
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         header.addView(iconImage("ic_voice_room", 30, C.blue), LinearLayout.LayoutParams(dp(42), dp(42)))
         val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -4886,11 +4890,24 @@ class MainActivity : Activity() {
         header.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(topIcon("✕") { home() })
         root.addView(header)
-        val hero = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(18), dp(16), dp(18)); background = GradientDrawable().apply { cornerRadius = dp(22).toFloat(); colors = intArrayOf(0xFF173A59.toInt(), 0xFF245A7C.toInt()); orientation = GradientDrawable.Orientation.TL_BR } }
+
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(18), dp(16), dp(18))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(22).toFloat()
+                colors = intArrayOf(0xFF173A59.toInt(), 0xFF245A7C.toInt())
+                orientation = GradientDrawable.Orientation.TL_BR
+            }
+        }
         hero.addView(txt("مساحتك الصوتية", 22f, Color.WHITE, true))
         hero.addView(txt("اجتمع مع الأصدقاء أو افتح غرفة خاصة بدعوة.", 13f, 0xFFD5E7F4.toInt()))
         root.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12); bottomMargin = dp(12) })
-        val name = EditText(this).apply { hint = "اسم الغرفة"; setSingleLine(true); setTextColor(C.white); setHintTextColor(C.muted); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), 0, dp(12), 0) }
+
+        val name = EditText(this).apply {
+            hint = "اسم الغرفة"; setSingleLine(true); setTextColor(C.white); setHintTextColor(C.muted)
+            background = shape(C.panel, 0xFFD6EEE0.toInt(), 1); setPadding(dp(12), 0, dp(12), 0)
+        }
         root.addView(name, LinearLayout.LayoutParams(-1, dp(48)))
         val cap = Spinner(this)
         cap.adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("شخصان", "5 أشخاص", "10 أشخاص"))
@@ -4902,30 +4919,71 @@ class MainActivity : Activity() {
             if (roomName.length < 3) { toast("اكتب اسم الغرفة"); return@action }
             val size = listOf(2, 5, 10)[cap.selectedItemPosition]
             val code = if (privateRoom.isChecked) (100000..999999).random().toString() else ""
-            val data = hashMapOf<String, Any>("ownerUid" to auth.currentUser!!.uid, "name" to roomName, "visibility" to if (privateRoom.isChecked) "private" else "public", "status" to "open", "maxParticipants" to size, "inviteCode" to code, "participantCount" to 0, "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp())
-            db.collection("studyRooms").add(data).addOnSuccessListener { doc ->
-                if (code.isNotEmpty()) android.app.AlertDialog.Builder(this).setTitle("كود الغرفة الخاصة").setMessage(code).setPositiveButton("تم", null).show()
+            val uid = auth.currentUser!!.uid
+            val invited = if (privateRoom.isChecked) listOf(uid) else emptyList<String>()
+            val data = hashMapOf<String, Any>(
+                "schemaVersion" to 1,
+                "ownerUid" to uid,
+                "name" to roomName,
+                "visibility" to if (privateRoom.isChecked) "private" else "public",
+                "status" to "open",
+                "invitedUids" to invited,
+                "maxParticipants" to size,
+                "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+                "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+            )
+            db.collection("studyRooms").add(data).addOnSuccessListener {
+                if (code.isNotEmpty()) android.app.AlertDialog.Builder(this)
+                    .setTitle("كود الغرفة الخاصة").setMessage("كود الدعوة: $code")
+                    .setPositiveButton("تم", null).show()
                 toast("تم إنشاء الغرفة")
-            }.addOnFailureListener { toast("تعذر إنشاء الغرفة") }
+            }.addOnFailureListener { e ->
+                toast("تعذر إنشاء الغرفة: ${e.localizedMessage ?: e.javaClass.simpleName}")
+            }
         }, LinearLayout.LayoutParams(-1, dp(48)))
+
         root.addView(txt("الغرف العامة", 17f, C.white, true).apply { setPadding(0, dp(18), 0, dp(8)) })
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
-        db.collection("studyRooms").whereEqualTo("visibility", "public").whereEqualTo("status", "open").addSnapshotListener(this) { snap, error ->
+        var lastRoomError: String? = null
+        fun renderRooms(snap: com.google.firebase.firestore.QuerySnapshot?, error: Exception?) {
             list.removeAllViews()
-            if (error != null) { list.addView(txt("تعذر تحميل الغرف.", 13f, C.muted)); return@addSnapshotListener }
+            if (error != null) {
+                lastRoomError = error.localizedMessage ?: error.javaClass.simpleName
+                list.addView(txt("تعذر تحميل الغرف. اسحب لأسفل لإعادة المحاولة.", 13f, C.muted))
+                list.addView(txt("تفاصيل الاتصال: ${error.localizedMessage ?: error.javaClass.simpleName}", 11f, C.muted))
+                return
+            }
+            lastRoomError = null
             val rooms = snap?.documents.orEmpty()
             if (rooms.isEmpty()) list.addView(txt("لا توجد غرف عامة الآن. أنشئ أول غرفة.", 13f, C.muted))
             rooms.forEach { room ->
-                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(12), dp(12), dp(12)); background = shape(C.panel, 0xFFD6EEE0.toInt(), 1) }
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(12), dp(12), dp(12), dp(12))
+                    background = shape(C.panel, 0xFFD6EEE0.toInt(), 1)
+                }
                 row.addView(iconImage("ic_voice_room", 24, C.blue), LinearLayout.LayoutParams(dp(42), dp(42)))
                 val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                 info.addView(txt(room.getString("name") ?: "غرفة صوتية", 14f, C.white, true))
-                info.addView(txt("حتى " + (room.getLong("maxParticipants") ?: 5) + " مشاركين", 11f, C.muted))
+                info.addView(txt("حتى " + (room.getLong("maxParticipants") ?: 4) + " مشاركين", 11f, C.muted))
                 row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
                 list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
             }
         }
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(list) }
+        root.addView(pullToRefresh(scroll) {
+            db.collection(StudyRoomProtocol.ROOMS)
+                .whereEqualTo("visibility", StudyRoomProtocol.VISIBILITY_PUBLIC)
+                .whereEqualTo("status", StudyRoomProtocol.ROOM_OPEN)
+                .get()
+                .addOnSuccessListener { snap -> renderRooms(snap, null); toast("تم تحديث الغرف") }
+                .addOnFailureListener { e -> renderRooms(null, e); toast("فشل تحديث الغرف") }
+        }, LinearLayout.LayoutParams(-1, 0, 1f))
+        db.collection(StudyRoomProtocol.ROOMS)
+            .whereEqualTo("visibility", StudyRoomProtocol.VISIBILITY_PUBLIC)
+            .whereEqualTo("status", StudyRoomProtocol.ROOM_OPEN)
+            .addSnapshotListener(this) { snap, error -> renderRooms(snap, error) }
         showScreen(root)
     }
     private fun createGroupScreen(currentUid: String) {
@@ -9693,25 +9751,38 @@ private class PullRefreshContainer(
         super.dispatchDraw(canvas)
         if (pull <= 0f) return
         val cx = width / 2f
-        val cy = (18f * density + pull * 0.42f).coerceAtMost(82f * density)
-        val radius = 9f * density
+        val cy = (20f * density + pull * 0.40f).coerceAtMost(84f * density)
+        val radius = 11f * density
         val progress = (pull / trigger).coerceIn(0f, 1f)
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 2.6f * density
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeWidth = 2.8f * density
+        paint.alpha = 48
+        canvas.drawCircle(cx, cy, radius, paint)
+        paint.alpha = 255
+        val sweep = 300f * progress
+        val start = -90f
         canvas.drawArc(cx - radius, cy - radius, cx + radius, cy + radius,
-            -90f, 70f + 285f * progress, false, paint)
-        paint.style = Paint.Style.FILL
-        val angle = Math.toRadians((-90.0 + 70.0 + 285.0 * progress))
-        val ax = cx + kotlin.math.cos(angle).toFloat() * radius
-        val ay = cy + kotlin.math.sin(angle).toFloat() * radius
+            start, sweep, false, paint)
+        val angle = Math.toRadians((start + sweep).toDouble())
+        val tipX = cx + kotlin.math.cos(angle).toFloat() * radius
+        val tipY = cy + kotlin.math.sin(angle).toFloat() * radius
+        // Tangent-aligned arrowhead: the tip follows the arc and both wings sit
+        // behind it, keeping the arrow visually joined to the circular stroke.
+        val tx = -kotlin.math.sin(angle).toFloat()
+        val ty = kotlin.math.cos(angle).toFloat()
+        val nx = kotlin.math.cos(angle).toFloat()
+        val ny = kotlin.math.sin(angle).toFloat()
+        val back = 6.2f * density
+        val wing = 3.8f * density
         val path = android.graphics.Path().apply {
-            moveTo(ax, ay)
-            lineTo(ax - 5f * density, ay - 1f * density)
-            lineTo(ax - 1f * density, ay - 5f * density)
+            moveTo(tipX, tipY)
+            lineTo(tipX - tx * back + nx * wing, tipY - ty * back + ny * wing)
+            lineTo(tipX - tx * back - nx * wing, tipY - ty * back - ny * wing)
             close()
         }
+        paint.style = Paint.Style.FILL
         canvas.drawPath(path, paint)
-        if (progress < 0.12f) canvas.drawCircle(cx, cy, 2.5f * density, paint)
     }
 }
 
