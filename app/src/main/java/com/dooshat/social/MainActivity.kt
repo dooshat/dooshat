@@ -2775,7 +2775,9 @@ class MainActivity : Activity() {
         frame.addView(shade, FrameLayout.LayoutParams(-1, -1))
         drawer = settingsDrawer().apply { translationX = -dp(310).toFloat() }
         frame.addView(drawer, FrameLayout.LayoutParams(dp(300), -1, Gravity.LEFT))
-        showScreen(frame, false)
+        // Main-section navigation is immediate; only a finger swipe animates the page.
+        setContentView(frame)
+        frame.post { applyBrandAccent(frame) }
     }
 
     private fun home() {
@@ -2954,7 +2956,9 @@ class MainActivity : Activity() {
         drawer.translationX = -dp(310).toFloat()
         root.addView(drawer, FrameLayout.LayoutParams(dp(300), -1, Gravity.LEFT))
         updateDrawerOpener = { root.performDrawerSwipe(true) }
-        showScreen(root)
+        // Avoid the old automatic right-to-left transition when the Home tab is tapped.
+        setContentView(root)
+        root.post { applyBrandAccent(root) }
         startPresence()
     }
 
@@ -9211,7 +9215,7 @@ private class ZoomablePostImageView(context: android.content.Context) : ImageVie
 }
 
 
-// Edge-only navigation: right edge changes pages; left edge controls the drawer.
+// Finger-controlled horizontal navigation; vertical scrolling and pull-to-refresh keep priority.
 private class SwipeFrameLayout(
     context: android.content.Context,
     private val pageIndex: Int,
@@ -9227,8 +9231,6 @@ private class SwipeFrameLayout(
     private var drawerIsOpen = false
 
     init {
-        // A lightweight neighboring-page preview sits underneath the current page.
-        // As the page follows the finger, the next/previous section is revealed live.
         val previewStrip = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(if (C.darkMode) 0xFF101B26.toInt() else 0xFFE9EFF5.toInt())
@@ -9288,13 +9290,15 @@ private class SwipeFrameLayout(
                 downY = event.y
                 tracking = false
                 drawerEdge = downX <= dp(30)
-                pageEdge = downX >= width - dp(30) && (pageIndex < 5 || pageIndex > 0)
+                // The left edge remains reserved for the drawer; page swipes work from the rest of the screen.
+                pageEdge = !drawerEdge && pageIndex in 0..5
                 return false
             }
             MotionEvent.ACTION_MOVE -> {
                 val dx = event.x - downX
                 val dy = event.y - downY
-                if (!tracking && kotlin.math.abs(dx) > dp(18) && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.55f) {
+                if (!tracking && kotlin.math.abs(dx) > dp(16) &&
+                    kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.35f) {
                     val validDrawer = drawerEdge && if (drawerIsOpen) dx < 0 else dx > 0
                     val validPage = pageEdge && ((dx < 0 && pageIndex < 5) || (dx > 0 && pageIndex > 0))
                     if (validDrawer || validPage) {
@@ -9320,13 +9324,13 @@ private class SwipeFrameLayout(
                 if (tracking) {
                     val dx = event.x - downX
                     if (drawerEdge) {
-                        // Drawer is controlled only by a gesture beginning at the physical left edge.
                         val amount = if (drawerIsOpen) dx.coerceAtMost(0f) else dx.coerceAtLeast(0f)
                         draggingChild?.translationX = 0f
                         val drawer = getChildAt(3)
-                        if (drawer != null) drawer.translationX = -dp(310).toFloat() + amount.coerceIn(0f, dp(310).toFloat())
+                        if (drawer != null) drawer.translationX =
+                            -dp(310).toFloat() + amount.coerceIn(0f, dp(310).toFloat())
                     } else if (pageEdge) {
-                        // Move the page content only; never translate the outer root (prevents whole-screen jitter).
+                        // The visible page follows the finger continuously, revealing the neighboring preview beneath it.
                         draggingChild?.translationX = dx.coerceIn(-width.toFloat(), width.toFloat())
                     }
                 }
@@ -9341,8 +9345,9 @@ private class SwipeFrameLayout(
                     } else if (pageEdge) {
                         val commit = kotlin.math.abs(dx) > width * .22f
                         val child = draggingChild
-                        child?.animate()?.translationX(if (commit) if (dx < 0) -width.toFloat() else width.toFloat() else 0f)
-                            ?.setDuration(if (commit) 170L else 190L)
+                        child?.animate()?.translationX(
+                            if (commit) if (dx < 0) -width.toFloat() else width.toFloat() else 0f
+                        )?.setDuration(if (commit) 170L else 190L)
                             ?.setInterpolator(android.view.animation.DecelerateInterpolator(1.4f))
                             ?.withEndAction {
                                 child.translationX = 0f
@@ -9373,6 +9378,7 @@ private class SwipeFrameLayout(
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 }
+
 
 private class OrbitLogoView(activity: Activity) : FrameLayout(activity) {
     init {
@@ -9465,6 +9471,7 @@ private class PullRefreshContainer(
     }
     private val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
     private val trigger = 76f * density
+    private var downX = 0f
     private var downY = 0f
     private var pull = 0f
     private var dragging = false
@@ -9480,12 +9487,13 @@ private class PullRefreshContainer(
     override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                downX = event.x
                 downY = event.y
                 dragging = false
             }
             MotionEvent.ACTION_MOVE -> {
                 val distance = event.y - downY
-                if (!refreshing && scroll.scrollY <= 0 && distance > slop && distance > kotlin.math.abs(event.x - (event.getX(0)))) {
+                if (!refreshing && scroll.scrollY <= 0 && distance > slop && distance > kotlin.math.abs(event.x - downX) * 1.35f) {
                     dragging = true
                     parent?.requestDisallowInterceptTouchEvent(true)
                     return true
