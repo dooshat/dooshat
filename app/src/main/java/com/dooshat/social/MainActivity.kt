@@ -553,6 +553,19 @@ class MainActivity : Activity() {
         handler.postDelayed({
             when (type) {
                 "message" -> if (senderUid.isNotBlank()) openChat(senderUid) else notificationsScreen()
+                "app_update" -> {
+                    updateProgressHost?.visibility = View.VISIBLE
+                    val prefs = getSharedPreferences("dooshat_update", MODE_PRIVATE)
+                    val version = prefs.getString("pending_update_version", "").orEmpty()
+                    if (version.isNotBlank()) {
+                        android.app.AlertDialog.Builder(this)
+                            .setTitle("تحديث DOOSHAT جاهز")
+                            .setMessage("تم تنزيل الإصدار $version. هل تريد فتح شاشة التثبيت الآن؟")
+                            .setNegativeButton("لاحقًا", null)
+                            .setPositiveButton("تثبيت") { _, _ -> continueInstallUpdate() }
+                            .show()
+                    }
+                }
                 else -> notificationsScreen()
             }
         }, 350L)
@@ -601,9 +614,10 @@ class MainActivity : Activity() {
                 pendingUpdateFile = savedUpdate
             }
             if (pendingUpdateFile?.exists() == true && (pendingUpdateFile?.length() ?: 0L) > 100000) {
-                showUpdateProgressPanel(100, true)
-                updateProgressLabel?.text = "اكتمل التحميل — جاري فتح التثبيت"
-                launchUpdateInstallWhenReady()
+                showUpdateProgressPanel(100, true, pendingUpdateFile?.length() ?: 0L, pendingUpdateFile?.length() ?: 0L)
+                updateProgressLabel?.text = "التحديث جاهز — اضغط تثبيت عندما تكون مستعدًا"
+                updateProgressHost?.visibility = View.VISIBLE
+                showUpdateReadyNotification(pendingVersion)
             }
         }
     }
@@ -888,12 +902,62 @@ class MainActivity : Activity() {
                 }
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
-                    showModernUpdateDialog(current, tag, apkUrl!!)
+                    val target = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "dooshat-update.apk")
+                    val prefs = getSharedPreferences("dooshat_update", MODE_PRIVATE)
+                    val alreadyDownloaded = prefs.getString("pending_update_version", null) == tag &&
+                        target.exists() && target.length() > 100000
+                    if (alreadyDownloaded) {
+                        pendingUpdateFile = target
+                        showUpdateProgressPanel(100, true, target.length(), target.length())
+                        updateProgressLabel?.text = "التحديث جاهز — اضغط تثبيت عندما تكون مستعدًا"
+                        showUpdateReadyNotification(tag)
+                    } else {
+                        downloadAndInstallUpdate(apkUrl!!, tag)
+                    }
                 }
             } catch (_: Exception) {
                 if (manualCheck) runOnUiThread { if (!isFinishing && !isDestroyed) toast("تعذر التحقق من التحديث. حاول مرة أخرى") }
             }
         }
+    }
+
+    private fun showUpdateReadyNotification(targetVersion: String) {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) return
+        val channelId = "dooshat_update_ready_v1"
+        val manager = getSystemService(android.app.NotificationManager::class.java)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
+            manager.getNotificationChannel(channelId) == null) {
+            manager.createNotificationChannel(android.app.NotificationChannel(
+                channelId, "تحديثات DOOSHAT", android.app.NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "تنبيه عند اكتمال تنزيل تحديث التطبيق"
+                enableVibration(true)
+                setSound(android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION),
+                    android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION).build())
+            })
+        }
+        val open = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra("notification_type", "app_update")
+        }
+        val id = 91090
+        val pending = PendingIntent.getActivity(
+            this, id, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = androidx.core.app.NotificationCompat.Builder(this, channelId)
+            .setSmallIcon(R.drawable.ic_notifications)
+            .setContentTitle("تحديث DOOSHAT جاهز")
+            .setContentText("الإصدار $targetVersion تم تنزيله. افتح التطبيق واضغط تثبيت.")
+            .setStyle(androidx.core.app.NotificationCompat.BigTextStyle()
+                .bigText("الإصدار $targetVersion تم تنزيله. افتح التطبيق واضغط تثبيت لإكمال التحديث."))
+            .setPriority(androidx.core.app.NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(pending)
+            .build()
+        try { androidx.core.app.NotificationManagerCompat.from(this).notify(id, notification) }
+        catch (error: SecurityException) { android.util.Log.e("DOOSHAT_UPDATE", "Could not show update-ready notification", error) }
     }
 
     private fun showModernUpdateDialog(current: String, latest: String, apkUrl: String) {
@@ -1087,11 +1151,11 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     showUpdateProgressPanel(100, true, downloaded, total)
-                    updateProgressLabel?.text = "اكتمل التحميل (${formatUpdateSize(downloaded)}) — جاري فتح التثبيت"
+                    updateProgressLabel?.text = "التحديث جاهز (${formatUpdateSize(downloaded)}) — اضغط تثبيت عندما تكون مستعدًا"
                     updatePermissionSettingsOpened = false
                     updateInstallerLaunched = false
-                    toast("اكتمل تحميل التحديث، جاري فتح شاشة التثبيت")
-                    launchUpdateInstallWhenReady()
+                    showUpdateReadyNotification(targetVersion)
+                    toast("تم تحميل تحديث DOOSHAT في الخلفية. هتلاقي إشعار على الهاتف")
                 }
             } catch (e: Exception) {
                 runOnUiThread {
