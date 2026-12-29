@@ -2793,6 +2793,8 @@ class MainActivity : Activity() {
         val targetIndex = index.coerceIn(0, 5)
         mainPageCache[targetIndex]?.let { cached ->
             (cached.parent as? ViewGroup)?.removeView(cached)
+            cached.findViewWithTag<View>("dooshat_bottom_navigation")?.visibility = View.VISIBLE
+            cached.findViewWithTag<View>("dooshat_bottom_navigation")?.translationX = 0f
             setContentView(cached)
             cached.post { applyBrandAccent(cached) }
             return
@@ -4985,7 +4987,7 @@ class MainActivity : Activity() {
             .whereEqualTo("visibility", StudyRoomProtocol.VISIBILITY_PUBLIC)
             .whereEqualTo("status", StudyRoomProtocol.ROOM_OPEN)
             .addSnapshotListener(this) { snap, error -> renderRooms(snap, error) }
-        showScreen(root)
+        showMainSection(root, 3)
     }
     private fun createGroupScreen(currentUid: String) {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(16)); setBackgroundColor(C.bg) }
@@ -8884,6 +8886,7 @@ class MainActivity : Activity() {
 
     private fun bottomBar(activeIndex: Int = 0): View {
         val bar = LinearLayout(this).apply {
+            tag = "dooshat_bottom_navigation"
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(if (C.darkMode) 0xFF17212B.toInt() else Color.WHITE)
             elevation = dp(9).toFloat()
@@ -8914,7 +8917,7 @@ class MainActivity : Activity() {
                         0 -> { screenStack.clear(); home() }
                         1 -> privateMessagesScreen()
                         2 -> friendsScreen()
-                        3 -> auth.currentUser?.uid?.let { createGroupScreen(it) } ?: loginScreen()
+                        3 -> voiceRoomsScreen()
                         4 -> auth.currentUser?.uid?.let { profileScreen(it) } ?: loginScreen()
                         5 -> watchDiscoverScreen()
                     }
@@ -9529,6 +9532,8 @@ private class SwipeFrameLayout(
                         // No fake preview layer: the live page follows the finger without revealing a placeholder.
                         val travel = dx.coerceIn(-width.toFloat(), width.toFloat())
                         draggingChild?.translationX = travel
+                        draggingChild?.findViewWithTag<View>("dooshat_bottom_navigation")?.translationX = -travel
+                        neighborChild?.findViewWithTag<View>("dooshat_bottom_navigation")?.visibility = View.INVISIBLE
                         neighborChild?.translationX = (if (neighborDirection > 0) width.toFloat() else -width.toFloat()) + travel
                     }
                 }
@@ -9546,7 +9551,11 @@ private class SwipeFrameLayout(
                         val child = draggingChild
                         val target = if (commit) if (dx < 0) -width.toFloat() else width.toFloat() else 0f
                         val neighbor = neighborChild
+                        val nav = child?.findViewWithTag<View>("dooshat_bottom_navigation")
                         child?.animate()?.translationX(target)?.setDuration(if (commit) 150L else 170L)
+                            ?.setInterpolator(android.view.animation.DecelerateInterpolator(1.2f))?.start()
+                        nav?.animate()?.translationX(if (commit) -target else 0f)
+                            ?.setDuration(if (commit) 150L else 170L)
                             ?.setInterpolator(android.view.animation.DecelerateInterpolator(1.2f))?.start()
                         neighbor?.animate()?.translationX(
                             if (commit) 0f else if (neighborDirection > 0) width.toFloat() else -width.toFloat()
@@ -9569,6 +9578,8 @@ private class SwipeFrameLayout(
             }
             MotionEvent.ACTION_CANCEL -> {
                 draggingChild?.animate()?.translationX(0f)?.setDuration(140L)?.start()
+                draggingChild?.findViewWithTag<View>("dooshat_bottom_navigation")?.animate()
+                    ?.translationX(0f)?.setDuration(140L)?.start()
                 neighborChild?.animate()?.translationX(
                     if (neighborDirection > 0) width.toFloat() else -width.toFloat()
                 )?.setDuration(140L)?.withEndAction {
