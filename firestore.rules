@@ -16,6 +16,11 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active == true;
     }
 
+    function isSuperAdmin() {
+      return isAdmin()
+        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'super_admin';
+    }
+
     // ملفات المستخدمين
     match /users/{userId} {
       allow read: if request.auth != null
@@ -72,7 +77,7 @@ service cloud.firestore {
         && request.resource.data.accountStatus in ['active', 'suspended']
         && request.resource.data.accountStatusUpdatedBy == request.auth.uid;
       // Only an authenticated Super Admin may grant or revoke the public verification badge.
-      allow update: if isAdmin()
+      allow update: if isSuperAdmin()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'isVerified', 'verificationUpdatedAt', 'verificationUpdatedBy'
         ])
