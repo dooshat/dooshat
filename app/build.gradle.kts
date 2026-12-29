@@ -14,8 +14,8 @@ android {
         targetSdk = 35
         // Release tag is kept in sync with .github/workflows/android.yml.
         // Ensure the 1.10.89 APK is published by the matching workflow release configuration.
-        versionCode = 189
-        versionName = "1.10.89"
+        versionCode = 190
+        versionName = "1.10.90"
     }
 
     signingConfigs {
