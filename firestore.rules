@@ -991,6 +991,7 @@ service cloud.firestore {
             'uid','sessionId','platform','displayName','photoUrl','micEnabled',
             'cameraEnabled','screenSharing','speaking','pingMs','joinedAt','lastSeenAt','state'
           ])
+          && sessionId == request.auth.uid
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.sessionId is string
           && request.resource.data.sessionId.size() >= 16
