@@ -37,6 +37,7 @@ internal class AudioRoomManager(
     private var speakingSampleId = 0
     private var speechAboveSince = 0L
     private var speechBelowSince = 0L
+    private var smoothedSpeechLevel = 0.0
     private var lastPingMs: Int? = null
     private var lastPingUpdateAt = 0L
     private var iceServers: List<PeerConnection.IceServer> = listOf(
@@ -81,17 +82,18 @@ internal class AudioRoomManager(
                             }
                         }
                     }
+                    // Smooth WebRTC's microphone level and use separate on/off thresholds.
+                    // The longer release hold bridges normal pauses between spoken words.
+                    smoothedSpeechLevel = (smoothedSpeechLevel * 0.62) + (level * 0.38)
                     val now = android.os.SystemClock.elapsedRealtime()
-                    // Hysteresis + minimum hold times prevent the ring from flickering
-                    // between syllables or on quiet pauses in normal speech.
-                    if (level >= 0.025) {
+                    if (smoothedSpeechLevel >= 0.018) {
                         speechBelowSince = 0L
                         if (speechAboveSince == 0L) speechAboveSince = now
-                        if (!lastSpeaking && now - speechAboveSince >= 180L) setSpeakingState(true)
-                    } else if (level <= 0.012) {
+                        if (!lastSpeaking && now - speechAboveSince >= 150L) setSpeakingState(true)
+                    } else if (smoothedSpeechLevel <= 0.008) {
                         speechAboveSince = 0L
                         if (speechBelowSince == 0L) speechBelowSince = now
-                        if (lastSpeaking && now - speechBelowSince >= 420L) setSpeakingState(false)
+                        if (lastSpeaking && now - speechBelowSince >= 650L) setSpeakingState(false)
                     } else {
                         speechAboveSince = 0L
                         speechBelowSince = 0L
@@ -108,7 +110,9 @@ internal class AudioRoomManager(
                 }
             } else if (now - lastPingUpdateAt >= 900L) {
                 connected.pc.getStats { report ->
-                    if (released || sample != speakingSampleId) return@getStats
+                    // Ping stats are asynchronous; do not discard them just because
+                    // the next microphone sample has already been scheduled.
+                    if (released) return@getStats
                     val stats = report.statsMap.values
                     val selectedPairIds = stats.filter { it.type == "transport" }
                         .mapNotNull { it.members["selectedCandidatePairId"] as? String }.toSet()
@@ -448,6 +452,7 @@ internal class AudioRoomManager(
         if (value) {
             speechAboveSince = 0L
             speechBelowSince = 0L
+            smoothedSpeechLevel = 0.0
             if (lastSpeaking) {
                 lastSpeaking = false
                 onSpeaking(false)
