@@ -1,70 +1,217 @@
 import {
   collection, doc, getDocs, query, where, orderBy, limit, onSnapshot,
-  addDoc, setDoc, updateDoc, deleteDoc, serverTimestamp
+  addDoc, setDoc, updateDoc, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { createRoomSessionId, STUDY_ROOMS, PARTICIPANTS, ROOM_VISIBILITY, ROOM_STATUS, PARTICIPANT_STATE, PLATFORM, DEFAULT_ROOM_SESSION_CAP } from "./study-room-protocol.js";
+import {
+  createRoomSessionId, peerPairId, STUDY_ROOMS, PARTICIPANTS, PEERS,
+  ROOM_VISIBILITY, ROOM_STATUS, PARTICIPANT_STATE, PLATFORM, DEFAULT_ROOM_SESSION_CAP
+} from "./study-room-protocol.js";
+
+const ICE_SERVERS = [{ urls: "stun:stun.l.google.com:19302" }];
 
 export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) {
-  let active = null, stopParticipants = null, heartbeat = null;
+  let active = null;
   const el = (tag, text) => { const n=document.createElement(tag); if(text!=null)n.textContent=text; return n; };
   const btn = (text, fn) => { const b=el("button",text); b.type="button"; b.onclick=()=>Promise.resolve().then(fn).catch(report); return b; };
-  const stopSession = async () => {
-    if(heartbeat) clearInterval(heartbeat); heartbeat=null;
-    if(stopParticipants) stopParticipants(); stopParticipants=null;
-    if(active){ const old=active; active=null;
-      try { await updateDoc(doc(db,STUDY_ROOMS,old.roomId,PARTICIPANTS,old.sessionId),{state:PARTICIPANT_STATE.LEFT,lastSeenAt:serverTimestamp()}); } catch(e) { console.warn("Room session cleanup",e); }
-    }
-  };
-  async function join(roomId, roomData, root) {
-    await stopSession();
-    const u=getUser(), p=getProfile()||{};
-    if(!u) throw Error("سجّل الدخول أولًا.");
-    const sessionId=createRoomSessionId();
-    const session={uid:u.uid,sessionId,platform:PLATFORM.WEB,displayName:p.displayName||u.displayName||"عضو DOOSHAT",
-      photoUrl:p.photoUrl||u.photoURL||"",micEnabled:false,cameraEnabled:false,screenSharing:false,
-      speaking:false,pingMs:null,joinedAt:serverTimestamp(),lastSeenAt:serverTimestamp(),state:PARTICIPANT_STATE.JOINING};
-    const ref=doc(db,STUDY_ROOMS,roomId,PARTICIPANTS,sessionId);
-    await setDoc(ref,session);
-    active={roomId,sessionId};
-    root.replaceChildren(el("h2",roomData.name||"غرفة الدراسة"),el("p","تم تسجيل جلسة هذا المتصفح. الاتصال الصوتي الجماعي لم يُفعّل بعد."));
-    const roster=el("section");roster.className="panel";roster.append(el("h3","المشاركون"));root.append(roster);
-    stopParticipants=onSnapshot(collection(db,STUDY_ROOMS,roomId,PARTICIPANTS),snap=>{
-      roster.replaceChildren(el("h3","المشاركون"));
-      snap.docs.filter(d=>d.data().state!=="left").forEach(d=>{
-        const v=d.data(), row=el("p",(v.displayName||"عضو")+" — "+(v.platform==="android"?"أندرويد":"الويب")+(v.micEnabled?" · الميكروفون مفتوح":" · مكتوم"));
-        roster.append(row);
+
+  async function stopSession() {
+    const old=active; active=null;
+    if(!old)return;
+    if(old.heartbeat)clearInterval(old.heartbeat);
+    old.stops.forEach(stop=>{try{stop();}catch{}});
+    old.peers.forEach(p=>{try{p.pc.close();}catch{};p.audio?.remove();});
+    old.localStream?.getTracks().forEach(t=>t.stop());
+    try{
+      await updateDoc(doc(db,STUDY_ROOMS,old.roomId,PARTICIPANTS,old.uid),{
+        state:PARTICIPANT_STATE.LEFT,micEnabled:false,speaking:false,lastSeenAt:serverTimestamp()
+      });
+    }catch(e){console.warn("Room session cleanup",e);}
+  }
+
+  function startPeer(room, remote) {
+    if(!active || active.peers.has(remote.uid) || remote.uid===active.uid)return;
+    const state={
+      uid:remote.uid,sessionId:remote.sessionId,pairId:peerPairId(active.sessionId,remote.sessionId),
+      pc:new RTCPeerConnection({iceServers:ICE_SERVERS}),docReady:false,remoteSet:false,
+      pendingLocal:[],pendingRemote:[],seen:new Set(),stops:[],audio:null,offerer:active.sessionId<remote.sessionId,
+      offerApplied:false,answerApplied:false
+    };
+    active.peers.set(remote.uid,state);
+    const peerRef=doc(db,STUDY_ROOMS,active.roomId,PEERS,state.pairId);
+    state.pc.onicecandidate=e=>{
+      if(!e.candidate)return;
+      const candidate=e.candidate.toJSON();
+      const item={uid:active.uid,sessionId:active.sessionId,candidate:candidate.candidate||"",
+        sdpMid:candidate.sdpMid||"0",sdpMLineIndex:Number(candidate.sdpMLineIndex??0)};
+      if(state.docReady)writeCandidate(state,item);else state.pendingLocal.push(item);
+    };
+    state.pc.ontrack=e=>{
+      if(!state.audio){state.audio=el("audio");state.audio.autoplay=true;state.audio.playsInline=true;state.audio.className="room-remote-audio";active.audioBox.append(state.audio);}
+      const stream=e.streams?.[0];
+      if(stream)state.audio.srcObject=stream;
+      else {const streamFallback=new MediaStream([e.track]);state.audio.srcObject=streamFallback;}
+      state.audio.muted=active.speakerMuted;
+      state.audio.play().catch(()=>setStatus("اضغط على زر السماعة للسماح بتشغيل الصوت."));
+    };
+    active.localStream.getTracks().forEach(track=>state.pc.addTrack(track,active.localStream));
+    const stopDoc=onSnapshot(peerRef,snap=>{
+      if(!active || !active.peers.has(remote.uid))return;
+      if(!snap.exists()){
+        if(state.offerer && !state.docReady)makeOffer(state,peerRef);
+        return;
+      }
+      const data=snap.data();state.docReady=true;
+      flushLocal(state);
+      if(!state.offerer && data.offerSdp && !state.offerApplied){
+        state.offerApplied=true;
+        state.pc.setRemoteDescription({type:"offer",sdp:data.offerSdp}).then(async()=>{
+          state.remoteSet=true;flushRemote(state);
+          const answer=await state.pc.createAnswer();
+          await state.pc.setLocalDescription(answer);
+          await updateDoc(peerRef,{answerSdp:answer.sdp,updatedAt:serverTimestamp()});
+          flushLocal(state);
+        }).catch(()=>setStatus("تعذر استقبال اتصال أحد المشاركين."));
+      }else if(state.offerer && data.answerSdp && !state.answerApplied){
+        state.answerApplied=true;
+        state.pc.setRemoteDescription({type:"answer",sdp:data.answerSdp})
+          .then(()=>{state.remoteSet=true;flushRemote(state);})
+          .catch(()=>setStatus("تعذر إكمال الاتصال الصوتي."));
+      }
+    },report);
+    state.stops.push(stopDoc);
+    const candidateName=state.offerer?"calleeCandidates":"callerCandidates";
+    const stopCandidates=onSnapshot(collection(peerRef,candidateName),snap=>{
+      snap.docChanges().forEach(change=>{
+        if(change.type!=="added"||state.seen.has(change.doc.id))return;
+        state.seen.add(change.doc.id);
+        const d=change.doc.data();
+        const candidate=new RTCIceCandidate({candidate:d.candidate,sdpMid:d.sdpMid||"0",sdpMLineIndex:Number(d.sdpMLineIndex||0)});
+        if(state.remoteSet)state.pc.addIceCandidate(candidate).catch(()=>{});
+        else state.pendingRemote.push(candidate);
       });
     },report);
-    heartbeat=setInterval(()=>updateDoc(ref,{lastSeenAt:serverTimestamp()}).catch(report),25000);
-    root.append(btn("مغادرة الغرفة",async()=>{await stopSession();render(root);}));
+    state.stops.push(stopCandidates);
+    state.pc.oniceconnectionstatechange=()=>{
+      if(state.pc.iceConnectionState==="failed")setStatus("الاتصال تعذّر بسبب الشبكة. جرّب شبكة مختلفة.");
+      else if(state.pc.iceConnectionState==="connected"||state.pc.iceConnectionState==="completed")setStatus("الصوت متصل.");
+    };
+    if(state.offerer && !state.docReady)makeOffer(state,peerRef);
   }
-  async function create(root, name, visibility) {
-    const u=getUser(); if(!u) throw Error("سجّل الدخول أولًا.");
-    const clean=name.trim(); if(clean.length<3||clean.length>60) throw Error("اسم الغرفة يجب أن يكون من 3 إلى 60 حرفًا.");
+
+  async function makeOffer(state,peerRef){
+    try{
+      if(state.docReady||!active)return;
+      const offer=await state.pc.createOffer();
+      await state.pc.setLocalDescription(offer);
+      await setDoc(peerRef,{
+        offerSessionId:active.sessionId,answerSessionId:state.sessionId,
+        offerUid:active.uid,answerUid:state.uid,offerSdp:offer.sdp,
+        createdAt:serverTimestamp(),updatedAt:serverTimestamp()
+      });
+      state.docReady=true;flushLocal(state);
+    }catch(e){setStatus("تعذر بدء الاتصال الصوتي مع أحد المشاركين.");console.warn(e);}
+  }
+  function writeCandidate(state,item){
+    const name=state.offerer?"callerCandidates":"calleeCandidates";
+    addDoc(collection(db,STUDY_ROOMS,active.roomId,PEERS,state.pairId,name),item).catch(report);
+  }
+  function flushLocal(state){if(!state.docReady||!active)return;state.pendingLocal.splice(0).forEach(x=>writeCandidate(state,x));}
+  function flushRemote(state){if(!state.remoteSet)return;state.pendingRemote.splice(0).forEach(x=>state.pc.addIceCandidate(x).catch(()=>{}));}
+  function setStatus(value){if(active?.status)active.status.textContent=value;}
+
+  async function join(roomId,roomData,root){
+    await stopSession();
+    const u=getUser(),p=getProfile()||{};
+    if(!u)throw Error("سجّل الدخول أولًا.");
+    if(!navigator.mediaDevices?.getUserMedia)throw Error("المتصفح لا يدعم الميكروفون أو يحتاج اتصالًا آمنًا.");
+    const localStream=await navigator.mediaDevices.getUserMedia({audio:true,video:false});
+    localStream.getAudioTracks().forEach(t=>t.enabled=false);
+    const sessionId=createRoomSessionId();
+    const session={
+      uid:u.uid,sessionId,platform:PLATFORM.WEB,displayName:p.displayName||u.displayName||"عضو DOOSHAT",
+      photoUrl:p.photoUrl||u.photoURL||"",micEnabled:false,cameraEnabled:false,screenSharing:false,
+      speaking:false,pingMs:null,joinedAt:serverTimestamp(),lastSeenAt:serverTimestamp(),state:PARTICIPANT_STATE.JOINING
+    };
+    const ref=doc(db,STUDY_ROOMS,roomId,PARTICIPANTS,u.uid);
+    try{await setDoc(ref,session);}catch(e){localStream.getTracks().forEach(t=>t.stop());throw e;}
+    const status=el("p","تم دخول الغرفة — الميكروفون مكتوم.");
+    const roster=el("section");roster.className="panel room-roster";
+    const audioBox=el("div");audioBox.className="room-audio-box";
+    const controls=el("div");controls.className="room-controls";
+    let micOn=false,speakerMuted=false;
+    const mic=btn("🎙 فتح الميكروفون",async()=>{
+      micOn=!micOn;localStream.getAudioTracks().forEach(t=>t.enabled=micOn);
+      mic.textContent=micOn?"🎙 كتم الميكروفون":"🎙 فتح الميكروفون";
+      await updateDoc(ref,{micEnabled:micOn,lastSeenAt:serverTimestamp()});
+      setStatus(micOn?"الميكروفون مفتوح.":"الميكروفون مكتوم.");
+    });
+    const speaker=btn("🔊 كتم السماعة",()=>{
+      speakerMuted=!speakerMuted;
+      active.speakerMuted=speakerMuted;
+      active.peers.forEach(peer=>{if(peer.audio)peer.audio.muted=speakerMuted;});
+      speaker.textContent=speakerMuted?"🔈 تشغيل السماعة":"🔊 كتم السماعة";
+    });
+    const leave=btn("مغادرة الغرفة",async()=>{await stopSession();await render(root);});
+    controls.append(mic,speaker,leave);
+    root.replaceChildren(el("h2",roomData.name||"غرفة DOOSHAT"),status,controls,roster,audioBox);
+    active={uid:u.uid,roomId,sessionId,localStream,peers:new Map(),stops:[],heartbeat:null,status,audioBox,speakerMuted:false};
+    const stopRoster=onSnapshot(collection(db,STUDY_ROOMS,roomId,PARTICIPANTS),snap=>{
+      if(!active||active.roomId!==roomId)return;
+      const members=snap.docs.map(d=>d.data()).filter(v=>v.state!=="left");
+      roster.replaceChildren(el("h3","المشاركون · "+members.length));
+      members.forEach(v=>{
+        const row=el("div");row.className="room-member";
+        const name=el("span",v.displayName||"عضو DOOSHAT");
+        const badge=el("small",(v.platform==="android"?"أندرويد":"الويب")+" · "+(v.micEnabled?"الميكروفون مفتوح":"مكتوم"));
+        row.append(name,badge);roster.append(row);
+      });
+      const remotes=members.filter(v=>v.uid!==u.uid&&v.sessionId);
+      const live=new Set(remotes.map(v=>v.uid));
+      [...active.peers.keys()].filter(id=>!live.has(id)).forEach(id=>{
+        const old=active.peers.get(id);old.stops.forEach(stop=>stop());old.pc.close();old.audio?.remove();active.peers.delete(id);
+      });
+      remotes.forEach(v=>startPeer(roomId,v));
+    },report);
+    active.stops.push(stopRoster);
+    active.heartbeat=setInterval(()=>updateDoc(ref,{lastSeenAt:serverTimestamp()}).catch(report),25000);
+    await updateDoc(ref,{state:PARTICIPANT_STATE.CONNECTED,lastSeenAt:serverTimestamp()});
+  }
+
+  async function create(root,name,visibility){
+    const u=getUser();if(!u)throw Error("سجّل الدخول أولًا.");
+    const clean=name.trim();if(clean.length<3||clean.length>60)throw Error("اسم الغرفة يجب أن يكون من 3 إلى 60 حرفًا.");
     const ref=await addDoc(collection(db,STUDY_ROOMS),{
       schemaVersion:1,ownerUid:u.uid,name:clean,visibility,status:ROOM_STATUS.OPEN,
       invitedUids:visibility===ROOM_VISIBILITY.PRIVATE?[u.uid]:[],
-      maxParticipants:DEFAULT_ROOM_SESSION_CAP,createdAt:serverTimestamp(),updatedAt:serverTimestamp()
+      maxParticipants:5,inviteCode:"",createdAt:serverTimestamp(),updatedAt:serverTimestamp()
     });
     await join(ref.id,{name:clean},root);
   }
-  async function render(root) {
-    await stopSession();
-    root.replaceChildren();
-    const head=el("section");head.className="panel";
-    head.append(el("h2","غرف الدراسة الصوتية"),el("p","غرف مشتركة بين تطبيق DOOSHAT ونسخة الويب. لكل جهاز جلسة مستقلة."));
+
+  async function render(root){
+    await stopSession();root.replaceChildren();
+    const head=el("section");head.className="panel room-create-panel";
+    head.append(el("h2","غرف DOOSHAT الصوتية"),el("p","ادخل من الويب أو التطبيق؛ الغرف والمشاركون مشتركون."));
     const name=el("input");name.placeholder="اسم الغرفة";name.maxLength=60;
     const visibility=el("select");visibility.append(new Option("غرفة عامة","public"),new Option("غرفة خاصة","private"));
     head.append(name,visibility,btn("إنشاء غرفة",()=>create(root,name.value,visibility.value)));
+    const invite=el("input");invite.placeholder="كود الغرفة الخاصة";
+    head.append(invite,btn("دخول بالكود",async()=>{
+      const code=invite.value.trim();if(!/^\d{6}$/.test(code))throw Error("اكتب كود دعوة مكوّنًا من 6 أرقام.");
+      const q=query(collection(db,STUDY_ROOMS),where("visibility","==","private"),where("status","==","open"),where("inviteCode","==",code),limit(1));
+      const snap=await getDocs(q);if(!snap.size)throw Error("كود الدعوة غير صحيح أو انتهت صلاحية الغرفة.");
+      const d=snap.docs[0];await join(d.id,d.data(),root);
+    }));
     root.append(head);
-    const list=el("div");root.append(list);
+    const list=el("div");list.className="room-card-list";root.append(list);
     const q=query(collection(db,STUDY_ROOMS),where("visibility","==","public"),where("status","==","open"),orderBy("createdAt","desc"),limit(30));
     const stop=onSnapshot(q,snap=>{
       list.replaceChildren(el("h3","الغرف العامة"));
       if(!snap.size)list.append(el("p","لا توجد غرف عامة مفتوحة حاليًا."));
       snap.docs.forEach(d=>{
-        const v=d.data(),card=el("article");card.append(el("b",v.name||"غرفة"),el("p","الحد الأقصى: "+(v.maxParticipants||DEFAULT_ROOM_SESSION_CAP)+" جلسات"));
-        card.append(btn("دخول",()=>join(d.id,v,root)));list.append(card);
+        const v=d.data(),card=el("article");card.className="room-card";
+        const info=el("div");info.append(el("b",v.name||"غرفة"),el("p","السعة: "+(v.maxParticipants||DEFAULT_ROOM_SESSION_CAP)+" مشاركين"));
+        card.append(info,btn("دخول",()=>join(d.id,v,root)));list.append(card);
       });
     },report);
     addCleanup(stop);
