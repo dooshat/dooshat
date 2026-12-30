@@ -5443,9 +5443,18 @@ class MainActivity : Activity() {
             activeAudioRoomId = null
             activeRoomParticipantCount = 0
             updateActiveRoomBanners()
-            db.collection(StudyRoomProtocol.ROOMS).document(roomId).collection(StudyRoomProtocol.PARTICIPANTS)
-                .document(user.uid).update(mapOf("state" to StudyRoomProtocol.STATE_LEFT, "micEnabled" to false,
+            val roomRef = db.collection(StudyRoomProtocol.ROOMS).document(roomId)
+            roomRef.collection(StudyRoomProtocol.PARTICIPANTS).document(user.uid)
+                .update(mapOf("state" to StudyRoomProtocol.STATE_LEFT, "micEnabled" to false,
                     "speaking" to false, "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+                .addOnSuccessListener {
+                    roomRef.collection(StudyRoomProtocol.PARTICIPANTS).get().addOnSuccessListener { remaining ->
+                        val anyoneStillHere = remaining.documents.any {
+                            it.getString("state") != StudyRoomProtocol.STATE_LEFT && it.id != user.uid
+                        }
+                        if (!anyoneStillHere) roomRef.update("voiceStartedAt", null)
+                    }
+                }
             voiceRoomsScreen()
         }
         room.addView(controls, LinearLayout.LayoutParams(-1, -2))
