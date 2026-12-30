@@ -62,6 +62,15 @@ class DooshatUpdateDownloadService : Service() {
             val initialOffset = if (part.exists()) part.length() else 0L
             if (expectedSize > 0L && initialOffset > expectedSize) part.delete()
             val resumeOffset = if (part.exists()) part.length() else 0L
+            // Recover a complete partial file if the app UI stopped before verification.
+            if (expectedSize > 0L && resumeOffset == expectedSize) {
+                prefs.edit().putString("download_state", "completed")
+                    .putLong("downloaded_bytes", resumeOffset).commit()
+                updateNotification(version, resumeOffset, expectedSize, false, "اكتمل التنزيل • جارٍ فحص الملف")
+                stopForeground(false)
+                stopSelf(startId)
+                return
+            }
             prefs.edit().putString("download_state", "running").putLong("downloaded_bytes", resumeOffset).commit()
             val connection = (URL(url).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 20000
@@ -119,7 +128,10 @@ class DooshatUpdateDownloadService : Service() {
                     throw IllegalStateException("حجم الملف غير مكتمل: $downloaded / $expectedSize")
                 }
                 updateNotification(version, downloaded, total, false, "اكتمل التنزيل • جارٍ فحص الملف")
-                prefs.edit().putString("download_state", "completed").commit()
+                prefs.edit().putString("download_state", "completed")
+                    .putLong("downloaded_bytes", downloaded)
+                    .putLong("download_completed_at", System.currentTimeMillis())
+                    .commit()
                 stopForeground(false)
                 stopSelf(startId)
             } finally {
