@@ -5196,6 +5196,17 @@ class MainActivity : Activity() {
         }
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         top.addView(txt(roomName, 19f, C.white, true), LinearLayout.LayoutParams(0, dp(42), 1f))
+        val pingBadge = TextView(this).apply {
+            text = "▂▄▆█  -- ms"
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(if (C.darkMode) 0xFF8ED6FF.toInt() else 0xFF1269A8.toInt())
+            setPadding(dp(9), dp(7), dp(9), dp(7))
+            background = shape(C.panel, 0xFF168BFF.toInt(), 1)
+            contentDescription = "زمن استجابة الاتصال"
+        }
+        top.addView(pingBadge, LinearLayout.LayoutParams(-2, dp(34)).apply { marginEnd = dp(7) })
         top.addView(topIcon("✕") {
             // X hides the full room view only; audio remains connected in the background.
             voiceRoomsScreen()
@@ -5331,6 +5342,19 @@ class MainActivity : Activity() {
                     runOnUiThread { activeAudioRoomStatus?.text = message }
                 }, { speakingNow ->
                     participantRef.update("speaking", speakingNow)
+                }, { pingMs ->
+                    runOnUiThread {
+                        if (activeAudioRoomId == roomId) {
+                            pingBadge.text = if (pingMs == null) "▂▄▆█  -- ms" else "▂▄▆█  $pingMs ms"
+                            val tint = when {
+                                pingMs == null -> 0xFF168BFF.toInt()
+                                pingMs < 80 -> 0xFF31D878.toInt()
+                                pingMs < 160 -> 0xFFFFC247.toInt()
+                                else -> 0xFFFF6262.toInt()
+                            }
+                            pingBadge.setTextColor(tint)
+                        }
+                    }
                 })
                 activeAudioRoomManager = manager
                 manager.start()
