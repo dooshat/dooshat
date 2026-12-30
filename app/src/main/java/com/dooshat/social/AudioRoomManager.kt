@@ -30,44 +30,67 @@ internal class AudioRoomManager(
     private val speakingHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var speakingPollStarted = false
     private var lastSpeaking = false
+    private var speakingSampleId = 0
+    private val previousAudioEnergy = mutableMapOf<String, Pair<Double, Double>>()
     private val speakingPoll = object : Runnable {
         override fun run() {
             if (released) return
-            if (muted) {
-                if (lastSpeaking) {
-                    lastSpeaking = false
-                    onSpeaking(false)
-                }
+            if (muted || peers.isEmpty()) {
+                previousAudioEnergy.clear()
+                setSpeakingState(false)
                 speakingHandler.postDelayed(this, 220)
                 return
             }
-            // One peer connection is enough to inspect this device's outbound microphone
-            // level. Reading every peer independently caused callbacks to race and flicker.
-            val peer = peers.values.firstOrNull()
-            if (peer == null) {
-                if (lastSpeaking) {
-                    lastSpeaking = false
-                    onSpeaking(false)
-                }
-            } else {
+
+            // Sample every active sender. audioLevel is preferred when the WebRTC
+            // implementation exposes it; outbound totalAudioEnergy deltas are the
+            // fallback because outbound-rtp commonly has no audioLevel field.
+            val sample = ++speakingSampleId
+            val activePeers = peers.values.toList()
+            var pending = activePeers.size
+            var peakLevel = 0.0
+            activePeers.forEach { peer ->
                 peer.pc.getStats { report ->
-                    if (released || muted) return@getStats
-                    val level = report.statsMap.values
-                        .filter { stat ->
-                            stat.members["kind"] == "audio" &&
-                                (stat.type == "media-source" || stat.type == "outbound-rtp")
+                    if (released || muted || sample != speakingSampleId) return@getStats
+                    var peerLevel = 0.0
+                    report.statsMap.values.forEach { stat ->
+                        if (stat.type == "media-source" &&
+                            (stat.members["kind"] == null || stat.members["kind"] == "audio")) {
+                            val direct = (stat.members["audioLevel"] as? Number)?.toDouble()
+                            if (direct != null) peerLevel = maxOf(peerLevel, direct)
                         }
-                        .mapNotNull { (it.members["audioLevel"] as? Number)?.toDouble() }
-                        .maxOfOrNull { it } ?: 0.0
-                    val speakingNow = level > 0.025
-                    if (speakingNow != lastSpeaking) {
-                        lastSpeaking = speakingNow
-                        speakingHandler.post { if (!released) onSpeaking(speakingNow) }
+                        if (stat.type == "outbound-rtp" &&
+                            (stat.members["kind"] == "audio" || stat.members["mediaType"] == "audio")) {
+                            val energy = (stat.members["totalAudioEnergy"] as? Number)?.toDouble()
+                            val duration = (stat.members["totalSamplesDuration"] as? Number)?.toDouble()
+                            if (energy != null && duration != null) {
+                                val key = "${peer.remoteSession}:${stat.id}"
+                                val previous = previousAudioEnergy.put(key, energy to duration)
+                                if (previous != null) {
+                                    val deltaEnergy = energy - previous.first
+                                    val deltaDuration = duration - previous.second
+                                    if (deltaEnergy >= 0.0 && deltaDuration > 0.0) {
+                                        peerLevel = maxOf(peerLevel, kotlin.math.sqrt(deltaEnergy / deltaDuration))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    peakLevel = maxOf(peakLevel, peerLevel)
+                    pending--
+                    if (pending == 0 && sample == speakingSampleId && !released && !muted) {
+                        setSpeakingState(peakLevel >= 0.025)
                     }
                 }
             }
             speakingHandler.postDelayed(this, 220)
         }
+    }
+
+    private fun setSpeakingState(value: Boolean) {
+        if (value == lastSpeaking) return
+        lastSpeaking = value
+        onSpeaking(value)
     }
 
     private data class PeerState(
