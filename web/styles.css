@@ -523,3 +523,9 @@ body>header{display:block;height:auto;min-height:68px;padding:7px clamp(10px,2vw
 .room-card-info p{color:var(--muted);font-size:11px}
 .room-card button{padding:6px 10px}
 @media(max-width:600px){.room-live-view{height:calc(100dvh - 72px)}.room-member-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.room-live-view .room-controls .room-control{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-width:0;min-height:66px;padding:8px 5px;border-radius:15px}
+.room-live-view .room-controls .room-control img{width:24px;height:24px;object-fit:contain;display:block}
+.room-live-view .room-controls .room-control span{font-size:11px;line-height:1.25;text-align:center}
+.room-live-view .room-controls .room-leave{flex:1 1 0}
+@media(max-width:600px){.room-live-view .room-controls{gap:4px;padding:6px}.room-live-view .room-controls .room-control{min-height:60px;padding:6px 2px}.room-live-view .room-controls .room-control img{width:22px;height:22px}.room-live-view .room-controls .room-control span{font-size:9px}}
