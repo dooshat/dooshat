@@ -5248,7 +5248,7 @@ class MainActivity : Activity() {
             controls.addView(v, LinearLayout.LayoutParams(0, dp(64), 1f).apply { marginStart = dp(2); marginEnd = dp(2) })
             return v
         }
-        val mic = control("مكتوم", "ic_room_mic") {}
+        val mic = control("مكتوم", "ic_room_mic_off") {}
         val speaker = control("السماعة", "ic_room_volume") {}
         val camera = control("فيديو", "ic_room_video") { toast("تشغيل كاميرا الفيديو غير مفعّل حاليًا") }
         val screen = control("الشاشة", "ic_room_screen") { toast("مشاركة الشاشة غير مفعّلة حاليًا") }
@@ -5338,7 +5338,8 @@ class MainActivity : Activity() {
                 mic.text = if (muted) "مكتوم" else "مفتوح"
                 mic.setOnClickListener {
                     muted = !muted; manager.setMuted(muted)
-                    mic.text = if (muted) "◉\nمكتوم" else "◉\nمفتوح"
+                    mic.setCompoundDrawablesWithIntrinsicBounds(null, getDrawable(resources.getIdentifier(if (muted) "ic_room_mic_off" else "ic_room_mic", "drawable", packageName))?.mutate()?.apply { setTint(C.white) }, null, null)
+                    mic.text = if (muted) "مكتوم" else "مفتوح"
                     mic.background = shape(C.bg, 0xFF8293A3.toInt(), if (muted) 1 else 2)
                     db.collection(StudyRoomProtocol.ROOMS).document(roomId).collection(StudyRoomProtocol.PARTICIPANTS)
                         .document(user.uid).update(mapOf("micEnabled" to !muted, "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
@@ -5346,6 +5347,7 @@ class MainActivity : Activity() {
                 var speakerOn = true
                 speaker.setOnClickListener {
                     speakerOn = !speakerOn; manager.setSpeakerEnabled(speakerOn)
+                    speaker.setCompoundDrawablesWithIntrinsicBounds(null, getDrawable(resources.getIdentifier(if (speakerOn) "ic_room_volume" else "ic_room_phone", "drawable", packageName))?.mutate()?.apply { setTint(C.white) }, null, null)
                     speaker.text = if (speakerOn) "السماعة" else "الهاتف"
                     speaker.background = shape(C.bg, 0xFF8293A3.toInt(), if (speakerOn) 2 else 1)
                 }
