@@ -938,7 +938,13 @@ service cloud.firestore {
     }
 
     match /studyRooms/{roomId} {
-      allow get, list: if isActiveMember()
+      allow get: if isActiveMember()
+        && ((resource == null && roomId in ['default_five_1','default_five_2','default_five_3','default_ten_1','default_ten_2','default_ten_3','default_two_1','default_two_2','default_everyone'])
+          || (resource.data.visibility == 'public' && resource.data.status == 'open')
+          || resource.data.ownerUid == request.auth.uid
+          || request.auth.uid in resource.data.invitedUids
+          || isStudyRoomParticipant(roomId));
+      allow list: if isActiveMember()
         && ((resource.data.visibility == 'public' && resource.data.status == 'open')
           || resource.data.ownerUid == request.auth.uid
           || request.auth.uid in resource.data.invitedUids
