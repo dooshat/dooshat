@@ -405,3 +405,12 @@ body>header{height:auto;min-height:0;display:block;padding:9px clamp(10px,2vw,24
  #tabs button{min-width:52px;flex-basis:56px}
  #leftDrawer .rail-link{font-size:12px}
 }
+
+/* Match the DOOSHAT header mark to the selected theme. */
+.header-brand .brand-logo-dark{display:none}
+html[data-theme="dark"] .header-brand .brand-logo-light{display:none}
+html[data-theme="dark"] .header-brand .brand-logo-dark{display:block}
+@media(prefers-color-scheme:dark){
+ html:not([data-theme]) .header-brand .brand-logo-light{display:none}
+ html:not([data-theme]) .header-brand .brand-logo-dark{display:block}
+}
