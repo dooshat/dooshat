@@ -5353,19 +5353,31 @@ class MainActivity : Activity() {
                                 background = shape(C.panel, if (speaking) 0xFF39FF14.toInt() else 0xFF38566B.toInt(), if (speaking) 3 else 1)
                                 elevation = if (speaking) dp(7).toFloat() else 0f
                             }
+                            // Keep the speaking ring on an outer layer and inset the photo so it
+                            // can never cover the neon border.
                             val avatarFrame = FrameLayout(this).apply {
-                                clipToOutline = true
+                                clipChildren = false
+                                clipToPadding = false
+                                val inset = dp(if (speaking) 5 else 2)
+                                setPadding(inset, inset, inset, inset)
                                 background = GradientDrawable().apply {
                                     shape = GradientDrawable.OVAL
                                     setColor(if (speaking) 0xFF174F37.toInt() else 0xFF24445A.toInt())
                                     setStroke(dp(if (speaking) 4 else 1), if (speaking) 0xFF39FF14.toInt() else 0xFF5A91B3.toInt())
                                 }
                             }
+                            val avatarContent = FrameLayout(this).apply {
+                                clipToOutline = true
+                                background = GradientDrawable().apply {
+                                    shape = GradientDrawable.OVAL
+                                    setColor(if (speaking) 0xFF174F37.toInt() else 0xFF24445A.toInt())
+                                }
+                            }
                             val avatar = TextView(this).apply {
                                 text = memberName.take(1).uppercase(); gravity = Gravity.CENTER
                                 textSize = 25f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
                             }
-                            avatarFrame.addView(avatar, FrameLayout.LayoutParams(-1, -1))
+                            avatarContent.addView(avatar, FrameLayout.LayoutParams(-1, -1))
                             if (doc.id == user.uid && ownPhotoBitmap != null) {
                                 val ownPhoto = ImageView(this).apply {
                                     scaleType = ImageView.ScaleType.CENTER_CROP
@@ -5373,7 +5385,7 @@ class MainActivity : Activity() {
                                     clipToOutline = true
                                     setImageBitmap(ownPhotoBitmap)
                                 }
-                                avatarFrame.addView(ownPhoto, FrameLayout.LayoutParams(-1, -1))
+                                avatarContent.addView(ownPhoto, FrameLayout.LayoutParams(-1, -1))
                                 avatar.visibility = View.GONE
                             }
                             val photoUrl = doc.getString("photoUrl").orEmpty()
@@ -5384,7 +5396,7 @@ class MainActivity : Activity() {
                                     clipToOutline = true
                                     visibility = View.INVISIBLE
                                 }
-                                avatarFrame.addView(photo, FrameLayout.LayoutParams(-1, -1))
+                                avatarContent.addView(photo, FrameLayout.LayoutParams(-1, -1))
                                 Thread {
                                     val bitmap = try {
                                         java.net.URL(photoUrl).openStream().use { android.graphics.BitmapFactory.decodeStream(it) }
@@ -5395,6 +5407,7 @@ class MainActivity : Activity() {
                                     }
                                 }.start()
                             }
+                            avatarFrame.addView(avatarContent, FrameLayout.LayoutParams(-1, -1))
                             tile.addView(avatarFrame, LinearLayout.LayoutParams(dp(76), dp(76)))
                             tile.addView(txt(memberName, 12f, C.white, true).apply { gravity = Gravity.CENTER; maxLines = 1 })
                             tile.addView(txt(if (micOn) "الميكروفون مفتوح" else "مكتوم", 10f, C.muted).apply { gravity = Gravity.CENTER })
