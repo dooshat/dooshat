@@ -5358,12 +5358,14 @@ class MainActivity : Activity() {
                             val avatarFrame = FrameLayout(this).apply {
                                 clipChildren = false
                                 clipToPadding = false
-                                val inset = dp(if (speaking) 5 else 2)
+                                // Always show a thick blue ring when idle; switch to neon
+                                // green only while microphone activity is detected.
+                                val inset = dp(6)
                                 setPadding(inset, inset, inset, inset)
                                 background = GradientDrawable().apply {
                                     shape = GradientDrawable.OVAL
                                     setColor(if (speaking) 0xFF174F37.toInt() else 0xFF24445A.toInt())
-                                    setStroke(dp(if (speaking) 4 else 1), if (speaking) 0xFF39FF14.toInt() else 0xFF5A91B3.toInt())
+                                    setStroke(dp(4), if (speaking) 0xFF39FF14.toInt() else 0xFF168BFF.toInt())
                                 }
                             }
                             val avatarContent = FrameLayout(this).apply {
