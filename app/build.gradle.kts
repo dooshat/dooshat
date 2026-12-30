@@ -12,8 +12,8 @@ android {
         applicationId = "com.dooshat.social"
         minSdk = 23
         targetSdk = 35
-        versionCode = 222
-        versionName = "1.2.12"
+        versionCode = 223
+        versionName = "1.2.13"
     }
 
     signingConfigs {
