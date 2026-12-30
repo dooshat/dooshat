@@ -29,6 +29,7 @@ internal class AudioRoomManager(
 
     private data class PeerState(
         val remoteSession: String,
+        val remoteUid: String,
         val ref: com.google.firebase.firestore.DocumentReference,
         val pc: PeerConnection,
         var isOfferer: Boolean,
@@ -67,10 +68,14 @@ internal class AudioRoomManager(
                 .collection("participants").addSnapshotListener { snap, error ->
                     if (error != null) { onStatus("مشكلة في تحديث المشاركين: ${error.localizedMessage}"); return@addSnapshotListener }
                     val active = snap?.documents.orEmpty()
-                        .filter { it.id != sessionId && it.getString("state") != "left" }
-                        .map { it.id }.toSet()
-                    (peers.keys - active).forEach { removePeer(it) }
-                    active.forEach { ensurePeer(it) }
+                        .filter { it.getString("uid") != uid && it.getString("state") != "left" }
+                        .mapNotNull { doc ->
+                            val remoteSession = doc.getString("sessionId") ?: return@mapNotNull null
+                            val remoteUid = doc.getString("uid") ?: return@mapNotNull null
+                            remoteSession to remoteUid
+                        }.toMap()
+                    (peers.keys - active.keys).forEach { removePeer(it) }
+                    active.forEach { (remoteSession, remoteUid) -> ensurePeer(remoteSession, remoteUid) }
                 }
             onStatus("الميكروفون مكتوم — جاري ربط المشاركين")
         } catch (e: Exception) {
@@ -79,7 +84,7 @@ internal class AudioRoomManager(
         }
     }
 
-    private fun ensurePeer(remote: String) {
+    private fun ensurePeer(remote: String, remoteUid: String) {
         if (released || peers.containsKey(remote)) return
         val pairId = listOf(sessionId, remote).sorted().joinToString("_")
         val ref = db.collection("studyRooms").document(roomId).collection("peers").document(pairId)
@@ -91,7 +96,7 @@ internal class AudioRoomManager(
             onStatus("تعذر إنشاء اتصال صوتي مع أحد المشاركين"); return
         }
         localTrack?.let { pc.addTrack(it, listOf("dooshat-room-$sessionId")) }
-        val state = PeerState(remote, ref, pc, isOfferer)
+        val state = PeerState(remote, remoteUid, ref, pc, isOfferer)
         peers[remote] = state
         state.docListener = ref.addSnapshotListener { snap, error ->
             if (error != null || snap == null) return@addSnapshotListener
@@ -144,6 +149,8 @@ internal class AudioRoomManager(
                     state.ref.set(mapOf(
                         "offerSessionId" to sessionId,
                         "answerSessionId" to state.remoteSession,
+                        "offerUid" to uid,
+                        "answerUid" to state.remoteUid,
                         "offerSdp" to offer.description,
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
