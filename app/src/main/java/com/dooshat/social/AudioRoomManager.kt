@@ -34,6 +34,9 @@ internal class AudioRoomManager(
     private var speakingSampleId = 0
     private var lastPingMs: Int? = null
     private var lastPingUpdateAt = 0L
+    private var iceServers: List<PeerConnection.IceServer> = listOf(
+        PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer()
+    )
     private val previousAudioEnergy = mutableMapOf<String, Pair<Double, Double>>()
     private val speakingPoll = object : Runnable {
         override fun run() {
@@ -58,13 +61,16 @@ internal class AudioRoomManager(
                     var peerLevel = 0.0
                     val now = android.os.SystemClock.elapsedRealtime()
                     if (now - lastPingUpdateAt >= 900L) {
-                        val rtts = report.statsMap.values
-                            .filter { stat ->
-                                stat.type == "candidate-pair" &&
-                                    stat.members["state"] == "succeeded" &&
-                                    (stat.members["selected"] == true || stat.members["nominated"] == true)
-                            }
-                            .mapNotNull { (it.members["currentRoundTripTime"] as? Number)?.toDouble() }
+                        val stats = report.statsMap.values
+                        val selectedPairIds = stats.filter { it.type == "transport" }
+                            .mapNotNull { it.members["selectedCandidatePairId"] as? String }.toSet()
+                        val pairs = stats.filter { it.type == "candidate-pair" && it.members["state"] == "succeeded" }
+                        val preferred = pairs.filter { it.id in selectedPairIds }
+                        val candidates = if (preferred.isNotEmpty()) preferred else pairs.filter {
+                            it.members["selected"] == true || it.members["nominated"] == true ||
+                                ((it.members["bytesSent"] as? Number)?.toLong() ?: 0L) > 0L
+                        }
+                        val rtts = candidates.mapNotNull { (it.members["currentRoundTripTime"] as? Number)?.toDouble() }
                             .filter { it >= 0.0 && it.isFinite() }
                         val ping = rtts.minOfOrNull { (it * 1000.0).toInt() }
                         if (ping != lastPingMs) {
@@ -131,6 +137,8 @@ internal class AudioRoomManager(
     )
 
     companion object {
+        // Credential-scoped Metered key: it can retrieve only this TURN credential's ICE server array.
+        private const val METERED_TURN_API_KEY = "740a413c8cce310be244e99a4a6bfd57ef93"
         @Volatile private var initialized = false
         @Synchronized private fun init(context: Context) {
             if (initialized) return
@@ -150,20 +158,20 @@ internal class AudioRoomManager(
             localTrack?.setEnabled(false)
             audio.mode = AudioManager.MODE_IN_COMMUNICATION
             audio.isSpeakerphoneOn = speaker
-            rosterListener = db.collection("studyRooms").document(roomId)
-                .collection("participants").addSnapshotListener { snap, error ->
-                    if (error != null) { onStatus("مشكلة في تحديث المشاركين: ${error.localizedMessage}"); return@addSnapshotListener }
-                    val active = snap?.documents.orEmpty()
-                        .filter { it.getString("uid") != uid && it.getString("state") != "left" }
-                        .mapNotNull { doc ->
-                            val remoteSession = doc.getString("sessionId") ?: return@mapNotNull null
-                            val remoteUid = doc.getString("uid") ?: return@mapNotNull null
-                            remoteSession to remoteUid
-                        }.toMap()
-                    (peers.keys - active.keys).forEach { removePeer(it) }
-                    active.forEach { (remoteSession, remoteUid) -> ensurePeer(remoteSession, remoteUid) }
+            onStatus("جاري تجهيز اتصال الصوت الآمن…")
+            Thread {
+                val fetched = fetchMeteredIceServers()
+                speakingHandler.post {
+                    if (released) return@post
+                    if (fetched.isNotEmpty()) {
+                        iceServers = fetched
+                        onStatus("تم تجهيز STUN وTURN — في انتظار المشاركين")
+                    } else {
+                        onStatus("تعذر جلب TURN؛ سنحاول الاتصال المباشر مؤقتًا")
+                    }
+                    attachRosterListener()
                 }
-            onStatus("الميكروفون مكتوم — جاري ربط المشاركين")
+            }.start()
             if (!speakingPollStarted) {
                 speakingPollStarted = true
                 speakingHandler.post(speakingPoll)
@@ -174,13 +182,70 @@ internal class AudioRoomManager(
         }
     }
 
+    private fun attachRosterListener() {
+        if (released || rosterListener != null) return
+        rosterListener = db.collection("studyRooms").document(roomId)
+            .collection("participants").addSnapshotListener { snap, error ->
+                if (error != null) { onStatus("مشكلة في تحديث المشاركين: ${error.localizedMessage}"); return@addSnapshotListener }
+                val active = snap?.documents.orEmpty()
+                    .filter { it.getString("uid") != uid && it.getString("state") != "left" }
+                    .mapNotNull { doc ->
+                        val remoteSession = doc.getString("sessionId") ?: return@mapNotNull null
+                        val remoteUid = doc.getString("uid") ?: return@mapNotNull null
+                        remoteSession to remoteUid
+                    }.toMap()
+                (peers.keys - active.keys).forEach { removePeer(it) }
+                active.forEach { (remoteSession, remoteUid) -> ensurePeer(remoteSession, remoteUid) }
+                if (active.isEmpty()) onStatus("أنت داخل الغرفة — مستني مشارك يدخل علشان يبدأ الاتصال الصوتي")
+            }
+    }
+
+    private fun fetchMeteredIceServers(): List<PeerConnection.IceServer> {
+        val connection = (java.net.URL(
+            "https://dooshat-voice.metered.live/api/v1/turn/credentials?apiKey=$METERED_TURN_API_KEY"
+        ).openConnection() as java.net.HttpURLConnection)
+        return try {
+            connection.requestMethod = "GET"
+            connection.connectTimeout = 12000
+            connection.readTimeout = 12000
+            connection.setRequestProperty("Accept", "application/json")
+            if (connection.responseCode !in 200..299) return emptyList()
+            val body = connection.inputStream.bufferedReader().use { it.readText() }
+            val array = org.json.JSONArray(body)
+            val result = mutableListOf<PeerConnection.IceServer>()
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val username = item.optString("username", "")
+                val credential = item.optString("credential", "")
+                val urlsValue = item.opt("urls")
+                val urls = when (urlsValue) {
+                    is String -> listOf(urlsValue)
+                    is org.json.JSONArray -> (0 until urlsValue.length()).mapNotNull { urlsValue.optString(it).takeIf(String::isNotBlank) }
+                    else -> emptyList()
+                }
+                urls.filter(String::isNotBlank).forEach { url ->
+                    val builder = PeerConnection.IceServer.builder(url)
+                    if (username.isNotBlank()) builder.setUsername(username)
+                    if (credential.isNotBlank()) builder.setPassword(credential)
+                    result.add(builder.createIceServer())
+                }
+            }
+            result
+        } catch (e: Exception) {
+            android.util.Log.w("DOOSHAT-TURN", "Could not load Metered ICE servers", e)
+            emptyList()
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     private fun ensurePeer(remote: String, remoteUid: String) {
         if (released || peers.containsKey(remote)) return
         val pairId = listOf(sessionId, remote).sorted().joinToString("_")
         val ref = db.collection("studyRooms").document(roomId).collection("peers").document(pairId)
-        val config = PeerConnection.RTCConfiguration(listOf(
-            PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer()
-        ))
+        val config = PeerConnection.RTCConfiguration(iceServers).apply {
+            sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
+        }
         val isOfferer = sessionId < remote
         val pc = factory?.createPeerConnection(config, PeerObserver(remote)) ?: run {
             onStatus("تعذر إنشاء اتصال صوتي مع أحد المشاركين"); return
