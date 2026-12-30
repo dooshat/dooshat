@@ -1,4 +1,5 @@
 import {collection,doc,setDoc,updateDoc,addDoc,onSnapshot,query,where,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { getIceServers } from "./ice-config.js";
 
 // Audio calls use the same call documents and candidate collections as Android.
 export function createCalls(db,getUser,report){
@@ -11,7 +12,7 @@ export function createCalls(db,getUser,report){
   const hang=document.createElement("button");hang.textContent="إنهاء";hang.onclick=()=>end();dialog.append(mute,hang);dialog.oncancel=e=>{e.preventDefault();end();};document.body.append(dialog);dialog.showModal();return text;
  }
  async function setup(outgoing){
-  stream=await navigator.mediaDevices.getUserMedia({audio:true});pc=new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"}]});
+  stream=await navigator.mediaDevices.getUserMedia({audio:true});pc=new RTCPeerConnection({iceServers:await getIceServers()});
   stream.getTracks().forEach(t=>pc.addTrack(t,stream));
   pc.ontrack=e=>{const a=document.createElement("audio");a.autoplay=true;a.srcObject=e.streams[0];dialog?.append(a);a.play().catch(report);};
   pc.onicecandidate=e=>{if(!e.candidate)return;const c=e.candidate;const data={uid:getUser().uid,candidate:c.candidate,sdpMid:c.sdpMid||"0",sdpMLineIndex:c.sdpMLineIndex||0};
