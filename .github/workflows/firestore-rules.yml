@@ -55,9 +55,9 @@ jobs:
           response=$(cat /tmp/rules_api_response.json)
           ruleset_name=$(printf '%s' "$response" | jq -r '.name // empty')
           test -n "$ruleset_name"
-          jq -n --arg ruleset "$ruleset_name" '{rulesetName:$ruleset}' > /tmp/release.json
+          jq -n --arg ruleset "$ruleset_name" --arg name "projects/${PROJECT_ID}/releases/cloud.firestore" '{name:$name,rulesetName:$ruleset}' > /tmp/release.json
           curl --fail-with-body --silent --show-error \
-            -X POST "https://firebaserules.googleapis.com/v1/projects/${PROJECT_ID}/releases?releaseId=cloud.firestore" \
+            -X POST "https://firebaserules.googleapis.com/v1/projects/${PROJECT_ID}/releases" \
             -H "Authorization: Bearer ${access_token}" \
             -H "Content-Type: application/json" \
             --data-binary @/tmp/release.json
