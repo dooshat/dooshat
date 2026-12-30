@@ -5131,19 +5131,21 @@ class MainActivity : Activity() {
                 }, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
             }
             card.addView(mark, LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginEnd = dp(8) })
-            val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            details.addView(txt(roomName, 13f, C.white, true).apply { maxLines = 1 })
+            val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
+            details.addView(txt(roomName, 13f, if (C.darkMode) Color.WHITE else 0xFF172B42.toInt(), true).apply { maxLines = 1 })
             details.addView(txt(if (roomName == "Everyone") "غرفة عامة • مفتوحة للجميع" else "غرفة عامة • الحد الأقصى $cap أشخاص", 10f, C.muted).apply { maxLines = 1 })
-            val countLabel = txt(if (roomName == "Everyone") "0 / ∞ مشارك" else "0 / $cap مشارك", 10f, 0xFFB87916.toInt(), true)
-            details.addView(countLabel.apply { maxLines = 1 })
-            
+            val countLabel = txt(if (roomName == "Everyone") "0 / ∞" else "0 / $cap", 10f, 0xFFB87916.toInt(), true).apply {
+                maxLines = 1
+                gravity = Gravity.CENTER
+                layoutDirection = View.LAYOUT_DIRECTION_LTR
+            }
             db.collection(StudyRoomProtocol.ROOMS).document(roomId)
                 .collection(StudyRoomProtocol.PARTICIPANTS).addSnapshotListener(this) { members, _ ->
                     val count = members?.documents?.count { it.getString("state") != StudyRoomProtocol.STATE_LEFT } ?: 0
-                    countLabel.text = if (roomName == "Everyone") "$count / ∞ مشارك" else "$count / $cap مشارك"
+                    countLabel.text = if (roomName == "Everyone") "$count / ∞" else "$count / $cap"
                 }
             card.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
-            card.addView(txt("↗", 22f, C.blue, true))
+            card.addView(countLabel, LinearLayout.LayoutParams(dp(42), -2).apply { marginStart = dp(5) })
             list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
         }
     }
