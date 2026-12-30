@@ -303,9 +303,7 @@ function go(next){
  clear();page=next;
  document.querySelectorAll("[data-page]").forEach(b=>b.setAttribute("aria-current",String(b.dataset.page===next)));
  if(!user)return;
- const rail=el("leftDrawer");rail.replaceChildren(node("h3","اختصارات"),button("قائمة الأصدقاء",()=>friendsList()),button("رسائل جديدة",()=>go("chats")),button("إنشاء قصة",()=>go("stories")));
- if(profile.displayName)rail.prepend(node("b",profile.displayName));
- rail.replaceChildren(node("h3","أقسام DOOSHAT"),...Array.from(document.querySelectorAll("#tabs [data-page]"),b=>{const x=node("button");x.className="rail-link";const icon=b.querySelector(".nav-icon")?.cloneNode(true);if(icon)x.append(icon);x.append(node("span",b.querySelector(".nav-label")?.textContent||""));x.onclick=()=>go(b.dataset.page);return x;}));
+ const rail=el("leftDrawer");if(rail)rail.replaceChildren();
  if(next==="feed"){
   const stories=panel();stories.classList.add("story-shortcut");
    const storyStrip=node("div");storyStrip.className="story-strip";storyStrip.append(...Array.from({length:4},()=>{const sk=node("div");sk.className="skeleton-story";sk.append(node("i"),node("b"),node("span"));return sk;}));stories.append(storyStrip);
