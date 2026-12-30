@@ -5305,6 +5305,23 @@ class MainActivity : Activity() {
                                 textSize = 25f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
                             }
                             avatarFrame.addView(avatar, FrameLayout.LayoutParams(-1, -1))
+                            val photoUrl = doc.getString("photoUrl").orEmpty()
+                            if (photoUrl.isNotBlank()) {
+                                val photo = android.widget.ImageView(this).apply {
+                                    scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                                    visibility = View.INVISIBLE
+                                }
+                                avatarFrame.addView(photo, FrameLayout.LayoutParams(-1, -1))
+                                Thread {
+                                    val bitmap = try {
+                                        java.net.URL(photoUrl).openStream().use { android.graphics.BitmapFactory.decodeStream(it) }
+                                    } catch (_: Exception) { null }
+                                    if (bitmap != null) runOnUiThread {
+                                        photo.setImageBitmap(bitmap)
+                                        photo.visibility = View.VISIBLE
+                                    }
+                                }.start()
+                            }
                             tile.addView(avatarFrame, LinearLayout.LayoutParams(dp(76), dp(76)))
                             tile.addView(txt(memberName, 12f, C.white, true).apply { gravity = Gravity.CENTER; maxLines = 1 })
                             tile.addView(txt(if (micOn) "الميكروفون مفتوح" else "مكتوم", 10f, C.muted).apply { gravity = Gravity.CENTER })
