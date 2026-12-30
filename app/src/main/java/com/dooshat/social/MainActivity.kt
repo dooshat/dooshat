@@ -4894,14 +4894,11 @@ class MainActivity : Activity() {
         val user = auth.currentUser ?: return
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(10), dp(14), dp(10))
+            setPadding(dp(10), dp(2), dp(10), dp(6))
             setBackgroundColor(C.bg)
         }
         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        val titleBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        titleBox.addView(txt("الغرف الصوتية", 20f, C.white, true))
-        titleBox.addView(txt("اختار الروم واضغط على الكارت للدخول", 11f, C.muted))
-        header.addView(titleBox, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(txt("الغرف الصوتية", 19f, C.white, true), LinearLayout.LayoutParams(0, dp(38), 1f))
         header.addView(topIcon("⋮") {
             android.app.AlertDialog.Builder(this).setTitle("إعدادات الصوت")
                 .setItems(arrayOf("الميكروفون يبدأ مكتومًا", "السماعة ومكبر الصوت", "معلومات اتصال WebRTC")) { _, which ->
@@ -4912,7 +4909,7 @@ class MainActivity : Activity() {
 
         val createPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setPadding(dp(9), dp(8), dp(9), dp(8))
             background = shape(C.panel, 0xFFD6E8F5.toInt(), 1)
         }
         val name = EditText(this).apply {
@@ -4921,42 +4918,74 @@ class MainActivity : Activity() {
             background = shape(C.bg, 0xFFD6E8F5.toInt(), 1)
             setPadding(dp(12), 0, dp(12), 0)
         }
-        val options = Spinner(this).apply {
-            adapter = android.widget.ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("Five Max • 5 أشخاص", "Two Max • شخصان", "Ten Max • 10 أشخاص"))
+        var selectedCap = 5
+        var isPrivateRoom = false
+        val settingsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
-        val privateRoom = CheckBox(this).apply { text = "روم خاص بكود دعوة"; setTextColor(C.white) }
-        createPanel.addView(txt("إنشاء روم جديد", 15f, C.white, true))
-        createPanel.addView(name, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
-        createPanel.addView(options, LinearLayout.LayoutParams(-1, dp(42)))
-        createPanel.addView(privateRoom)
-        createPanel.addView(action("إنشاء الروم") {
+        lateinit var capButton: TextView
+        lateinit var privateButton: TextView
+        fun styleChoice(view: TextView, active: Boolean) {
+            view.background = shape(if (active) 0xFF246B55.toInt() else C.bg, 0xFF547D91.toInt(), 1)
+        }
+        capButton = TextView(this).apply {
+            text = "العدد: 5 أشخاص"; gravity = Gravity.CENTER; textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD; setTextColor(C.white)
+            setPadding(dp(8), dp(7), dp(8), dp(7)); styleChoice(this, true)
+            isClickable = true; isFocusable = true
+            setOnClickListener {
+                val labels = arrayOf("شخصان", "5 أشخاص", "10 أشخاص")
+                val values = intArrayOf(2, 5, 10)
+                val dialog = android.app.AlertDialog.Builder(this@MainActivity)
+                    .setTitle("عدد المشاركين")
+                    .setItems(labels) { _, which ->
+                        selectedCap = values[which]
+                        capButton.text = "العدد: ${labels[which]}"
+                    }.create()
+                dialog.setOnShowListener { dialog.window?.setBackgroundDrawable(shape(C.panel, 0xFF547D91.toInt(), 2)) }
+                dialog.show()
+            }
+        }
+        privateButton = TextView(this).apply {
+            text = "غرفة خاصة"; gravity = Gravity.CENTER; textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD; setTextColor(C.white)
+            setPadding(dp(8), dp(7), dp(8), dp(7)); styleChoice(this, false)
+            isClickable = true; isFocusable = true
+            setOnClickListener {
+                isPrivateRoom = !isPrivateRoom
+                text = if (isPrivateRoom) "غرفة خاصة ✓" else "غرفة خاصة"
+                styleChoice(this, isPrivateRoom)
+            }
+        }
+        settingsRow.addView(capButton, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(6) })
+        settingsRow.addView(privateButton, LinearLayout.LayoutParams(0, dp(38), 1f))
+        createPanel.addView(name, LinearLayout.LayoutParams(-1, dp(44)))
+        createPanel.addView(settingsRow, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(6) })
+        createPanel.addView(action("إنشاء") {
             if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                 requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 4170)
-                toast("اسمح باستخدام الميكروفون ثم اضغط إنشاء الروم مرة أخرى")
+                toast("اسمح باستخدام الميكروفون ثم اضغط إنشاء مرة أخرى")
                 return@action
             }
             val roomName = name.text.toString().trim()
             if (roomName.length < 2) { toast("اكتب اسم الروم"); return@action }
-            val cap = listOf(5, 2, 10)[options.selectedItemPosition]
-            val code = if (privateRoom.isChecked) (100000..999999).random().toString() else ""
+            val cap = selectedCap
+            val code = if (isPrivateRoom) (100000..999999).random().toString() else ""
             val data = hashMapOf<String, Any>(
                 "schemaVersion" to 1, "ownerUid" to user.uid, "name" to roomName,
-                "visibility" to if (privateRoom.isChecked) "private" else "public",
+                "visibility" to if (isPrivateRoom) "private" else "public",
                 "status" to "open", "invitedUids" to listOf(user.uid), "maxParticipants" to cap,
                 "inviteCode" to code,
                 "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
                 "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
             )
             db.collection(StudyRoomProtocol.ROOMS).add(data)
-                .addOnSuccessListener { ref ->
-                    if (code.isNotEmpty()) toast("كود دعوة الروم: $code")
-                    enterVoiceRoom(ref.id, roomName, cap, root)
-                }.addOnFailureListener { toast("فشل إنشاء الروم: ${it.localizedMessage}") }
-        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
+                .addOnSuccessListener { ref -> enterVoiceRoom(ref.id, roomName, cap, root) }
+                .addOnFailureListener { toast("فشل إنشاء الروم: ${it.localizedMessage}") }
+        }, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(6) })
         root.addView(createPanel)
 
-        root.addView(txt("الرومات المتاحة", 16f, C.white, true).apply { setPadding(0, dp(14), 0, dp(8)) })
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this).apply { isFillViewport = true; addView(list) }
         root.addView(pullToRefresh(scroll) {
@@ -5053,6 +5082,52 @@ class MainActivity : Activity() {
         val status = txt("جاري الانضمام…", 11f, C.blue, true)
         activeAudioRoomStatus = status
         room.addView(status)
+        val inviteRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            setPadding(dp(8), dp(5), dp(8), dp(5))
+            background = shape(C.panel, 0xFF547D91.toInt(), 1)
+        }
+        val inviteCodeText = txt("", 12f, C.white, true)
+        inviteRow.addView(inviteCodeText, LinearLayout.LayoutParams(0, dp(38), 1f))
+        val copyInvite = TextView(this).apply {
+            text = "نسخ"; gravity = Gravity.CENTER; setTextColor(C.white); textSize = 12f
+            background = shape(0xFF246B55.toInt(), 0xFF547D91.toInt(), 1)
+            setPadding(dp(12), dp(7), dp(12), dp(7))
+        }
+        val shareInvite = TextView(this).apply {
+            text = "مشاركة"; gravity = Gravity.CENTER; setTextColor(C.white); textSize = 12f
+            background = shape(0xFF246B55.toInt(), 0xFF547D91.toInt(), 1)
+            setPadding(dp(12), dp(7), dp(12), dp(7))
+        }
+        var currentInviteCode = ""
+        copyInvite.setOnClickListener {
+            if (currentInviteCode.isNotBlank()) {
+                val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("DOOSHAT room code", currentInviteCode))
+                toast("تم نسخ كود الغرفة")
+            }
+        }
+        shareInvite.setOnClickListener {
+            if (currentInviteCode.isNotBlank()) {
+                val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(android.content.Intent.EXTRA_TEXT, "انضم إلى غرفتي على DOOSHAT. كود الدعوة: $currentInviteCode")
+                }
+                startActivity(android.content.Intent.createChooser(send, "مشاركة كود الغرفة"))
+            }
+        }
+        inviteRow.addView(copyInvite, LinearLayout.LayoutParams(-2, dp(34)).apply { marginEnd = dp(5) })
+        inviteRow.addView(shareInvite, LinearLayout.LayoutParams(-2, dp(34)))
+        room.addView(inviteRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
+        db.collection(StudyRoomProtocol.ROOMS).document(roomId).get().addOnSuccessListener { roomDoc ->
+            currentInviteCode = roomDoc.getString("inviteCode").orEmpty()
+            if (roomDoc.getString("visibility") == "private" && currentInviteCode.isNotBlank()) {
+                inviteCodeText.text = "كود الدعوة: $currentInviteCode"
+                inviteRow.visibility = View.VISIBLE
+            }
+        }
         val grid = android.widget.GridLayout(this).apply { columnCount = 2; useDefaultMargins = false }
         val gridScroll = ScrollView(this).apply { addView(grid); isFillViewport = true }
         room.addView(gridScroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(10); bottomMargin = dp(8) })
