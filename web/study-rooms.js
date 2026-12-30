@@ -131,36 +131,43 @@ export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) 
     const u=getUser(),p=getProfile()||{};
     if(!u)throw Error("سجّل الدخول أولًا.");
     if(!navigator.mediaDevices?.getUserMedia)throw Error("المتصفح لا يدعم الميكروفون أو يحتاج اتصالًا آمنًا.");
+    const startMuted=roomData.startMuted!==false;
     const localStream=await navigator.mediaDevices.getUserMedia({audio:true,video:false});
-    localStream.getAudioTracks().forEach(t=>t.enabled=false);
+    localStream.getAudioTracks().forEach(t=>t.enabled=!startMuted);
     const sessionId=createRoomSessionId();
     const session={
       uid:u.uid,sessionId,platform:PLATFORM.WEB,displayName:p.displayName||u.displayName||"عضو DOOSHAT",
-      photoUrl:p.photoUrl||u.photoURL||"",micEnabled:false,cameraEnabled:false,screenSharing:false,
+      photoUrl:p.photoUrl||u.photoURL||"",micEnabled:!startMuted,cameraEnabled:false,screenSharing:false,
       speaking:false,pingMs:null,joinedAt:serverTimestamp(),lastSeenAt:serverTimestamp(),state:PARTICIPANT_STATE.JOINING
     };
     const ref=doc(db,STUDY_ROOMS,roomId,PARTICIPANTS,u.uid);
     try{await setDoc(ref,session);}catch(e){localStream.getTracks().forEach(t=>t.stop());throw e;}
-    const status=el("p","تم دخول الغرفة — الميكروفون مكتوم.");
+    const status=el("p",startMuted?"تم دخول الغرفة — الميكروفون مكتوم.":"تم دخول الغرفة — الميكروفون مفتوح.");
+    status.className="room-live-status";
     const roster=el("section");roster.className="panel room-roster";
     const audioBox=el("div");audioBox.className="room-audio-box";
     const controls=el("div");controls.className="room-controls";
-    let micOn=false,speakerMuted=false;
-    const mic=btn("🎙 فتح الميكروفون",async()=>{
+    let micOn=!startMuted,speakerMuted=false;
+    const mic=btn(micOn?"◉  كتم الميكروفون":"◉  فتح الميكروفون",async()=>{
       micOn=!micOn;localStream.getAudioTracks().forEach(t=>t.enabled=micOn);
-      mic.textContent=micOn?"🎙 كتم الميكروفون":"🎙 فتح الميكروفون";
+      mic.textContent=micOn?"◉  كتم الميكروفون":"◉  فتح الميكروفون";
+      mic.classList.toggle("is-active",micOn);
       await updateDoc(ref,{micEnabled:micOn,lastSeenAt:serverTimestamp()});
       setStatus(micOn?"الميكروفون مفتوح.":"الميكروفون مكتوم.");
     });
-    const speaker=btn("🔊 كتم السماعة",()=>{
-      speakerMuted=!speakerMuted;
-      active.speakerMuted=speakerMuted;
+    mic.classList.toggle("is-active",micOn);
+    const speaker=btn("◖  كتم السماعة",()=>{
+      speakerMuted=!speakerMuted;active.speakerMuted=speakerMuted;
       active.peers.forEach(peer=>{if(peer.audio)peer.audio.muted=speakerMuted;});
-      speaker.textContent=speakerMuted?"🔈 تشغيل السماعة":"🔊 كتم السماعة";
+      speaker.textContent=speakerMuted?"◖  تشغيل السماعة":"◖  كتم السماعة";
+      speaker.classList.toggle("is-active",!speakerMuted);
     });
-    const leave=btn("مغادرة الغرفة",async()=>{await stopSession();await render(root);});
+    speaker.classList.add("is-active");
+    const leave=btn("×  مغادرة الغرفة",async()=>{await stopSession();await render(root);});
+    leave.classList.add("room-leave");
     controls.append(mic,speaker,leave);
-    root.replaceChildren(el("h2",roomData.name||"غرفة DOOSHAT"),status,controls,roster,audioBox);
+    root.className="room-live-view";
+    root.replaceChildren(el("h2",roomData.name||"غرفة DOOSHAT"),status,roster,audioBox,controls);
     active={uid:u.uid,roomId,sessionId,localStream,peers:new Map(),stops:[],heartbeat:null,status,audioBox,speakerMuted:false};
     const stopRoster=onSnapshot(collection(db,STUDY_ROOMS,roomId,PARTICIPANTS),snap=>{
       if(!active||active.roomId!==roomId)return;
@@ -184,15 +191,15 @@ export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) 
     await updateDoc(ref,{state:PARTICIPANT_STATE.CONNECTED,lastSeenAt:serverTimestamp()});
   }
 
-  async function create(root,name,visibility){
+  async function create(root,name,visibility,capacity,startMuted){
     const u=getUser();if(!u)throw Error("سجّل الدخول أولًا.");
     const clean=name.trim();if(clean.length<3||clean.length>60)throw Error("اسم الغرفة يجب أن يكون من 3 إلى 60 حرفًا.");
     const ref=await addDoc(collection(db,STUDY_ROOMS),{
       schemaVersion:1,ownerUid:u.uid,name:clean,visibility,status:ROOM_STATUS.OPEN,
       invitedUids:visibility===ROOM_VISIBILITY.PRIVATE?[u.uid]:[],
-      maxParticipants:5,inviteCode:"",createdAt:serverTimestamp(),updatedAt:serverTimestamp()
+      maxParticipants:capacity,startMuted,inviteCode:"",createdAt:serverTimestamp(),updatedAt:serverTimestamp()
     });
-    await join(ref.id,{name:clean},root);
+    await join(ref.id,{name:clean,startMuted},root);
   }
 
   async function ensureDefaultRooms(uid){
