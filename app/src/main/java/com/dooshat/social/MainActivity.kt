@@ -4199,6 +4199,7 @@ class MainActivity : Activity() {
     private fun commentsDialog(postId: String) {
         val user = auth.currentUser ?: run { loginScreen(); return }
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(8)) }
+        ensureDefaultVoiceRooms(user.uid)
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this); scroll.addView(list)
         content.addView(scroll, LinearLayout.LayoutParams(-1, dp(220)))
@@ -4958,8 +4959,6 @@ class MainActivity : Activity() {
                 styleChoice(this, isPrivateRoom)
             }
         }
-        settingsRow.addView(capButton, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(6) })
-        settingsRow.addView(privateButton, LinearLayout.LayoutParams(0, dp(38), 1f))
         settingsRow.addView(capButton, LinearLayout.LayoutParams(-2, dp(30)).apply { marginEnd = dp(6) })
         settingsRow.addView(privateButton, LinearLayout.LayoutParams(-2, dp(30)))
         createPanel.addView(settingsRow, LinearLayout.LayoutParams(-1, dp(30)))
@@ -5014,6 +5013,40 @@ class MainActivity : Activity() {
         showMainSection(root, 3)
     }
 
+    private fun ensureDefaultVoiceRooms(uid: String) {
+        val defaults = listOf(
+            Triple("default_five_1", "Room 1 Five Max", 5),
+            Triple("default_five_2", "Room 2 Five Max", 5),
+            Triple("default_five_3", "Room 3 Five Max", 5),
+            Triple("default_ten_1", "Room 1 Ten Max", 10),
+            Triple("default_ten_2", "Room 2 Ten Max", 10),
+            Triple("default_ten_3", "Room 3 Ten Max", 10),
+            Triple("default_two_1", "Room 1 Two Max", 2),
+            Triple("default_two_2", "Room 2 Two Max", 2),
+            Triple("default_everyone", "Everyone", 10)
+        )
+        defaults.forEach { (id, roomName, capacity) ->
+            val data = hashMapOf<String, Any>(
+                "schemaVersion" to 1,
+                "ownerUid" to uid,
+                "name" to roomName,
+                "visibility" to "public",
+                "status" to StudyRoomProtocol.ROOM_OPEN,
+                "invitedUids" to listOf(uid),
+                "maxParticipants" to capacity,
+                "inviteCode" to "",
+                "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+                "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+            )
+            db.collection(StudyRoomProtocol.ROOMS).document(id).create(data)
+                .addOnFailureListener { error ->
+                    if (!error.message.orEmpty().contains("ALREADY_EXISTS", ignoreCase = true)) {
+                        android.util.Log.w("DOOSHAT_VOICE", "Default room $roomName was not created: ${error.message}")
+                    }
+                }
+        }
+    }
+
     private fun renderVoiceRoomCards(
         documents: List<com.google.firebase.firestore.DocumentSnapshot>,
         uid: String,
@@ -5045,13 +5078,34 @@ class MainActivity : Activity() {
                 setOnClickListener { enterVoiceRoom(roomId, roomName, cap, host) }
             }
             val mark = FrameLayout(this).apply {
-                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFF183D59.toInt()); setStroke(dp(1), 0xFF4CB4FF.toInt()) }
-                addView(txt("\uE000", 23f, 0xFF8AD0FF.toInt(), true), FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+                background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(0xFFFFE7A0.toInt(), 0xFFB87916.toInt(), 0xFFFFD45C.toInt(), 0xFF70420A.toInt())).apply {
+                    shape = GradientDrawable.OVAL
+                    setStroke(dp(2), 0xFFFFD36A.toInt())
+                }
+                addView(TextView(this@MainActivity).apply {
+                    text = "D"; gravity = Gravity.CENTER; textSize = 27f
+                    typeface = Typeface.create("serif", Typeface.BOLD); setTextColor(0xFF3A2105.toInt())
+                    setShadowLayer(dp(2).toFloat(), dp(1).toFloat(), dp(2).toFloat(), 0xFFFFE9A8.toInt())
+                }, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
             }
-            card.addView(mark, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(10) })
+            card.addView(mark, LinearLayout.LayoutParams(dp(54), dp(54)).apply { marginEnd = dp(10) })
             val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            details.addView(txt("$roomName  •  ${if (cap == 5) "Five Max" else if (cap == 2) "Two Max" else "Ten Max"}", 14f, C.white, true))
-            details.addView(txt(if (isMine) "رومك • اضغط للدخول" else "روم صوتي • اضغط للدخول", 11f, C.muted))
+            val roomType = when {
+                roomName == "Everyone" -> "Everyone • مفتوحة للجميع"
+                cap == 5 -> "$roomName • Five Max"
+                cap == 2 -> "$roomName • Two Max"
+                else -> "$roomName • Ten Max"
+            }
+            details.addView(txt(roomType, 14f, C.white, true))
+            val countLabel = txt(if (roomName == "Everyone") "0 / ∞" else "0 / $cap", 12f, 0xFFFFD36A.toInt(), true)
+            details.addView(countLabel)
+            details.addView(txt(if (isMine) "روم DOOSHAT • اضغط للدخول" else "اضغط على الكارت للدخول", 10f, C.muted))
+            db.collection(StudyRoomProtocol.ROOMS).document(roomId)
+                .collection(StudyRoomProtocol.PARTICIPANTS).addSnapshotListener(this) { members, _ ->
+                    val count = members?.documents?.count { it.getString("state") != StudyRoomProtocol.STATE_LEFT } ?: 0
+                    countLabel.text = if (roomName == "Everyone") "$count / ∞" else "$count / $cap"
+                }
             card.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
             card.addView(txt("↗", 22f, C.blue, true))
             list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
@@ -5085,7 +5139,7 @@ class MainActivity : Activity() {
             voiceRoomsScreen()
         })
         room.addView(top)
-        room.addView(txt("DOOSHAT VOICE  •  الحد الأقصى $cap", 11f, C.muted))
+        room.addView(txt(if (roomName == "Everyone") "DOOSHAT VOICE • مفتوحة للجميع" else "DOOSHAT VOICE • الحد الأقصى $cap", 11f, C.muted))
         val status = txt("جاري الانضمام…", 11f, C.blue, true)
         activeAudioRoomStatus = status
         room.addView(status)
