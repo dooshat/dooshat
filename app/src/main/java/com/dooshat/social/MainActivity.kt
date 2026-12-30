@@ -5140,6 +5140,7 @@ class MainActivity : Activity() {
 
     private fun enterVoiceRoom(roomId: String, roomName: String, cap: Int, host: LinearLayout, startMuted: Boolean = true) {
         val user = auth.currentUser ?: return
+        var ownPhotoBitmap: Bitmap? = null
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 4170)
             toast("اسمح بالميكروفون ثم اضغط على الروم مرة أخرى")
@@ -5263,7 +5264,6 @@ class MainActivity : Activity() {
         )
         val participantRef = db.collection(StudyRoomProtocol.ROOMS).document(roomId)
             .collection(StudyRoomProtocol.PARTICIPANTS).document(user.uid)
-        var ownPhotoBitmap: Bitmap? = null
         fun createFreshParticipant() {
             participantRef.set(participant).addOnSuccessListener {
                 activeAudioRoomId = roomId
