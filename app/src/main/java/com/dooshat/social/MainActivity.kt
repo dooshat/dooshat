@@ -5194,6 +5194,13 @@ class MainActivity : Activity() {
             val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL; minimumWidth = dp(96); visibility = View.VISIBLE }
             details.addView(txt(roomName, 13f, if (C.darkMode) Color.WHITE else 0xFF172B42.toInt(), true).apply { maxLines = 1; visibility = View.VISIBLE })
             details.addView(txt(if (roomName == "Everyone") "غرفة عامة • مفتوحة للجميع" else "غرفة عامة • الحد الأقصى $cap أشخاص", 10f, if (C.darkMode) C.muted else 0xFF647789.toInt()).apply { maxLines = 1; visibility = View.VISIBLE })
+            val memberAvatars = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                visibility = View.GONE
+                setPadding(0, dp(2), 0, 0)
+            }
+            details.addView(memberAvatars, LinearLayout.LayoutParams(-1, dp(27)))
             val countLabel = txt(if (roomName == "Everyone") "0 / ∞" else "0 / $cap", 10f, 0xFFB87916.toInt(), true).apply {
                 maxLines = 1
                 gravity = Gravity.CENTER
@@ -5202,8 +5209,64 @@ class MainActivity : Activity() {
             }
             db.collection(StudyRoomProtocol.ROOMS).document(roomId)
                 .collection(StudyRoomProtocol.PARTICIPANTS).addSnapshotListener(this) { members, _ ->
-                    val count = members?.documents?.count { it.getString("state") != StudyRoomProtocol.STATE_LEFT } ?: 0
-                    countLabel.text = if (roomName == "Everyone") "$count / ∞" else "$count / $cap"
+                    val activeMembers = members?.documents.orEmpty()
+                        .filter { it.getString("state") != StudyRoomProtocol.STATE_LEFT }
+                        .take(4)
+                    countLabel.text = if (roomName == "Everyone") "${activeMembers.size} / ∞" else "${activeMembers.size} / $cap"
+                    memberAvatars.removeAllViews()
+                    memberAvatars.visibility = if (activeMembers.isEmpty()) View.GONE else View.VISIBLE
+                    activeMembers.forEach { member ->
+                        val memberName = member.getString("displayName")?.takeIf { it.isNotBlank() } ?: "عضو"
+                        val avatar = FrameLayout(this).apply {
+                            background = GradientDrawable().apply {
+                                shape = GradientDrawable.OVAL
+                                setColor(if (C.darkMode) 0xFF454851.toInt() else 0xFFD9E3EC.toInt())
+                                setStroke(dp(1), if (C.darkMode) 0xFF8B929D.toInt() else 0xFF9EADBA.toInt())
+                            }
+                            clipChildren = true
+                            clipToPadding = true
+                        }
+                        val initial = TextView(this).apply {
+                            text = memberName.take(1).uppercase()
+                            gravity = Gravity.CENTER
+                            textSize = 9f
+                            typeface = Typeface.DEFAULT_BOLD
+                            setTextColor(if (C.darkMode) Color.WHITE else 0xFF26384A.toInt())
+                        }
+                        avatar.addView(initial, FrameLayout.LayoutParams(-1, -1))
+                        memberAvatars.addView(avatar, LinearLayout.LayoutParams(dp(23), dp(23)).apply {
+                            marginEnd = dp(3)
+                        })
+                        val remoteUid = member.getString("uid").orEmpty()
+                        val photoUrl = member.getString("photoUrl").orEmpty()
+                        if (photoUrl.isNotBlank()) {
+                            Thread {
+                                val bitmap = try {
+                                    java.net.URL(photoUrl).openStream().use { android.graphics.BitmapFactory.decodeStream(it) }
+                                } catch (_: Exception) { null }
+                                if (bitmap != null) runOnUiThread {
+                                    if (avatar.parent != null) {
+                                        avatar.removeAllViews()
+                                        avatar.addView(ImageView(this).apply {
+                                            scaleType = ImageView.ScaleType.CENTER_CROP
+                                            setImageBitmap(bitmap)
+                                        }, FrameLayout.LayoutParams(-1, -1))
+                                    }
+                                }
+                            }.start()
+                        } else if (remoteUid.isNotBlank()) {
+                            db.collection("users").document(remoteUid).get().addOnSuccessListener { profile ->
+                                val bitmap = decodeProfileImage(profile.getString("photoData"))
+                                if (bitmap != null && avatar.parent != null) {
+                                    avatar.removeAllViews()
+                                    avatar.addView(ImageView(this).apply {
+                                        scaleType = ImageView.ScaleType.CENTER_CROP
+                                        setImageBitmap(bitmap)
+                                    }, FrameLayout.LayoutParams(-1, -1))
+                                }
+                            }
+                        }
+                    }
                 }
             card.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
             card.addView(countLabel, LinearLayout.LayoutParams(dp(42), -2).apply { marginStart = dp(5) })
