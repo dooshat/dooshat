@@ -5116,7 +5116,7 @@ class MainActivity : Activity() {
                 setPadding(dp(12), dp(12), dp(12), dp(12))
                 background = shape(C.panel, if (isMine) 0xFF2796FF.toInt() else 0xFFD6E8F5.toInt(), if (isMine) 2 else 1)
                 isClickable = true; isFocusable = true
-                setOnClickListener { enterVoiceRoom(roomId, roomName, cap, host) }
+                setOnClickListener { enterVoiceRoom(roomId, roomName, cap, host, doc.getBoolean("startMuted") != false) }
             }
             val mark = FrameLayout(this).apply {
                 background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
@@ -5263,7 +5263,7 @@ class MainActivity : Activity() {
             "uid" to user.uid, "sessionId" to sessionId, "platform" to StudyRoomProtocol.PLATFORM_ANDROID,
             "displayName" to (user.displayName ?: user.email?.substringBefore("@") ?: "عضو DOOSHAT"),
             "photoUrl" to (user.photoUrl?.toString() ?: ""),
-            "micEnabled" to false, "cameraEnabled" to false, "screenSharing" to false, "speaking" to false,
+            "micEnabled" to !startMuted, "cameraEnabled" to false, "screenSharing" to false, "speaking" to false,
             "pingMs" to 0, "joinedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
             "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(), "state" to StudyRoomProtocol.STATE_JOINING
         )
