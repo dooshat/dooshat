@@ -992,7 +992,8 @@ service cloud.firestore {
             'cameraEnabled','screenSharing','speaking','pingMs','joinedAt','lastSeenAt','state'
           ])
           && request.resource.data.uid == request.auth.uid
-          && request.resource.data.sessionId == sessionId
+          && request.resource.data.sessionId is string
+          && request.resource.data.sessionId.size() >= 16
           && request.resource.data.platform in ['android','web']
           && request.resource.data.displayName is string
           && request.resource.data.displayName.size() <= 80
@@ -1008,9 +1009,8 @@ service cloud.firestore {
 
         allow update: if isActiveMember()
           && resource.data.uid == request.auth.uid
-          && resource.data.sessionId == sessionId
           && request.resource.data.uid == resource.data.uid
-          && request.resource.data.sessionId == sessionId
+          && request.resource.data.sessionId == resource.data.sessionId
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'micEnabled','cameraEnabled','screenSharing','speaking','pingMs','lastSeenAt','state'
           ])
@@ -1030,32 +1030,39 @@ service cloud.firestore {
           return get(/databases/$(database)/documents/studyRooms/$(roomId)/peers/$(pairId)).data;
         }
         function offerUid() {
-          return get(/databases/$(database)/documents/studyRooms/$(roomId)/participants/$(peerData().offerSessionId)).data.uid;
+          return peerData().offerUid;
         }
         function answerUid() {
-          return get(/databases/$(database)/documents/studyRooms/$(roomId)/participants/$(peerData().answerSessionId)).data.uid;
+          return peerData().answerUid;
         }
         function canReadPeer() {
           return isActiveMember()
-            && exists(/databases/$(database)/documents/studyRooms/$(roomId)/participants/$(peerData().offerSessionId))
-            && exists(/databases/$(database)/documents/studyRooms/$(roomId)/participants/$(peerData().answerSessionId))
+            && exists(/databases/$(database)/documents/studyRooms/$(roomId)/participants/$(offerUid()))
+            && exists(/databases/$(database)/documents/studyRooms/$(roomId)/participants/$(answerUid()))
+            && get(/databases/$(database)/documents/studyRooms/$(roomId)/participants/$(offerUid())).data.sessionId == peerData().offerSessionId
+            && get(/databases/$(database)/documents/studyRooms/$(roomId)/participants/$(answerUid())).data.sessionId == peerData().answerSessionId
             && request.auth.uid in [offerUid(), answerUid()];
         }
         allow get, list: if canReadPeer();
 
         allow create: if isActiveMember()
           && request.resource.data.keys().hasOnly([
-            'offerSessionId','answerSessionId','offerSdp','createdAt','updatedAt'
+            'offerSessionId','answerSessionId','offerUid','answerUid','offerSdp','createdAt','updatedAt'
           ])
           && request.resource.data.offerSessionId is string
           && request.resource.data.answerSessionId is string
           && request.resource.data.offerSessionId < request.resource.data.answerSessionId
           && request.resource.data.offerSessionId != request.resource.data.answerSessionId
-          && exists(/databases/$(database)/documents/studyRooms/$(roomId)/participants/$(request.resource.data.offerSessionId))
-          && exists(/databases/$(database)/documents/studyRooms/$(roomId)/participants/$(request.resource.data.answerSessionId))
-          && get(/databases/$(database)/documents/studyRooms/$(roomId)/participants/$(request.resource.data.offerSessionId)).data.uid == request.auth.uid
-          && get(/databases/$(database)/documents/studyRooms/$(roomId)/participants/$(request.resource.data.offerSessionId)).data.state != 'left'
-          && get(/databases/$(database)/documents/studyRooms/$(roomId)/participants/$(request.resource.data.answerSessionId)).data.state != 'left'
+          && request.resource.data.offerUid is string
+          && request.resource.data.answerUid is string
+          && request.resource.data.offerUid != request.resource.data.answerUid
+          && exists(/databases/$(database)/documents/studyRooms/$(roomId)/participants/$(request.resource.data.offerUid))
+          && exists(/databases/$(database)/documents/studyRooms/$(roomId)/participants/$(request.resource.data.answerUid))
+          && get(/databases/$(database)/documents/studyRooms/$(roomId)/participants/$(request.resource.data.offerUid)).data.sessionId == request.resource.data.offerSessionId
+          && get(/databases/$(database)/documents/studyRooms/$(roomId)/participants/$(request.resource.data.answerUid)).data.sessionId == request.resource.data.answerSessionId
+          && get(/databases/$(database)/documents/studyRooms/$(roomId)/participants/$(request.resource.data.offerUid)).data.state != 'left'
+          && get(/databases/$(database)/documents/studyRooms/$(roomId)/participants/$(request.resource.data.answerUid)).data.state != 'left'
+          && request.resource.data.offerUid == request.auth.uid
           && request.resource.data.offerSdp is string
           && request.resource.data.offerSdp.size() <= 20000
           && request.resource.data.createdAt == request.time
