@@ -197,9 +197,9 @@ export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) 
     const ref=await addDoc(collection(db,STUDY_ROOMS),{
       schemaVersion:1,ownerUid:u.uid,name:clean,visibility,status:ROOM_STATUS.OPEN,
       invitedUids:visibility===ROOM_VISIBILITY.PRIVATE?[u.uid]:[],
-      maxParticipants:capacity,startMuted,inviteCode:"",createdAt:serverTimestamp(),updatedAt:serverTimestamp()
+      maxParticipants:capacity,inviteCode:"",createdAt:serverTimestamp(),updatedAt:serverTimestamp()
     });
-    await join(ref.id,{name:clean,startMuted},root);
+    await join(ref.id,{name:clean,startMuted:true},root);
   }
 
   async function ensureDefaultRooms(uid){
