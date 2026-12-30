@@ -18,14 +18,29 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Authenticate with Firebase
+      - name: Authenticate with Google Cloud
+        id: auth
         uses: google-github-actions/auth@v2
         with:
           credentials_json: ${{ secrets.DOOSHAT_FIREBASE_SERVICE_ACCOUNT }}
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-      - name: Install Firebase CLI
-        run: npm install --global firebase-tools
-      - name: Deploy Firestore security rules
-        run: firebase deploy --only firestore:rules --project eldoshm --non-interactive
+          token_format: access_token
+      - name: Publish Firestore rules through the Rules API
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          PROJECT_ID: eldoshm
+        run: |
+          set -euo pipefail
+          jq -n --rawfile rules firestore.rules '{source:{files:[{name:"firestore.rules",content:$rules}]}}' > /tmp/ruleset.json
+          response=$(curl --fail-with-body --silent --show-error \
+            -X POST "https://firebaserules.googleapis.com/v1/projects/${PROJECT_ID}/rulesets" \
+            -H "Authorization: Bearer ${ACCESS_TOKEN}" \
+            -H "Content-Type: application/json" \
+            --data-binary @/tmp/ruleset.json)
+          ruleset_name=$(printf '%s' "$response" | jq -r '.name // empty')
+          test -n "$ruleset_name"
+          jq -n --arg ruleset "$ruleset_name" '{rulesetName:$ruleset}' > /tmp/release.json
+          curl --fail-with-body --silent --show-error \
+            -X POST "https://firebaserules.googleapis.com/v1/projects/${PROJECT_ID}/releases?releaseId=cloud.firestore" \
+            -H "Authorization: Bearer ${ACCESS_TOKEN}" \
+            -H "Content-Type: application/json" \
+            --data-binary @/tmp/release.json
