@@ -29,6 +29,7 @@ jobs:
           set -euo pipefail
           key_file="$GOOGLE_APPLICATION_CREDENTIALS"
           client_email=$(jq -r '.client_email' "$key_file")
+          echo "Authenticated service account: ${client_email}"
           jq -r '.private_key' "$key_file" > /tmp/dooshat-service-account.pem
           now=$(date +%s)
           header=$(printf '%s' '{"alg":"RS256","typ":"JWT"}' | openssl base64 -A | tr '+/' '-_' | tr -d '=')
@@ -43,11 +44,15 @@ jobs:
             --data-urlencode "assertion=$assertion" | jq -r '.access_token')
           test -n "$access_token"
           jq -n --rawfile rules firestore.rules '{source:{files:[{name:"firestore.rules",content:$rules}]}}' > /tmp/ruleset.json
-          response=$(curl --fail-with-body --silent --show-error \
+          http_code=$(curl --silent --show-error -o /tmp/rules_api_response.json -w "%{http_code}" \
             -X POST "https://firebaserules.googleapis.com/v1/projects/${PROJECT_ID}/rulesets" \
             -H "Authorization: Bearer ${access_token}" \
             -H "Content-Type: application/json" \
             --data-binary @/tmp/ruleset.json)
+          echo "Firebase Rules API HTTP status: ${http_code}"
+          cat /tmp/rules_api_response.json
+          test "${http_code}" = "200" || test "${http_code}" = "201"
+          response=$(cat /tmp/rules_api_response.json)
           ruleset_name=$(printf '%s' "$response" | jq -r '.name // empty')
           test -n "$ruleset_name"
           jq -n --arg ruleset "$ruleset_name" '{rulesetName:$ruleset}' > /tmp/release.json
