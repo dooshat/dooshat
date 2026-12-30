@@ -1,6 +1,6 @@
 import {
   collection, doc, getDocs, query, where, orderBy, limit, onSnapshot,
-  addDoc, setDoc, updateDoc, serverTimestamp
+  addDoc, setDoc, updateDoc, runTransaction, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import {
   createRoomSessionId, peerPairId, STUDY_ROOMS, PARTICIPANTS, PEERS,
@@ -195,33 +195,72 @@ export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) 
     await join(ref.id,{name:clean},root);
   }
 
+  async function ensureDefaultRooms(uid){
+    const defaults=[
+      ["default_five_1","Room 1 Five Max",5],["default_five_2","Room 2 Five Max",5],["default_five_3","Room 3 Five Max",5],
+      ["default_ten_1","Room 1 Ten Max",10],["default_ten_2","Room 2 Ten Max",10],["default_ten_3","Room 3 Ten Max",10],
+      ["default_two_1","Room 1 Two Max",2],["default_two_2","Room 2 Two Max",2],["default_everyone","Everyone",10]
+    ];
+    await Promise.all(defaults.map(([id,name,capacity])=>runTransaction(db,async tx=>{
+      const ref=doc(db,STUDY_ROOMS,id),snap=await tx.get(ref);
+      if(!snap.exists())tx.set(ref,{schemaVersion:1,ownerUid:uid,name,visibility:ROOM_VISIBILITY.PUBLIC,
+        status:ROOM_STATUS.OPEN,invitedUids:[uid],maxParticipants:capacity,inviteCode:"",
+        createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+    })));
+  }
+
   async function render(root){
     await stopSession();root.replaceChildren();
+    const u=getUser();if(!u)throw Error("سجّل الدخول أولًا.");
     const head=el("section");head.className="panel room-create-panel";
-    head.append(el("h2","غرف DOOSHAT الصوتية"),el("p","ادخل من الويب أو التطبيق؛ الغرف والمشاركون مشتركون."));
+    head.append(el("h2","غرف DOOSHAT الصوتية"));
     const name=el("input");name.placeholder="اسم الغرفة";name.maxLength=60;
     const visibility=el("select");visibility.append(new Option("غرفة عامة","public"),new Option("غرفة خاصة","private"));
     head.append(name,visibility,btn("إنشاء غرفة",()=>create(root,name.value,visibility.value)));
     const invite=el("input");invite.placeholder="كود الغرفة الخاصة";
     head.append(invite,btn("دخول بالكود",async()=>{
-      const code=invite.value.trim();if(!/^\d{6}$/.test(code))throw Error("اكتب كود دعوة مكوّنًا من 6 أرقام.");
+      const code=invite.value.trim();if(!/^\\d{6}$/.test(code))throw Error("اكتب كود دعوة مكوّنًا من 6 أرقام.");
       const q=query(collection(db,STUDY_ROOMS),where("visibility","==","private"),where("status","==","open"),where("inviteCode","==",code),where("invitedUids","array-contains",u.uid),limit(1));
       const snap=await getDocs(q);if(!snap.size)throw Error("كود الدعوة غير صحيح أو انتهت صلاحية الغرفة.");
       const d=snap.docs[0];await join(d.id,d.data(),root);
     }));
     root.append(head);
     const list=el("div");list.className="room-card-list";root.append(list);
-    const q=query(collection(db,STUDY_ROOMS),where("visibility","==","public"),where("status","==","open"),orderBy("createdAt","desc"),limit(30));
-    const stop=onSnapshot(q,snap=>{
-      list.replaceChildren(el("h3","الغرف العامة"));
-      if(!snap.size)list.append(el("p","لا توجد غرف عامة مفتوحة حاليًا."));
-      snap.docs.forEach(d=>{
-        const v=d.data(),card=el("article");card.className="room-card";
-        const info=el("div");info.append(el("b",v.name||"غرفة"),el("p","السعة: "+(v.maxParticipants||DEFAULT_ROOM_SESSION_CAP)+" مشاركين"));
-        card.append(info,btn("دخول",()=>join(d.id,v,root)));list.append(card);
+    try{await ensureDefaultRooms(u.uid);}catch(e){console.warn("Default rooms initialization",e);}
+    const rooms=new Map();
+    const paint=()=>{
+      list.replaceChildren();
+      const groups=[
+        {key:"five",title:"الحد الأقصى 5",items:[...rooms.values()].filter(v=>Number(v.maxParticipants)===5)},
+        {key:"ten",title:"الحد الأقصى 10",items:[...rooms.values()].filter(v=>Number(v.maxParticipants)===10&&v.name!=="Everyone")},
+        {key:"two",title:"الحد الأقصى 2",items:[...rooms.values()].filter(v=>Number(v.maxParticipants)===2)},
+        {key:"everyone",title:"Everyone",items:[...rooms.values()].filter(v=>v.name==="Everyone")}
+      ];
+      groups.forEach((group,index)=>{
+        if(!group.items.length)return;
+        const section=el("section");section.className="room-group";
+        if(index>0)section.classList.add("room-group-separated");
+        section.append(el("h3",group.title));
+        const cards=el("div");cards.className="room-group-cards";
+        group.items.sort((a,b)=>(a.name||"").localeCompare(b.name||"")).forEach(v=>{
+          const card=el("article");card.className="room-card";
+          const info=el("div");info.className="room-card-info";
+          info.append(el("b",v.name||"غرفة"),el("p","السعة: "+(v.maxParticipants||DEFAULT_ROOM_SESSION_CAP)+" مشاركين"));
+          card.append(info,btn("دخول",()=>join(v.id,v,root)));cards.append(card);
+        });
+        section.append(cards);list.append(section);
       });
-    },report);
-    addCleanup(stop);
+      if(!rooms.size)list.append(el("p","لا توجد غرف متاحة حاليًا."));
+    };
+    const merge=(docs,source)=>{
+      for(const d of docs){const v={...d.data(),id:d.id};rooms.set(d.id,v);}
+      paint();
+    };
+    const publicQ=query(collection(db,STUDY_ROOMS),where("visibility","==","public"),where("status","==","open"),orderBy("createdAt","desc"),limit(50));
+    const ownedQ=query(collection(db,STUDY_ROOMS),where("ownerUid","==",u.uid),where("status","==","open"),limit(50));
+    const stopPublic=onSnapshot(publicQ,snap=>merge(snap.docs,"public"),report);
+    const stopOwned=onSnapshot(ownedQ,snap=>merge(snap.docs,"owned"),report);
+    addCleanup(()=>{stopPublic();stopOwned();});
   }
   return {render};
 }
