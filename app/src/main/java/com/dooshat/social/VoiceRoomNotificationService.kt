@@ -36,7 +36,7 @@ class VoiceRoomNotificationService : Service() {
         fun update(context: Context, roomName: String, count: Int, muted: Boolean, speakerOn: Boolean) =
             show(context, roomName, count, muted, speakerOn)
         fun stop(context: Context) {
-            context.startService(Intent(context, VoiceRoomNotificationService::class.java).apply { action = ACTION_STOP })
+            context.stopService(Intent(context, VoiceRoomNotificationService::class.java))
         }
     }
 
@@ -57,7 +57,7 @@ class VoiceRoomNotificationService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
-                stopForeground(STOP_FOREGROUND_REMOVE)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_REMOVE) else @Suppress("DEPRECATION") stopForeground(true)
                 stopSelf()
                 return START_NOT_STICKY
             }
