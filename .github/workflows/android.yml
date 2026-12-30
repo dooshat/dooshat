@@ -61,9 +61,9 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.20
-          name: DOOSHAT 1.2.20
-          body: "DOOSHAT_VERSION_CODE=230"
+          tag_name: v1.2.21
+          name: DOOSHAT 1.2.21
+          body: "DOOSHAT_VERSION_CODE=231"
           make_latest: true
           files: app/build/outputs/apk/release/app-release.apk
 
@@ -78,6 +78,14 @@ jobs:
           access_token_scopes: https://www.googleapis.com/auth/firebase.messaging
           access_token_lifetime: 300s
 
+      - name: Report Firebase push notification authentication status
+        if: ${{ env.FCM_SERVICE_ACCOUNT != '' && steps.auth.outcome != 'success' }}
+        run: |
+          echo "::warning::Release was published, but the update push could not be sent. Enable the IAM Service Account Credentials API (iamcredentials.googleapis.com) in the Google Cloud project used by the DOOSHAT FCM service account, then rerun the workflow."
+      - name: Report missing Firebase push credentials
+        if: ${{ env.FCM_SERVICE_ACCOUNT == '' }}
+        run: |
+          echo "::warning::DOOSHAT_FIREBASE_SERVICE_ACCOUNT is missing; release update notifications cannot be sent."
       - name: Notify DOOSHAT devices that the release is available
         if: ${{ env.FCM_SERVICE_ACCOUNT != '' && steps.auth.outcome == 'success' }}
         env:
@@ -88,5 +96,5 @@ jobs:
             -X POST "https://fcm.googleapis.com/v1/projects/eldoshm/messages:send" \
             -H "Authorization: Bearer $ACCESS_TOKEN" \
             -H "Content-Type: application/json; UTF-8" \
-            -d '{"message":{"topic":"dooshat_updates","android":{"priority":"HIGH"},"data":{"type":"app_update","title":"تحديث جديد من DOOSHAT","body":"الإصدار 1.2.20 متاح الآن. اضغط لفتح شاشة التحديث.","targetId":"1.2.20"}}}'
+            -d '{"message":{"topic":"dooshat_updates","android":{"priority":"HIGH"},"data":{"type":"app_update","title":"تحديث جديد من DOOSHAT","body":"الإصدار 1.2.21 متاح الآن. اضغط لفتح شاشة التحديث.","targetId":"1.2.21"}}}'
 # Includes the latest story archive, expiry and full-screen publishing flow.
