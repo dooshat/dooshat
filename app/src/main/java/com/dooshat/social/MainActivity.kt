@@ -5038,12 +5038,14 @@ class MainActivity : Activity() {
                 "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
                 "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
             )
-            db.collection(StudyRoomProtocol.ROOMS).document(id).create(data)
-                .addOnFailureListener { error ->
-                    if (!error.message.orEmpty().contains("ALREADY_EXISTS", ignoreCase = true)) {
-                        android.util.Log.w("DOOSHAT_VOICE", "Default room $roomName was not created: ${error.message}")
-                    }
-                }
+            val roomRef = db.collection(StudyRoomProtocol.ROOMS).document(id)
+            db.runTransaction { transaction ->
+                val existing = transaction.get(roomRef)
+                if (!existing.exists()) transaction.set(roomRef, data)
+                null
+            }.addOnFailureListener { error ->
+                android.util.Log.w("DOOSHAT_VOICE", "Default room $roomName was not created: ${error.localizedMessage}")
+            }
         }
     }
 
