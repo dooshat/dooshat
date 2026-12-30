@@ -5018,7 +5018,7 @@ class MainActivity : Activity() {
             return
         }
         activeAudioRoomManager?.release()
-        val sessionId = user.uid
+        val sessionId = java.util.UUID.randomUUID().toString()
         val room = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12)); setBackgroundColor(C.bg) }
         room.addView(txt(roomName, 21f, C.white, true))
         room.addView(txt("قناة صوتية مباشرة • الحد الأقصى $cap", 12f, C.muted))
@@ -5037,7 +5037,7 @@ class MainActivity : Activity() {
         room.addView(action("مغادرة الغرفة") {
             activeAudioRoomManager?.release(); activeAudioRoomManager = null; activeAudioRoomId = null
             db.collection(StudyRoomProtocol.ROOMS).document(roomId).collection(StudyRoomProtocol.PARTICIPANTS)
-                .document(sessionId).update(mapOf("state" to StudyRoomProtocol.STATE_LEFT,
+                .document(user.uid).update(mapOf("state" to StudyRoomProtocol.STATE_LEFT,
                     "micEnabled" to false, "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
             voiceRoomsScreen()
         }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(12) })
@@ -5050,7 +5050,7 @@ class MainActivity : Activity() {
             "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(), "state" to StudyRoomProtocol.STATE_JOINING
         )
         db.collection(StudyRoomProtocol.ROOMS).document(roomId).collection(StudyRoomProtocol.PARTICIPANTS)
-            .document(sessionId).set(participant).addOnSuccessListener {
+            .document(user.uid).set(participant).addOnSuccessListener {
                 activeAudioRoomId = roomId
                 val manager = AudioRoomManager(this, db, roomId, sessionId, user.uid) { message ->
                     runOnUiThread { activeAudioRoomStatus?.text = message }
@@ -5070,7 +5070,7 @@ class MainActivity : Activity() {
                     muted = !muted; manager.setMuted(muted)
                     mic.text = if (muted) "🎙 مكتوم" else "🎙 الميكروفون مفتوح"
                     db.collection(StudyRoomProtocol.ROOMS).document(roomId).collection(StudyRoomProtocol.PARTICIPANTS)
-                        .document(sessionId).update(mapOf("micEnabled" to !muted, "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+                        .document(user.uid).update(mapOf("micEnabled" to !muted, "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
                 }
                 var speakerOn = true
                 speaker.setOnClickListener {
@@ -5078,7 +5078,7 @@ class MainActivity : Activity() {
                     speaker.text = if (speakerOn) "🔊 السماعة" else "🔈 سماعة الهاتف"
                 }
                 db.collection(StudyRoomProtocol.ROOMS).document(roomId).collection(StudyRoomProtocol.PARTICIPANTS)
-                    .document(sessionId).update(mapOf("state" to StudyRoomProtocol.STATE_CONNECTED, "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+                    .document(user.uid).update(mapOf("state" to StudyRoomProtocol.STATE_CONNECTED, "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
             }.addOnFailureListener { error ->
                 status.text = "تعذر دخول الغرفة: ${error.localizedMessage}"
             }
