@@ -4,7 +4,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.app.RemoteViews
+import android.widget.RemoteViews
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -27,6 +27,7 @@ class VoiceRoomNotificationService : Service() {
         const val ACTION_SPEAKER = "com.dooshat.social.voice.SPEAKER"
         const val ACTION_LEAVE = "com.dooshat.social.voice.LEAVE"
         private const val ACTION_UPDATE = "com.dooshat.social.voice.UPDATE"
+        private const val ACTION_STOP = "com.dooshat.social.voice.STOP"
         private const val CHANNEL_ID = "dooshat_voice_call"
         private const val NOTIFICATION_ID = 7318
         @Volatile private var actionHandler: ((String) -> Unit)? = null
