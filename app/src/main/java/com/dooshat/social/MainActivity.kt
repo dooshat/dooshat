@@ -5144,7 +5144,7 @@ class MainActivity : Activity() {
                     countLabel.text = if (roomName == "Everyone") "$count / ∞ مشارك" else "$count / $cap مشارك"
                 }
             card.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
-            card.addView(iconImage("ic_arrow_up_right", 20, C.blue))
+            card.addView(txt("↗", 22f, C.blue, true))
             list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
         }
     }
