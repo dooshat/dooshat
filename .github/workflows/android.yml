@@ -52,6 +52,7 @@ jobs:
 
       - name: Build signed release APK
         env:
+          METERED_TURN_API_KEY: ${{ secrets.METERED_TURN_API_KEY }}
           DOOSHAT_KEYSTORE_FILE: ${{ github.workspace }}/dooshat-release.jks
           DOOSHAT_KEYSTORE_PASSWORD: ${{ secrets.DOOSHAT_KEYSTORE_PASSWORD }}
           DOOSHAT_KEY_ALIAS: ${{ secrets.DOOSHAT_KEY_ALIAS }}
