@@ -5266,9 +5266,11 @@ class MainActivity : Activity() {
         fun createFreshParticipant() {
             participantRef.set(participant).addOnSuccessListener {
                 activeAudioRoomId = roomId
-                val manager = AudioRoomManager(this, db, roomId, sessionId, user.uid) { message ->
+                val manager = AudioRoomManager(this, db, roomId, sessionId, user.uid, { message ->
                     runOnUiThread { activeAudioRoomStatus?.text = message }
-                }
+                }, { speakingNow ->
+                    participantRef.update("speaking", speakingNow)
+                })
                 activeAudioRoomManager = manager
                 manager.start()
                 activeRoomRosterListener = db.collection(StudyRoomProtocol.ROOMS).document(roomId)
@@ -5296,6 +5298,14 @@ class MainActivity : Activity() {
                                 textSize = 25f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
                             }
                             avatarFrame.addView(avatar, FrameLayout.LayoutParams(-1, -1))
+                            if (doc.id == user.uid && ownPhotoBitmap != null) {
+                                val ownPhoto = ImageView(this).apply {
+                                    scaleType = ImageView.ScaleType.CENTER_CROP
+                                    setImageBitmap(ownPhotoBitmap)
+                                }
+                                avatarFrame.addView(ownPhoto, FrameLayout.LayoutParams(-1, -1))
+                                avatar.visibility = View.GONE
+                            }
                             val photoUrl = doc.getString("photoUrl").orEmpty()
                             if (photoUrl.isNotBlank()) {
                                 val photo = android.widget.ImageView(this).apply {
@@ -5347,6 +5357,7 @@ class MainActivity : Activity() {
         }
         db.collection("users").document(user.uid).get().addOnSuccessListener { profileDoc ->
             participant["photoUrl"] = profileDoc.getString("photoUrl") ?: user.photoUrl?.toString().orEmpty()
+            val ownPhotoBitmap = decodeProfileImage(profileDoc.getString("photoData"))
             participantRef.get().addOnSuccessListener { previous ->
                 if (previous.exists()) {
                     participantRef.delete().addOnSuccessListener { createFreshParticipant() }
