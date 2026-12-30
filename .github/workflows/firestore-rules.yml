@@ -18,22 +18,34 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Authenticate with Google Cloud
-        id: auth
+      - name: Load Firebase service account key
         uses: google-github-actions/auth@v2
         with:
           credentials_json: ${{ secrets.DOOSHAT_FIREBASE_SERVICE_ACCOUNT }}
-          token_format: access_token
       - name: Publish Firestore rules through the Rules API
         env:
-          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
           PROJECT_ID: eldoshm
         run: |
           set -euo pipefail
+          key_file="$GOOGLE_APPLICATION_CREDENTIALS"
+          client_email=$(jq -r '.client_email' "$key_file")
+          jq -r '.private_key' "$key_file" > /tmp/dooshat-service-account.pem
+          now=$(date +%s)
+          header=$(printf '%s' '{"alg":"RS256","typ":"JWT"}' | openssl base64 -A | tr '+/' '-_' | tr -d '=')
+          claims=$(jq -cn --arg iss "$client_email" --argjson iat "$now" --argjson exp "$((now+3600))" '{iss:$iss,scope:"https://www.googleapis.com/auth/cloud-platform",aud:"https://oauth2.googleapis.com/token",iat:$iat,exp:$exp}')
+          payload=$(printf '%s' "$claims" | openssl base64 -A | tr '+/' '-_' | tr -d '=')
+          unsigned="$header.$payload"
+          signature=$(printf '%s' "$unsigned" | openssl dgst -sha256 -sign /tmp/dooshat-service-account.pem -binary | openssl base64 -A | tr '+/' '-_' | tr -d '=')
+          assertion="$unsigned.$signature"
+          access_token=$(curl --fail-with-body --silent --show-error -X POST "https://oauth2.googleapis.com/token" \
+            -H "Content-Type: application/x-www-form-urlencoded" \
+            --data-urlencode "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer" \
+            --data-urlencode "assertion=$assertion" | jq -r '.access_token')
+          test -n "$access_token"
           jq -n --rawfile rules firestore.rules '{source:{files:[{name:"firestore.rules",content:$rules}]}}' > /tmp/ruleset.json
           response=$(curl --fail-with-body --silent --show-error \
             -X POST "https://firebaserules.googleapis.com/v1/projects/${PROJECT_ID}/rulesets" \
-            -H "Authorization: Bearer ${ACCESS_TOKEN}" \
+            -H "Authorization: Bearer ${access_token}" \
             -H "Content-Type: application/json" \
             --data-binary @/tmp/ruleset.json)
           ruleset_name=$(printf '%s' "$response" | jq -r '.name // empty')
@@ -41,6 +53,6 @@ jobs:
           jq -n --arg ruleset "$ruleset_name" '{rulesetName:$ruleset}' > /tmp/release.json
           curl --fail-with-body --silent --show-error \
             -X POST "https://firebaserules.googleapis.com/v1/projects/${PROJECT_ID}/releases?releaseId=cloud.firestore" \
-            -H "Authorization: Bearer ${ACCESS_TOKEN}" \
+            -H "Authorization: Bearer ${access_token}" \
             -H "Content-Type: application/json" \
             --data-binary @/tmp/release.json
