@@ -62,7 +62,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.2.14
-          name: DOOSHAT 1.2.13
+          name: DOOSHAT 1.2.14
           body: "DOOSHAT_VERSION_CODE=224"
           make_latest: true
           files: app/build/outputs/apk/release/app-release.apk
