@@ -5067,6 +5067,7 @@ class MainActivity : Activity() {
                 "invitedUids" to listOf(uid),
                 "maxParticipants" to capacity,
                 "inviteCode" to "",
+                "startMuted" to true,
                 "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
                 "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
             )
@@ -5113,7 +5114,7 @@ class MainActivity : Activity() {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(12), dp(12), dp(12), dp(12))
+                setPadding(dp(9), dp(8), dp(9), dp(8))
                 background = shape(C.panel, if (isMine) 0xFF2796FF.toInt() else 0xFFD6E8F5.toInt(), if (isMine) 2 else 1)
                 isClickable = true; isFocusable = true
                 setOnClickListener { enterVoiceRoom(roomId, roomName, cap, host, doc.getBoolean("startMuted") != false) }
@@ -5130,19 +5131,20 @@ class MainActivity : Activity() {
                     setShadowLayer(dp(2).toFloat(), dp(1).toFloat(), dp(2).toFloat(), 0xFFFFE9A8.toInt())
                 }, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
             }
-            card.addView(mark, LinearLayout.LayoutParams(dp(43), dp(43)).apply { marginEnd = dp(8) })
+            card.addView(mark, LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(8) })
             val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            val roomType = roomName
-            val countLabel = txt(if (roomName == "Everyone") "0 / ∞" else "0 / $cap", 12f, 0xFFFFD36A.toInt(), true)
+            details.addView(txt(roomName, 14f, C.white, true))
+            details.addView(txt(if (roomName == "Everyone") "غرفة عامة • مفتوحة للجميع" else "غرفة عامة • الحد الأقصى $cap أشخاص", 10f, C.muted))
+            val countLabel = txt(if (roomName == "Everyone") "0 / ∞ مشارك" else "0 / $cap مشارك", 11f, 0xFFFFD36A.toInt(), true)
             details.addView(countLabel)
             
             db.collection(StudyRoomProtocol.ROOMS).document(roomId)
                 .collection(StudyRoomProtocol.PARTICIPANTS).addSnapshotListener(this) { members, _ ->
                     val count = members?.documents?.count { it.getString("state") != StudyRoomProtocol.STATE_LEFT } ?: 0
-                    countLabel.text = if (roomName == "Everyone") "$count / ∞" else "$count / $cap"
+                    countLabel.text = if (roomName == "Everyone") "$count / ∞ مشارك" else "$count / $cap مشارك"
                 }
             card.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
-            card.addView(txt("↗", 22f, C.blue, true))
+            card.addView(iconImage("ic_arrow_up_right", 20, C.blue))
             list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
         }
     }
@@ -5232,23 +5234,26 @@ class MainActivity : Activity() {
             setPadding(dp(4), dp(8), dp(4), dp(8))
             background = shape(C.panel, 0xFF35546B.toInt(), 1)
         }
-        fun control(label: String, onClick: (TextView) -> Unit): TextView {
+        fun control(label: String, iconName: String, onClick: (TextView) -> Unit): TextView {
             val v = TextView(this).apply {
-                text = label; gravity = Gravity.CENTER; textSize = 11f
+                text = label; gravity = Gravity.CENTER; textSize = 10f
                 setTextColor(C.white); typeface = Typeface.DEFAULT_BOLD
                 background = shape(C.bg, 0xFF8293A3.toInt(), 1)
                 isClickable = true; isFocusable = true
-                setPadding(dp(3), dp(8), dp(3), dp(8))
+                setPadding(dp(3), dp(5), dp(3), dp(5))
+                val drawableId = resources.getIdentifier(iconName, "drawable", packageName)
+                if (drawableId != 0) setCompoundDrawablesWithIntrinsicBounds(null, getDrawable(drawableId)?.mutate()?.apply { setTint(C.white) }, null, null)
+                compoundDrawablePadding = dp(3)
             }
             v.setOnClickListener { onClick(v) }
-            controls.addView(v, LinearLayout.LayoutParams(0, dp(54), 1f).apply { marginStart = dp(2); marginEnd = dp(2) })
+            controls.addView(v, LinearLayout.LayoutParams(0, dp(58), 1f).apply { marginStart = dp(2); marginEnd = dp(2) })
             return v
         }
-        val mic = control("◉\nمكتوم") {}
-        val speaker = control("◖\nالسماعة") {}
-        val camera = control("▣\nفيديو") { toast("تشغيل كاميرا الفيديو غير مفعّل حاليًا") }
-        val screen = control("▤\nالشاشة") { toast("مشاركة الشاشة غير مفعّلة حاليًا") }
-        val leave = control("×\nخروج") {
+        val mic = control("مكتوم", "ic_room_mic") {}
+        val speaker = control("السماعة", "ic_room_volume") {}
+        val camera = control("فيديو", "ic_room_video") { toast("تشغيل كاميرا الفيديو غير مفعّل حاليًا") }
+        val screen = control("الشاشة", "ic_room_screen") { toast("مشاركة الشاشة غير مفعّلة حاليًا") }
+        val leave = control("خروج", "ic_room_exit") {
             activeAudioRoomManager?.release(); activeAudioRoomManager = null
             activeRoomRosterListener?.remove(); activeRoomRosterListener = null
             activeAudioRoomId = null
@@ -5312,7 +5317,7 @@ class MainActivity : Activity() {
                     }
                 var muted = startMuted
                 manager.setMuted(muted)
-                mic.text = if (muted) "◉\nمكتوم" else "◉\nمفتوح"
+                mic.text = if (muted) "مكتوم" else "مفتوح"
                 mic.setOnClickListener {
                     muted = !muted; manager.setMuted(muted)
                     mic.text = if (muted) "◉\nمكتوم" else "◉\nمفتوح"
@@ -5323,12 +5328,12 @@ class MainActivity : Activity() {
                 var speakerOn = true
                 speaker.setOnClickListener {
                     speakerOn = !speakerOn; manager.setSpeakerEnabled(speakerOn)
-                    speaker.text = if (speakerOn) "◖\nالسماعة" else "◖\nالهاتف"
+                    speaker.text = if (speakerOn) "السماعة" else "الهاتف"
                     speaker.background = shape(C.bg, 0xFF8293A3.toInt(), if (speakerOn) 2 else 1)
                 }
                 db.collection(StudyRoomProtocol.ROOMS).document(roomId).collection(StudyRoomProtocol.PARTICIPANTS)
                     .document(user.uid).update(mapOf("state" to StudyRoomProtocol.STATE_CONNECTED, "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
-            }.addOnFailureListener { error -> status.text = "تعذر دخول الغرفة. تأكد من اتصال الإنترنت وصلاحيات الغرفة، ثم حاول مرة أخرى." }
+            }.addOnFailureListener { error -> status.text = "تعذر دخول الغرفة: ${error.localizedMessage ?: "راجع صلاحيات Firestore"}" }
     }
 
     private fun createGroupScreen(currentUid: String) {
@@ -9313,7 +9318,7 @@ class MainActivity : Activity() {
             }
             val selected = index == activeIndex
             val tint = if (selected) 0xFF2796FF.toInt() else if (C.darkMode) Color.WHITE else 0xFF111820.toInt()
-            item.addView(if (index == 3) voiceRoomNavIcon(27, tint) else iconImage(iconName, 25, tint), LinearLayout.LayoutParams(dp(27), dp(27)))
+            item.addView(if (index == 3) iconImage("ic_voice_room", 27, tint) else iconImage(iconName, 25, tint), LinearLayout.LayoutParams(dp(27), dp(27)))
             item.addView(TextView(this).apply {
                 text = label
                 gravity = Gravity.CENTER
