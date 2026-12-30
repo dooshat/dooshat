@@ -5046,16 +5046,17 @@ class MainActivity : Activity() {
     }
 
     private fun ensureDefaultVoiceRooms(uid: String) {
+        val prefix = "default_${uid}_"
         val defaults = listOf(
-            Triple("default_five_1", "Room 1 Five Max", 5),
-            Triple("default_five_2", "Room 2 Five Max", 5),
-            Triple("default_five_3", "Room 3 Five Max", 5),
-            Triple("default_ten_1", "Room 1 Ten Max", 10),
-            Triple("default_ten_2", "Room 2 Ten Max", 10),
-            Triple("default_ten_3", "Room 3 Ten Max", 10),
-            Triple("default_two_1", "Room 1 Two Max", 2),
-            Triple("default_two_2", "Room 2 Two Max", 2),
-            Triple("default_everyone", "Everyone", 10)
+            Triple(prefix + "five_1", "Room 1 Five Max", 5),
+            Triple(prefix + "five_2", "Room 2 Five Max", 5),
+            Triple(prefix + "five_3", "Room 3 Five Max", 5),
+            Triple(prefix + "ten_1", "Room 1 Ten Max", 10),
+            Triple(prefix + "ten_2", "Room 2 Ten Max", 10),
+            Triple(prefix + "ten_3", "Room 3 Ten Max", 10),
+            Triple(prefix + "two_1", "Room 1 Two Max", 2),
+            Triple(prefix + "two_2", "Room 2 Two Max", 2),
+            Triple(prefix + "everyone", "Everyone", 10)
         )
         defaults.forEach { (id, roomName, capacity) ->
             val data = hashMapOf<String, Any>(
@@ -5139,12 +5140,12 @@ class MainActivity : Activity() {
                     setStroke(dp(2), 0xFFFFD36A.toInt())
                 }
                 addView(TextView(this@MainActivity).apply {
-                    text = "D"; gravity = Gravity.CENTER; textSize = 19f
+                    text = "D"; gravity = Gravity.CENTER; textSize = 18f
                     typeface = Typeface.create("serif", Typeface.BOLD); setTextColor(0xFF3A2105.toInt())
                     setShadowLayer(dp(2).toFloat(), dp(1).toFloat(), dp(2).toFloat(), 0xFFFFE9A8.toInt())
                 }, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
             }
-            card.addView(mark, LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginEnd = dp(8) })
+            card.addView(mark, LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(8) })
             val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
             details.addView(txt(roomName, 13f, if (C.darkMode) Color.WHITE else 0xFF172B42.toInt(), true).apply { maxLines = 1; visibility = View.VISIBLE })
             details.addView(txt(if (roomName == "Everyone") "غرفة عامة • مفتوحة للجميع" else "غرفة عامة • الحد الأقصى $cap أشخاص", 10f, if (C.darkMode) C.muted else 0xFF647789.toInt()).apply { maxLines = 1; visibility = View.VISIBLE })
@@ -5152,6 +5153,7 @@ class MainActivity : Activity() {
                 maxLines = 1
                 gravity = Gravity.CENTER
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
+                textDirection = View.TEXT_DIRECTION_LTR
             }
             db.collection(StudyRoomProtocol.ROOMS).document(roomId)
                 .collection(StudyRoomProtocol.PARTICIPANTS).addSnapshotListener(this) { members, _ ->
@@ -5261,7 +5263,7 @@ class MainActivity : Activity() {
                 compoundDrawablePadding = dp(3)
             }
             v.setOnClickListener { onClick(v) }
-            controls.addView(v, LinearLayout.LayoutParams(0, dp(58), 1f).apply { marginStart = dp(2); marginEnd = dp(2) })
+            controls.addView(v, LinearLayout.LayoutParams(0, dp(64), 1f).apply { marginStart = dp(2); marginEnd = dp(2) })
             return v
         }
         val mic = control("مكتوم", "ic_room_mic") {}
@@ -5287,8 +5289,10 @@ class MainActivity : Activity() {
             "pingMs" to 0, "joinedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
             "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(), "state" to StudyRoomProtocol.STATE_JOINING
         )
-        db.collection(StudyRoomProtocol.ROOMS).document(roomId).collection(StudyRoomProtocol.PARTICIPANTS)
-            .document(user.uid).set(participant).addOnSuccessListener {
+        val participantRef = db.collection(StudyRoomProtocol.ROOMS).document(roomId)
+            .collection(StudyRoomProtocol.PARTICIPANTS).document(user.uid)
+        fun createFreshParticipant() {
+            participantRef.set(participant).addOnSuccessListener {
                 activeAudioRoomId = roomId
                 val manager = AudioRoomManager(this, db, roomId, sessionId, user.uid) { message ->
                     runOnUiThread { activeAudioRoomStatus?.text = message }
@@ -5366,6 +5370,15 @@ class MainActivity : Activity() {
                 db.collection(StudyRoomProtocol.ROOMS).document(roomId).collection(StudyRoomProtocol.PARTICIPANTS)
                     .document(user.uid).update(mapOf("state" to StudyRoomProtocol.STATE_CONNECTED, "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
             }.addOnFailureListener { error -> status.text = "تعذر دخول الغرفة: ${error.localizedMessage ?: "راجع صلاحيات Firestore"}" }
+        }
+        participantRef.get().addOnSuccessListener { previous ->
+            if (previous.exists()) {
+                participantRef.delete().addOnSuccessListener { createFreshParticipant() }
+                    .addOnFailureListener { error -> status.text = "تعذر إنهاء الجلسة السابقة: ${error.localizedMessage ?: "راجع صلاحيات Firestore"}" }
+            } else createFreshParticipant()
+        }.addOnFailureListener { error ->
+            status.text = "تعذر التحقق من عضويتك في الغرفة: ${error.localizedMessage ?: "راجع صلاحيات Firestore"}"
+        }
     }
 
     private fun createGroupScreen(currentUid: String) {
