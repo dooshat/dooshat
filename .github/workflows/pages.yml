@@ -47,6 +47,11 @@ jobs:
           mkdir -p _site
           cp index.html thanks.html google1bd3d689db48d126.html _site/
           cp -R admin ios web assets _site/
+      - name: Inject browser-safe Metered TURN credential
+        env:
+          METERED_TURN_API_KEY: ${{ secrets.METERED_TURN_API_KEY }}
+        run: |
+          node -e 'const fs=require("fs"); fs.writeFileSync("_site/web/metered-config.js", "export const METERED_API_KEY = "+JSON.stringify(process.env.METERED_TURN_API_KEY || "")+";\\n");'
           rm -f _site/admin/README.md _site/web/README.md _site/assets/README.md
           rm -f _site/web/serve.mjs
           rm -rf _site/assets/uploads _site/assets/archives
