@@ -242,9 +242,8 @@ export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) 
     // missing document, which Firestore rules correctly reject for non-members.
     await Promise.all(defaults.map(async([id,name,capacity])=>{
       try{
-        await setDoc(doc(db,STUDY_ROOMS,id),{schemaVersion:1,ownerUid:uid,name,visibility:ROOM_VISIBILITY.PUBLIC,
-          status:ROOM_STATUS.OPEN,invitedUids:[uid],maxParticipants:capacity,startMuted:true,inviteCode:"",
-          createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+        await setDoc(doc(db,STUDY_ROOMS,id),{name,visibility:ROOM_VISIBILITY.PUBLIC,status:ROOM_STATUS.OPEN,
+          maxParticipants:capacity,startMuted:true,updatedAt:serverTimestamp()},{merge:true});
       }catch(error){
         // Existing shared defaults are intentionally immutable to ordinary users.
         if(error?.code!=="permission-denied"&&error?.code!=="already-exists")console.warn("Default room seed",id,error);
