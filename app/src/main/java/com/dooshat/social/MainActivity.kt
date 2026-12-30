@@ -5211,6 +5211,20 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun startSharedRoomTimer(roomId: String, startedAtMillis: Long) {
+        if (activeAudioRoomId != roomId) return
+        activeRoomStartedAt = startedAtMillis
+        activeRoomTimerRunnable?.let { handler.removeCallbacks(it) }
+        activeRoomTimerRunnable = object : Runnable {
+            override fun run() {
+                if (activeAudioRoomId != roomId) return
+                val seconds = ((System.currentTimeMillis() - activeRoomStartedAt) / 1000L).coerceAtLeast(0L)
+                activeRoomTimer?.text = String.format(java.util.Locale.US, "%02d:%02d:%02d", seconds / 3600, (seconds / 60) % 60, seconds % 60)
+                handler.postDelayed(this, 1000L)
+            }
+        }.also { handler.post(it) }
+    }
+
     private fun enterVoiceRoom(roomId: String, roomName: String, cap: Int, host: LinearLayout, startMuted: Boolean = false) {
         val user = auth.currentUser ?: return
         var ownPhotoBitmap: Bitmap? = null
@@ -5230,7 +5244,7 @@ class MainActivity : Activity() {
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         top.addView(txt(roomName, 19f, C.white, true), LinearLayout.LayoutParams(0, dp(42), 1f))
         val pingBadge = TextView(this).apply {
-            text = "▂▄▆█  -- ms"
+            text = "جاري قياس الـPing…"
             textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
@@ -5360,7 +5374,7 @@ class MainActivity : Activity() {
         activeAudioRoomView = room
         val participant = hashMapOf<String, Any>(
             "uid" to user.uid, "sessionId" to sessionId, "platform" to StudyRoomProtocol.PLATFORM_ANDROID,
-            "displayName" to (user.displayName ?: user.email?.substringBefore("@") ?: "عضو DOOSHAT"),
+            "displayName" to "عضو DOOSHAT",
             "photoUrl" to (user.photoUrl?.toString() ?: ""),
             "micEnabled" to !startMuted, "cameraEnabled" to false, "screenSharing" to false, "speaking" to false,
             "pingMs" to 0, "joinedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
@@ -5375,16 +5389,25 @@ class MainActivity : Activity() {
                 connectionBadge.text = "● داخل الروم"
                 connectionBadge.setTextColor(0xFFFFC247.toInt())
                 connectionBadge.background = shape(C.panel, 0xFFFFC247.toInt(), 1)
-                activeRoomStartedAt = android.os.SystemClock.elapsedRealtime()
                 activeRoomTimerRunnable?.let { handler.removeCallbacks(it) }
-                activeRoomTimerRunnable = object : Runnable {
-                    override fun run() {
-                        if (activeAudioRoomId != roomId) return
-                        val seconds = ((android.os.SystemClock.elapsedRealtime() - activeRoomStartedAt) / 1000L).coerceAtLeast(0L)
-                        activeRoomTimer?.text = String.format(java.util.Locale.US, "%02d:%02d:%02d", seconds / 3600, (seconds / 60) % 60, seconds % 60)
-                        handler.postDelayed(this, 1000L)
+                val roomRef = db.collection(StudyRoomProtocol.ROOMS).document(roomId)
+                roomRef.get().addOnSuccessListener { roomSnapshot ->
+                    val existingStart = roomSnapshot.getTimestamp("voiceStartedAt")
+                    if (existingStart != null) {
+                        startSharedRoomTimer(roomId, existingStart.toDate().time)
+                    } else {
+                        roomRef.update("voiceStartedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
+                            .addOnSuccessListener {
+                                roomRef.get().addOnSuccessListener { started ->
+                                    val timestamp = started.getTimestamp("voiceStartedAt")
+                                    startSharedRoomTimer(roomId, timestamp?.toDate()?.time ?: System.currentTimeMillis())
+                                }.addOnFailureListener { startSharedRoomTimer(roomId, System.currentTimeMillis()) }
+                            }.addOnFailureListener {
+                                val created = roomSnapshot.getTimestamp("createdAt")?.toDate()?.time ?: System.currentTimeMillis()
+                                startSharedRoomTimer(roomId, created)
+                            }
                     }
-                }.also { handler.post(it) }
+                }.addOnFailureListener { startSharedRoomTimer(roomId, System.currentTimeMillis()) }
                 updateActiveRoomBanners()
                 val manager = AudioRoomManager(this, db, roomId, sessionId, user.uid, { message ->
                     runOnUiThread { activeAudioRoomStatus?.text = message }
@@ -5393,7 +5416,7 @@ class MainActivity : Activity() {
                 }, { pingMs ->
                     runOnUiThread {
                         if (activeAudioRoomId == roomId) {
-                            pingBadge.text = if (pingMs == null) "▂▄▆█  -- ms" else "▂▄▆█  $pingMs ms"
+                            pingBadge.text = if (pingMs == null) "جاري قياس الـPing…" else "▂▄▆█  $pingMs ms"
                             val tint = when {
                                 pingMs == null -> 0xFF168BFF.toInt()
                                 pingMs < 80 -> 0xFF31D878.toInt()
@@ -5485,6 +5508,30 @@ class MainActivity : Activity() {
                                 avatar.visibility = View.GONE
                             }
                             val photoUrl = doc.getString("photoUrl").orEmpty()
+                            val remoteUid = doc.getString("uid").orEmpty()
+                            if (remoteUid.isNotBlank()) {
+                                db.collection("users").document(remoteUid).get().addOnSuccessListener { profile ->
+                                    if (tile.parent != null) {
+                                        val profileName = profile.getString("displayName")?.trim()?.takeIf { it.isNotEmpty() }
+                                            ?: profile.getString("username")?.trim()?.takeIf { it.isNotEmpty() }
+                                        if (!profileName.isNullOrBlank()) {
+                                            doc.reference.update("displayName", profileName)
+                                            (tile.getChildAt(2) as? TextView)?.text = profileName
+                                            avatar.text = profileName.take(1).uppercase()
+                                        }
+                                        val profileBitmap = decodeProfileImage(profile.getString("photoData"))
+                                        if (profileBitmap != null) {
+                                            val photo = ImageView(this).apply {
+                                                scaleType = ImageView.ScaleType.CENTER_CROP
+                                                clipToOutline = true
+                                                setImageBitmap(profileBitmap)
+                                            }
+                                            avatarContent.addView(photo, FrameLayout.LayoutParams(-1, -1))
+                                            avatar.visibility = View.GONE
+                                        }
+                                    }
+                                }
+                            }
                             if (photoUrl.isNotBlank()) {
                                 val photo = android.widget.ImageView(this).apply {
                                     scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
@@ -5538,7 +5585,10 @@ class MainActivity : Activity() {
             }.addOnFailureListener { error -> status.text = "تعذر دخول الغرفة: ${error.localizedMessage ?: "راجع صلاحيات Firestore"}" }
         }
         db.collection("users").document(user.uid).get().addOnSuccessListener { profileDoc ->
-            participant["photoUrl"] = profileDoc.getString("photoUrl") ?: user.photoUrl?.toString().orEmpty()
+            participant["displayName"] = profileDoc.getString("displayName")?.trim()?.takeIf { it.isNotEmpty() }
+                ?: profileDoc.getString("username")?.trim()?.takeIf { it.isNotEmpty() }
+                ?: "عضو DOOSHAT"
+            participant["photoUrl"] = profileDoc.getString("photoUrl").orEmpty()
             ownPhotoBitmap = decodeProfileImage(profileDoc.getString("photoData"))
             participantRef.get().addOnSuccessListener { previous ->
                 if (previous.exists()) {
