@@ -4960,9 +4960,15 @@ class MainActivity : Activity() {
         }
         settingsRow.addView(capButton, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(6) })
         settingsRow.addView(privateButton, LinearLayout.LayoutParams(0, dp(38), 1f))
-        createPanel.addView(name, LinearLayout.LayoutParams(-1, dp(44)))
-        createPanel.addView(settingsRow, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(6) })
-        createPanel.addView(action("إنشاء") {
+        settingsRow.addView(capButton, LinearLayout.LayoutParams(-2, dp(30)).apply { marginEnd = dp(6) })
+        settingsRow.addView(privateButton, LinearLayout.LayoutParams(-2, dp(30)))
+        createPanel.addView(settingsRow, LinearLayout.LayoutParams(-1, dp(30)))
+        val entryRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        entryRow.addView(name, LinearLayout.LayoutParams(0, dp(42), 1f))
+        entryRow.addView(action("إنشاء") {
             if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                 requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 4170)
                 toast("اسمح باستخدام الميكروفون ثم اضغط إنشاء مرة أخرى")
@@ -4983,7 +4989,8 @@ class MainActivity : Activity() {
             db.collection(StudyRoomProtocol.ROOMS).add(data)
                 .addOnSuccessListener { ref -> enterVoiceRoom(ref.id, roomName, cap, root) }
                 .addOnFailureListener { toast("فشل إنشاء الروم: ${it.localizedMessage}") }
-        }, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(6) })
+        }, LinearLayout.LayoutParams(dp(88), dp(42)).apply { marginStart = dp(6) })
+        createPanel.addView(entryRow, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(5) })
         root.addView(createPanel)
 
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
