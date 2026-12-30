@@ -12,8 +12,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Rect
-import android.graphics.RectF
+import android.graphics.Matrix
 import android.os.Build
 import android.os.IBinder
 import android.view.View
@@ -208,15 +207,17 @@ class VoiceRoomNotificationService : Service() {
         val side = minOf(source.width, source.height)
         val left = (source.width - side) / 2
         val top = (source.height - side) / 2
-        val src = Rect(left, top, left + side, top + side)
-        val dst = RectF(0f, 0f, size.toFloat(), size.toFloat())
-        canvas.drawCircle(size / 2f, size / 2f, size / 2f, paint.apply {
-            shader = android.graphics.BitmapShader(
-                Bitmap.createBitmap(source, src.left, src.top, src.width(), src.height()),
-                android.graphics.Shader.TileMode.CLAMP,
-                android.graphics.Shader.TileMode.CLAMP
-            )
+        val cropped = Bitmap.createBitmap(source, left, top, side, side)
+        val shader = android.graphics.BitmapShader(
+            cropped,
+            android.graphics.Shader.TileMode.CLAMP,
+            android.graphics.Shader.TileMode.CLAMP
+        )
+        shader.setLocalMatrix(Matrix().apply {
+            setScale(size.toFloat() / side, size.toFloat() / side)
         })
+        paint.shader = shader
+        canvas.drawCircle(size / 2f, size / 2f, size / 2f, paint)
         paint.shader = null
         return output
     }
