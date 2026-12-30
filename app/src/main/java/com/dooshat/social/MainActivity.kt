@@ -5483,20 +5483,17 @@ class MainActivity : Activity() {
                             val memberName = doc.getString("displayName") ?: "عضو DOOSHAT"
                             val speaking = doc.getBoolean("speaking") == true
                             val micOn = doc.getBoolean("micEnabled") == true
-                            val voiceConnected = doc.getString("state") == StudyRoomProtocol.STATE_CONNECTED
                             val tile = LinearLayout(this).apply {
                                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
                                 setPadding(dp(7), dp(10), dp(7), dp(10))
                                 background = shape(0xFF313338.toInt(), 0xFF41444B.toInt(), 1)
                                 elevation = dp(1).toFloat()
                             }
-                            // Keep the speaking ring on an outer layer and inset the photo so it
-                            // can never cover the neon border.
+                            // The silver/green ring belongs to the circular avatar only.
                             val avatarFrame = FrameLayout(this).apply {
                                 clipChildren = false
                                 clipToPadding = false
-                                // Keep the ring area, but make it completely colorless while idle.
-                                // It lights up neon green only while microphone activity is detected.
+                                // Silver while idle; green only while the microphone detects speech.
                                 val inset = dp(6)
                                 setPadding(inset, inset, inset, inset)
                                 background = GradientDrawable().apply {
@@ -5509,7 +5506,7 @@ class MainActivity : Activity() {
                                 clipToOutline = true
                                 background = GradientDrawable().apply {
                                     shape = GradientDrawable.OVAL
-                                    setColor(if (speaking) 0xFF174F37.toInt() else 0xFF24445A.toInt())
+                                    setColor(0xFF202127.toInt())
                                 }
                             }
                             val avatar = TextView(this).apply {
