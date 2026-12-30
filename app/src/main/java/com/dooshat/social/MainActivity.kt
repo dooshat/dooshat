@@ -5132,7 +5132,7 @@ class MainActivity : Activity() {
                     val count = members?.documents?.count { it.getString("state") != StudyRoomProtocol.STATE_LEFT } ?: 0
                     countLabel.text = if (roomName == "Everyone") "$count / ∞" else "$count / $cap"
                 }
-            card.addView(details, LinearLayout.LayoutParams(0, -2, 1f).apply { minimumWidth = dp(110) })
+            card.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
             card.addView(countLabel, LinearLayout.LayoutParams(dp(42), -2).apply { marginStart = dp(5) })
             list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
         }
