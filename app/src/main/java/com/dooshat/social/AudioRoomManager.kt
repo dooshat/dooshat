@@ -27,13 +27,16 @@ internal class AudioRoomManager(
     private var localTrack: AudioTrack? = null
     private var source: AudioSource? = null
     private var factory: PeerConnectionFactory? = null
-    private var muted = true
+    private var muted = false
     private var speaker = true
     private var released = false
+    private var meterConnection: PeerConnection? = null
     private val speakingHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var speakingPollStarted = false
     private var lastSpeaking = false
     private var speakingSampleId = 0
+    private var speechAboveSince = 0L
+    private var speechBelowSince = 0L
     private var lastPingMs: Int? = null
     private var lastPingUpdateAt = 0L
     private var iceServers: List<PeerConnection.IceServer> = listOf(
@@ -43,75 +46,89 @@ internal class AudioRoomManager(
     private val speakingPoll = object : Runnable {
         override fun run() {
             if (released) return
-            if (muted || peers.isEmpty()) {
-                previousAudioEnergy.clear()
-                setSpeakingState(false)
-                speakingHandler.postDelayed(this, 220)
-                return
-            }
-
-            // Sample every active sender. audioLevel is preferred when the WebRTC
-            // implementation exposes it; outbound totalAudioEnergy deltas are the
-            // fallback because outbound-rtp commonly has no audioLevel field.
             val sample = ++speakingSampleId
-            val activePeers = peers.values.toList()
-            var pending = activePeers.size
-            var peakLevel = 0.0
-            activePeers.forEach { peer ->
-                peer.pc.getStats { report ->
+            if (muted) {
+                previousAudioEnergy.clear()
+                speechAboveSince = 0L
+                speechBelowSince = 0L
+                setSpeakingState(false)
+            } else {
+                // A dedicated, unsignalled local PeerConnection keeps microphone-level
+                // statistics available even when the user is the only person in the room.
+                meterConnection?.getStats { report ->
                     if (released || muted || sample != speakingSampleId) return@getStats
-                    var peerLevel = 0.0
-                    val now = android.os.SystemClock.elapsedRealtime()
-                    if (now - lastPingUpdateAt >= 900L) {
-                        val stats = report.statsMap.values
-                        val selectedPairIds = stats.filter { it.type == "transport" }
-                            .mapNotNull { it.members["selectedCandidatePairId"] as? String }.toSet()
-                        val pairs = stats.filter { it.type == "candidate-pair" && it.members["state"] == "succeeded" }
-                        val preferred = pairs.filter { it.id in selectedPairIds }
-                        val candidates = if (preferred.isNotEmpty()) preferred else pairs.filter {
-                            it.members["selected"] == true || it.members["nominated"] == true ||
-                                ((it.members["bytesSent"] as? Number)?.toLong() ?: 0L) > 0L
-                        }
-                        val rtts = candidates.mapNotNull { (it.members["currentRoundTripTime"] as? Number)?.toDouble() }
-                            .filter { it >= 0.0 && it.isFinite() }
-                        val ping = rtts.minOfOrNull { (it * 1000.0).toInt() }
-                        if (ping != lastPingMs) {
-                            lastPingMs = ping
-                            onPing(ping)
-                        }
-                        lastPingUpdateAt = now
-                    }
+                    var level = 0.0
                     report.statsMap.values.forEach { stat ->
                         if (stat.type == "media-source" &&
                             (stat.members["kind"] == null || stat.members["kind"] == "audio")) {
                             val direct = (stat.members["audioLevel"] as? Number)?.toDouble()
-                            if (direct != null) peerLevel = maxOf(peerLevel, direct)
+                            if (direct != null && direct.isFinite()) level = maxOf(level, direct)
                         }
                         if (stat.type == "outbound-rtp" &&
                             (stat.members["kind"] == "audio" || stat.members["mediaType"] == "audio")) {
                             val energy = (stat.members["totalAudioEnergy"] as? Number)?.toDouble()
                             val duration = (stat.members["totalSamplesDuration"] as? Number)?.toDouble()
                             if (energy != null && duration != null) {
-                                val key = "${peer.remoteSession}:${stat.id}"
+                                val key = "local-meter:${stat.id}"
                                 val previous = previousAudioEnergy.put(key, energy to duration)
                                 if (previous != null) {
                                     val deltaEnergy = energy - previous.first
                                     val deltaDuration = duration - previous.second
                                     if (deltaEnergy >= 0.0 && deltaDuration > 0.0) {
-                                        peerLevel = maxOf(peerLevel, kotlin.math.sqrt(deltaEnergy / deltaDuration))
+                                        level = maxOf(level, kotlin.math.sqrt(deltaEnergy / deltaDuration))
                                     }
                                 }
                             }
                         }
                     }
-                    peakLevel = maxOf(peakLevel, peerLevel)
-                    pending--
-                    if (pending == 0 && sample == speakingSampleId && !released && !muted) {
-                        setSpeakingState(peakLevel >= 0.025)
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    // Hysteresis + minimum hold times prevent the ring from flickering
+                    // between syllables or on quiet pauses in normal speech.
+                    if (level >= 0.025) {
+                        speechBelowSince = 0L
+                        if (speechAboveSince == 0L) speechAboveSince = now
+                        if (!lastSpeaking && now - speechAboveSince >= 180L) setSpeakingState(true)
+                    } else if (level <= 0.012) {
+                        speechAboveSince = 0L
+                        if (speechBelowSince == 0L) speechBelowSince = now
+                        if (lastSpeaking && now - speechBelowSince >= 420L) setSpeakingState(false)
+                    } else {
+                        speechAboveSince = 0L
+                        speechBelowSince = 0L
                     }
                 }
             }
-            speakingHandler.postDelayed(this, 220)
+
+            val connected = peers.values.firstOrNull { it.remoteSession in connectedPeers }
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (connected == null) {
+                if (lastPingMs != null) {
+                    lastPingMs = null
+                    onPing(null)
+                }
+            } else if (now - lastPingUpdateAt >= 900L) {
+                connected.pc.getStats { report ->
+                    if (released || sample != speakingSampleId) return@getStats
+                    val stats = report.statsMap.values
+                    val selectedPairIds = stats.filter { it.type == "transport" }
+                        .mapNotNull { it.members["selectedCandidatePairId"] as? String }.toSet()
+                    val pairs = stats.filter { it.type == "candidate-pair" && it.members["state"] == "succeeded" }
+                    val preferred = pairs.filter { it.id in selectedPairIds }
+                    val candidates = if (preferred.isNotEmpty()) preferred else pairs.filter {
+                        it.members["selected"] == true || it.members["nominated"] == true ||
+                            ((it.members["bytesSent"] as? Number)?.toLong() ?: 0L) > 0L
+                    }
+                    val rtts = candidates.mapNotNull { (it.members["currentRoundTripTime"] as? Number)?.toDouble() }
+                        .filter { it >= 0.0 && it.isFinite() }
+                    val ping = rtts.minOfOrNull { (it * 1000.0).toInt() }
+                    if (ping != lastPingMs) {
+                        lastPingMs = ping
+                        onPing(ping)
+                    }
+                    lastPingUpdateAt = android.os.SystemClock.elapsedRealtime()
+                }
+            }
+            speakingHandler.postDelayed(this, 120L)
         }
     }
 
@@ -157,7 +174,13 @@ internal class AudioRoomManager(
             factory = PeerConnectionFactory.builder().createPeerConnectionFactory()
             source = factory!!.createAudioSource(MediaConstraints())
             localTrack = factory!!.createAudioTrack("dooshat-room-audio-$sessionId", source)
-            localTrack?.setEnabled(false)
+            localTrack?.setEnabled(true)
+            // Keep local mic metering alive even with zero remote participants.
+            meterConnection = factory!!.createPeerConnection(
+                PeerConnection.RTCConfiguration(emptyList()),
+                PeerObserver("__local_meter__")
+            )
+            localTrack?.let { meterConnection?.addTrack(it, listOf("dooshat-room-meter-$sessionId")) }
             audio.mode = AudioManager.MODE_IN_COMMUNICATION
             audio.isSpeakerphoneOn = speaker
             onStatus("جاري تجهيز اتصال الصوت الآمن…")
@@ -410,9 +433,13 @@ internal class AudioRoomManager(
     fun setMuted(value: Boolean) {
         muted = value
         localTrack?.setEnabled(!value)
-        if (value && lastSpeaking) {
-            lastSpeaking = false
-            onSpeaking(false)
+        if (value) {
+            speechAboveSince = 0L
+            speechBelowSince = 0L
+            if (lastSpeaking) {
+                lastSpeaking = false
+                onSpeaking(false)
+            }
         }
     }
     fun isMuted() = muted
@@ -433,11 +460,15 @@ internal class AudioRoomManager(
         speakingHandler.removeCallbacks(speakingPoll)
         if (lastSpeaking) onSpeaking(false)
         lastSpeaking = false
+        speechAboveSince = 0L
+        speechBelowSince = 0L
         onPing(null)
         rosterListener?.remove(); rosterListener = null
         peers.keys.toList().forEach { removePeer(it) }
         connectedPeers.clear()
         onConnectionChanged(false)
+        try { meterConnection?.close(); meterConnection?.dispose() } catch (_: Exception) {}
+        meterConnection = null
         try { localTrack?.dispose(); source?.dispose(); factory?.dispose() } catch (_: Exception) {}
         localTrack = null; source = null; factory = null
         audio.mode = AudioManager.MODE_NORMAL
