@@ -4963,15 +4963,6 @@ class MainActivity : Activity() {
         settingsRow.addView(capButton, LinearLayout.LayoutParams(-2, dp(30)).apply { marginEnd = dp(6) })
         settingsRow.addView(privateButton, LinearLayout.LayoutParams(-2, dp(30)))
         createPanel.addView(settingsRow, LinearLayout.LayoutParams(-1, dp(30)))
-        val startMutedCheck = android.widget.CheckBox(this).apply {
-            text = "ابدأ الغرفة والميكروفون مكتومًا"
-            isChecked = true
-            textSize = 12f
-            setTextColor(C.white)
-            buttonTintList = android.content.res.ColorStateList.valueOf(C.silver)
-            setPadding(dp(2), dp(2), dp(2), dp(2))
-        }
-        createPanel.addView(startMutedCheck, LinearLayout.LayoutParams(-1, dp(38)))
         val entryRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -4987,17 +4978,16 @@ class MainActivity : Activity() {
             if (roomName.length < 2) { toast("اكتب اسم الروم"); return@action }
             val cap = selectedCap
             val code = if (isPrivateRoom) (100000..999999).random().toString() else ""
-            val startMuted = startMutedCheck.isChecked
             val data = hashMapOf<String, Any>(
                 "schemaVersion" to 1, "ownerUid" to user.uid, "name" to roomName,
                 "visibility" to if (isPrivateRoom) "private" else "public",
                 "status" to "open", "invitedUids" to listOf(user.uid), "maxParticipants" to cap,
-                "inviteCode" to code, "startMuted" to startMuted,
+                "inviteCode" to code,
                 "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
                 "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
             )
             db.collection(StudyRoomProtocol.ROOMS).add(data)
-                .addOnSuccessListener { ref -> enterVoiceRoom(ref.id, roomName, cap, root, startMuted) }
+                .addOnSuccessListener { ref -> enterVoiceRoom(ref.id, roomName, cap, root, true) }
                 .addOnFailureListener { toast("تعذر إنشاء الغرفة. افحص الإنترنت وحاول مرة أخرى.") }
         }, LinearLayout.LayoutParams(dp(88), dp(42)).apply { marginStart = dp(6) })
         createPanel.addView(entryRow, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(5) })
@@ -5065,7 +5055,7 @@ class MainActivity : Activity() {
                 "schemaVersion" to 1, "ownerUid" to uid, "name" to roomName,
                 "visibility" to "public", "status" to StudyRoomProtocol.ROOM_OPEN,
                 "invitedUids" to listOf(uid), "maxParticipants" to capacity,
-                "inviteCode" to "", "startMuted" to true,
+                "inviteCode" to "",
                 "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
                 "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
             )
