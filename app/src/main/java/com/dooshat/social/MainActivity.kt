@@ -4199,7 +4199,6 @@ class MainActivity : Activity() {
     private fun commentsDialog(postId: String) {
         val user = auth.currentUser ?: run { loginScreen(); return }
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(8)) }
-        ensureDefaultVoiceRooms(user.uid)
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this); scroll.addView(list)
         content.addView(scroll, LinearLayout.LayoutParams(-1, dp(220)))
@@ -4893,6 +4892,7 @@ class MainActivity : Activity() {
         activeRoomRosterListener?.remove()
         activeRoomRosterListener = null
         val user = auth.currentUser ?: return
+        ensureDefaultVoiceRooms(user.uid)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), dp(2), dp(10), dp(6))
@@ -4997,11 +4997,11 @@ class MainActivity : Activity() {
         root.addView(pullToRefresh(scroll) {
             list.removeAllViews()
             list.addView(txt("جاري تحديث الرومات…", 12f, C.muted))
-            db.collection(StudyRoomProtocol.ROOMS).whereEqualTo("status", StudyRoomProtocol.ROOM_OPEN).get()
+            db.collection(StudyRoomProtocol.ROOMS).whereEqualTo("visibility", "public").whereEqualTo("status", StudyRoomProtocol.ROOM_OPEN).get()
                 .addOnSuccessListener { snap -> renderVoiceRoomCards(snap.documents, user.uid, list, root) }
                 .addOnFailureListener { e -> list.removeAllViews(); list.addView(txt("تعذر تحميل الرومات: ${e.localizedMessage}", 12f, C.muted)) }
         }, LinearLayout.LayoutParams(-1, 0, 1f))
-        db.collection(StudyRoomProtocol.ROOMS).whereEqualTo("status", StudyRoomProtocol.ROOM_OPEN)
+        db.collection(StudyRoomProtocol.ROOMS).whereEqualTo("visibility", "public").whereEqualTo("status", StudyRoomProtocol.ROOM_OPEN)
             .addSnapshotListener(this) { snap, error ->
                 if (error != null) {
                     list.removeAllViews()
