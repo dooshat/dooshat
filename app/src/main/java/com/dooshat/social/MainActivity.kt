@@ -5046,6 +5046,8 @@ class MainActivity : Activity() {
     }
 
     private fun ensureDefaultVoiceRooms(uid: String) {
+        // Account-scoped stable IDs let each signed-in member create the defaults
+        // without overwriting another member's documents or needing an admin account.
         val prefix = "default_${uid}_"
         val defaults = listOf(
             Triple(prefix + "five_1", "Room 1 Five Max", 5),
@@ -5060,42 +5062,22 @@ class MainActivity : Activity() {
         )
         defaults.forEach { (id, roomName, capacity) ->
             val data = hashMapOf<String, Any>(
-                "schemaVersion" to 1,
-                "ownerUid" to uid,
-                "name" to roomName,
-                "visibility" to "public",
-                "status" to StudyRoomProtocol.ROOM_OPEN,
-                "invitedUids" to listOf(uid),
-                "maxParticipants" to capacity,
-                "inviteCode" to "",
-                "startMuted" to true,
+                "schemaVersion" to 1, "ownerUid" to uid, "name" to roomName,
+                "visibility" to "public", "status" to StudyRoomProtocol.ROOM_OPEN,
+                "invitedUids" to listOf(uid), "maxParticipants" to capacity,
+                "inviteCode" to "", "startMuted" to true,
                 "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
                 "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
             )
-            val roomRef = db.collection(StudyRoomProtocol.ROOMS).document(id)
-            // A transaction's initial read of a missing shared room is denied by
-            // Firestore's membership-based get rule. A direct create is allowed.
-            roomRef.get().addOnSuccessListener { existing ->
-                if (existing.exists()) {
-                    roomRef.update(mapOf(
-                        "name" to roomName, "visibility" to "public", "status" to StudyRoomProtocol.ROOM_OPEN,
-                        "maxParticipants" to capacity, "startMuted" to true,
-                        "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
-                    )).addOnFailureListener { error ->
-                        android.util.Log.w("DOOSHAT_VOICE", "Default room metadata update failed: ${error.localizedMessage}")
-                    }
-                } else {
-                    roomRef.set(data).addOnFailureListener { error ->
-                        android.util.Log.w("DOOSHAT_VOICE", "Default room creation failed: ${error.localizedMessage}")
-                    }
+            db.collection(StudyRoomProtocol.ROOMS).document(id).set(data)
+                .addOnFailureListener { error ->
+                    // A denied overwrite means this account's default already exists.
+                    android.util.Log.w("DOOSHAT_VOICE", "Default room $roomName: ${error.localizedMessage}")
                 }
-            }.addOnFailureListener { error ->
-                android.util.Log.w("DOOSHAT_VOICE", "Default room lookup failed: ${error.localizedMessage}")
-            }
         }
     }
 
-    private fun renderVoiceRoomCards(
+        private fun renderVoiceRoomCards(
         documents: List<com.google.firebase.firestore.DocumentSnapshot>,
         uid: String,
         list: LinearLayout,
@@ -5371,13 +5353,18 @@ class MainActivity : Activity() {
                     .document(user.uid).update(mapOf("state" to StudyRoomProtocol.STATE_CONNECTED, "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
             }.addOnFailureListener { error -> status.text = "تعذر دخول الغرفة: ${error.localizedMessage ?: "راجع صلاحيات Firestore"}" }
         }
-        participantRef.get().addOnSuccessListener { previous ->
-            if (previous.exists()) {
-                participantRef.delete().addOnSuccessListener { createFreshParticipant() }
-                    .addOnFailureListener { error -> status.text = "تعذر إنهاء الجلسة السابقة: ${error.localizedMessage ?: "راجع صلاحيات Firestore"}" }
-            } else createFreshParticipant()
+        db.collection("users").document(user.uid).get().addOnSuccessListener { profileDoc ->
+            participant["photoUrl"] = profileDoc.getString("photoUrl") ?: user.photoUrl?.toString().orEmpty()
+            participantRef.get().addOnSuccessListener { previous ->
+                if (previous.exists()) {
+                    participantRef.delete().addOnSuccessListener { createFreshParticipant() }
+                        .addOnFailureListener { error -> status.text = "تعذر إنهاء الجلسة السابقة: ${error.localizedMessage ?: "راجع صلاحيات Firestore"}" }
+                } else createFreshParticipant()
+            }.addOnFailureListener { error ->
+                status.text = "تعذر التحقق من عضويتك في الغرفة: ${error.localizedMessage ?: "راجع صلاحيات Firestore"}"
+            }
         }.addOnFailureListener { error ->
-            status.text = "تعذر التحقق من عضويتك في الغرفة: ${error.localizedMessage ?: "راجع صلاحيات Firestore"}"
+            status.text = "تعذر تحميل بيانات الحساب: ${error.localizedMessage ?: "حاول مرة أخرى"}"
         }
     }
 
