@@ -14,7 +14,8 @@ internal class AudioRoomManager(
     private val roomId: String,
     private val sessionId: String,
     private val uid: String,
-    private val onStatus: (String) -> Unit
+    private val onStatus: (String) -> Unit,
+    private val onSpeaking: (Boolean) -> Unit = {}
 ) {
     private val app = context.applicationContext
     private val audio = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -26,6 +27,31 @@ internal class AudioRoomManager(
     private var muted = true
     private var speaker = true
     private var released = false
+    private val speakingHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var speakingPollStarted = false
+    private var lastSpeaking = false
+    private val speakingPoll = object : Runnable {
+        override fun run() {
+            if (released) return
+            peers.values.toList().forEach { peer ->
+                peer.pc.getStats { report ->
+                    if (released || muted) return@getStats
+                    val level = report.stats.values
+                        .filter { it.type == "media-source" && it.members["kind"] == "audio" }
+                        .mapNotNull { it.members["audioLevel"] as? Number }
+                        .maxOrNull()?.toDouble() ?: 0.0
+                    if (level > 0.035 && !lastSpeaking) {
+                        lastSpeaking = true
+                        speakingHandler.post { if (!released) onSpeaking(true) }
+                    } else if (level < 0.018 && lastSpeaking) {
+                        lastSpeaking = false
+                        speakingHandler.post { if (!released) onSpeaking(false) }
+                    }
+                }
+            }
+            speakingHandler.postDelayed(this, 350)
+        }
+    }
 
     private data class PeerState(
         val remoteSession: String,
@@ -78,6 +104,10 @@ internal class AudioRoomManager(
                     active.forEach { (remoteSession, remoteUid) -> ensurePeer(remoteSession, remoteUid) }
                 }
             onStatus("الميكروفون مكتوم — جاري ربط المشاركين")
+            if (!speakingPollStarted) {
+                speakingPollStarted = true
+                speakingHandler.post(speakingPoll)
+            }
         } catch (e: Exception) {
             onStatus("تعذر تشغيل WebRTC: ${e.localizedMessage ?: e.javaClass.simpleName}")
             release()
@@ -243,7 +273,14 @@ internal class AudioRoomManager(
         }
     }
 
-    fun setMuted(value: Boolean) { muted = value; localTrack?.setEnabled(!value) }
+    fun setMuted(value: Boolean) {
+        muted = value
+        localTrack?.setEnabled(!value)
+        if (value && lastSpeaking) {
+            lastSpeaking = false
+            onSpeaking(false)
+        }
+    }
     fun isMuted() = muted
     fun setSpeakerEnabled(value: Boolean) { speaker = value; audio.isSpeakerphoneOn = value }
 
@@ -257,6 +294,9 @@ internal class AudioRoomManager(
     fun release() {
         if (released) return
         released = true
+        speakingHandler.removeCallbacks(speakingPoll)
+        if (lastSpeaking) onSpeaking(false)
+        lastSpeaking = false
         rosterListener?.remove(); rosterListener = null
         peers.keys.toList().forEach { removePeer(it) }
         try { localTrack?.dispose(); source?.dispose(); factory?.dispose() } catch (_: Exception) {}
