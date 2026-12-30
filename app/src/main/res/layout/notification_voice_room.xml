@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/voice_notification_root"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingStart="12dp"
+    android:paddingEnd="12dp"
+    android:paddingTop="7dp"
+    android:paddingBottom="7dp"
+    android:background="#25272D">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/voice_notification_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="مكالمة DOOSHAT"
+            android:textColor="#FFFFFF"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/voice_notification_count"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="#3B4050"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:paddingTop="3dp"
+            android:paddingBottom="3dp"
+            android:text="1 مشارك"
+            android:textColor="#D8DCE5"
+            android:textSize="10sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/voice_notification_members"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="5dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <LinearLayout android:id="@+id/voice_member_1" style="@style/VoiceNotificationMember">
+            <ImageView android:id="@+id/voice_avatar_1" style="@style/VoiceNotificationAvatar" />
+            <TextView android:id="@+id/voice_name_1" style="@style/VoiceNotificationName" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/voice_member_2" style="@style/VoiceNotificationMember">
+            <ImageView android:id="@+id/voice_avatar_2" style="@style/VoiceNotificationAvatar" />
+            <TextView android:id="@+id/voice_name_2" style="@style/VoiceNotificationName" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/voice_member_3" style="@style/VoiceNotificationMember">
+            <ImageView android:id="@+id/voice_avatar_3" style="@style/VoiceNotificationAvatar" />
+            <TextView android:id="@+id/voice_name_3" style="@style/VoiceNotificationName" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/voice_member_4" style="@style/VoiceNotificationMember">
+            <ImageView android:id="@+id/voice_avatar_4" style="@style/VoiceNotificationAvatar" />
+            <TextView android:id="@+id/voice_name_4" style="@style/VoiceNotificationName" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>
