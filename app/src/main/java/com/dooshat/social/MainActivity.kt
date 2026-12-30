@@ -5241,18 +5241,20 @@ class MainActivity : Activity() {
         val room = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(10), dp(12), dp(8))
-            setBackgroundColor(C.bg)
+            setBackgroundColor(0xFF1E1F22.toInt())
         }
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        top.addView(txt(roomName, 19f, C.white, true), LinearLayout.LayoutParams(0, dp(42), 1f))
+        top.setPadding(dp(10), dp(5), dp(6), dp(5))
+        top.background = shape(0xFF2B2D31.toInt(), 0xFF3B3D43.toInt(), 1)
+        top.addView(txt(roomName, 19f, Color.WHITE, true), LinearLayout.LayoutParams(0, dp(42), 1f))
         val pingBadge = TextView(this).apply {
-            text = "جاري قياس الـPing…"
+            text = "بانتظار اتصال"
             textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setTextColor(if (C.darkMode) 0xFF8ED6FF.toInt() else 0xFF1269A8.toInt())
+            setTextColor(0xFFB9C0C9.toInt())
             setPadding(dp(9), dp(7), dp(9), dp(7))
-            background = shape(C.panel, 0xFF168BFF.toInt(), 1)
+            background = shape(0xFF313338.toInt(), 0xFF4A4D55.toInt(), 1)
             contentDescription = "زمن استجابة الاتصال"
         }
         val pingSpinner = android.widget.ProgressBar(this).apply {
@@ -5263,13 +5265,13 @@ class MainActivity : Activity() {
         top.addView(pingSpinner, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(5) })
         top.addView(pingBadge, LinearLayout.LayoutParams(-2, dp(34)).apply { marginEnd = dp(5) })
         val connectionBadge = TextView(this).apply {
-            text = "● غير متصل"
+            text = "● تجهيز الصوت"
             textSize = 10f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setTextColor(0xFFFF7777.toInt())
+            setTextColor(0xFFB9C0C9.toInt())
             setPadding(dp(8), dp(7), dp(8), dp(7))
-            background = shape(C.panel, 0xFFFF7777.toInt(), 1)
+            background = shape(0xFF313338.toInt(), 0xFF4A4D55.toInt(), 1)
             contentDescription = "الحالة الفعلية لاتصال الصوت"
         }
         top.addView(connectionBadge, LinearLayout.LayoutParams(-2, dp(34)).apply { marginEnd = dp(5) })
@@ -5278,14 +5280,15 @@ class MainActivity : Activity() {
             voiceRoomsScreen()
         })
         room.addView(top)
-        room.addView(txt(if (roomName == "Everyone") "DOOSHAT VOICE • مفتوحة للجميع" else "DOOSHAT VOICE • الحد الأقصى $cap", 11f, C.muted))
-        val status = txt("🟡 جاري دخول الروم…", 11f, 0xFFFFC247.toInt(), true)
+        room.addView(txt(if (roomName == "Everyone") "DOOSHAT VOICE  •  مفتوحة للجميع" else "DOOSHAT VOICE  •  الحد الأقصى $cap", 11f, 0xFFB5BAC1.toInt()))
+        val status = txt("🎙️ جاري تشغيل الميكروفون…", 11f, 0xFFB5BAC1.toInt(), true)
         activeAudioRoomStatus = status
         room.addView(status)
         val timer = txt("00:00", 14f, C.white, true).apply {
             gravity = Gravity.CENTER
             setPadding(dp(10), dp(5), dp(10), dp(5))
-            background = shape(C.panel, 0xFF31D878.toInt(), 1)
+            setTextColor(0xFFB5BAC1.toInt())
+            background = shape(0xFF2B2D31.toInt(), 0xFF3B3D43.toInt(), 1)
         }
         room.addView(timer, LinearLayout.LayoutParams(-1, dp(34)).apply { topMargin = dp(5) })
         activeRoomTimer = timer
@@ -5297,13 +5300,13 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             visibility = View.GONE
             setPadding(dp(8), dp(5), dp(8), dp(5))
-            background = shape(C.panel, 0xFF547D91.toInt(), 1)
+            background = shape(0xFF2B2D31.toInt(), 0xFF3B3D43.toInt(), 1)
         }
         val inviteCodeText = txt("", 12f, C.white, true)
         inviteRow.addView(inviteCodeText, LinearLayout.LayoutParams(0, dp(38), 1f))
         val copyInvite = TextView(this).apply {
             text = "نسخ"; gravity = Gravity.CENTER; setTextColor(C.white); textSize = 12f
-            background = shape(0xFF246B55.toInt(), 0xFF547D91.toInt(), 1)
+            background = shape(0xFF3A3D44.toInt(), 0xFF555963.toInt(), 1)
             setPadding(dp(12), dp(7), dp(12), dp(7))
         }
         val shareInvite = TextView(this).apply {
@@ -5338,13 +5341,16 @@ class MainActivity : Activity() {
                 inviteRow.visibility = View.VISIBLE
             }
         }
-        val grid = android.widget.GridLayout(this).apply { columnCount = 2; useDefaultMargins = false }
+        val grid = android.widget.GridLayout(this).apply {
+            columnCount = 2; useDefaultMargins = false
+            setPadding(dp(2), dp(5), dp(2), dp(5))
+        }
         val gridScroll = ScrollView(this).apply { addView(grid); isFillViewport = true }
         room.addView(gridScroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(10); bottomMargin = dp(8) })
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
             setPadding(dp(4), dp(8), dp(4), dp(8))
-            background = shape(C.panel, 0xFF35546B.toInt(), 1)
+            background = shape(0xFF2B2D31.toInt(), 0xFF3B3D43.toInt(), 1)
         }
         fun control(label: String, iconName: String, onClick: (TextView) -> Unit): TextView {
             val v = TextView(this).apply {
@@ -5361,7 +5367,7 @@ class MainActivity : Activity() {
             controls.addView(v, LinearLayout.LayoutParams(0, dp(64), 1f).apply { marginStart = dp(2); marginEnd = dp(2) })
             return v
         }
-        val mic = control("مكتوم", "ic_room_mic_off") {}
+        val mic = control("مفتوح", "ic_room_mic") {}
         val speaker = control("السماعة", "ic_room_volume") {}
         val camera = control("فيديو", "ic_room_video") { toast("تشغيل كاميرا الفيديو غير مفعّل حاليًا") }
         val screen = control("الشاشة", "ic_room_screen") { toast("مشاركة الشاشة غير مفعّلة حاليًا") }
@@ -5395,10 +5401,10 @@ class MainActivity : Activity() {
         fun createFreshParticipant() {
             participantRef.set(participant).addOnSuccessListener {
                 activeAudioRoomId = roomId
-                status.text = "🟡 أنت داخل الروم — في انتظار اتصال صوتي مع مشارك"
-                connectionBadge.text = "● داخل الروم"
-                connectionBadge.setTextColor(0xFFFFC247.toInt())
-                connectionBadge.background = shape(C.panel, 0xFFFFC247.toInt(), 1)
+                status.text = "🎙️ المكالمة شغالة والميكروفون مفتوح — أنت أول شخص في الغرفة"
+                connectionBadge.text = "● المايك نشط"
+                connectionBadge.setTextColor(0xFFB9C0C9.toInt())
+                connectionBadge.background = shape(0xFF313338.toInt(), 0xFF4A4D55.toInt(), 1)
                 activeRoomTimerRunnable?.let { handler.removeCallbacks(it) }
                 val roomRef = db.collection(StudyRoomProtocol.ROOMS).document(roomId)
                 roomRef.get().addOnSuccessListener { roomSnapshot ->
@@ -5447,9 +5453,9 @@ class MainActivity : Activity() {
                     }
                     runOnUiThread {
                         if (activeAudioRoomId == roomId) {
-                            status.text = if (connected) "🟢 اتصال صوتي حقيقي نشط مع مشارك" else "🟡 أنت داخل الروم — لم يكتمل اتصال الصوت بعد"
-                        connectionBadge.text = if (connected) "● صوت متصل" else "● في الانتظار"
-                        val badgeColor = if (connected) 0xFF31D878.toInt() else 0xFFFFC247.toInt()
+                            status.text = if (connected) "🟢 الصوت متصل بالمشاركين — الميكروفون يعمل" else "🎙️ المكالمة شغالة والميكروفون مفتوح — في انتظار المشاركين"
+                        connectionBadge.text = if (connected) "● صوت متصل" else "● المايك نشط"
+                        val badgeColor = if (connected) 0xFF5865F2.toInt() else 0xFFB9C0C9.toInt()
                         connectionBadge.setTextColor(badgeColor)
                         connectionBadge.background = shape(C.panel, badgeColor, 1)
                         }
@@ -5467,7 +5473,11 @@ class MainActivity : Activity() {
                         val activeMembers = snap?.documents.orEmpty()
                             .filter { it.getString("state") != StudyRoomProtocol.STATE_LEFT }
                         activeRoomParticipantCount = activeMembers.size
-                        VoiceRoomNotificationService.update(this, roomName, activeRoomParticipantCount, muted, speakerOn)
+                        VoiceRoomNotificationService.update(
+                            this, roomName, activeRoomParticipantCount, muted, speakerOn,
+                            activeMembers.take(4).map { it.getString("displayName") ?: "عضو DOOSHAT" },
+                            activeMembers.take(4).map { it.getString("photoUrl").orEmpty() }
+                        )
                         updateActiveRoomBanners()
                         activeMembers.forEach { doc ->
                             val memberName = doc.getString("displayName") ?: "عضو DOOSHAT"
@@ -5477,8 +5487,8 @@ class MainActivity : Activity() {
                             val tile = LinearLayout(this).apply {
                                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
                                 setPadding(dp(7), dp(10), dp(7), dp(10))
-                                background = shape(C.panel, if (speaking) 0xFF39FF14.toInt() else 0xFF38566B.toInt(), if (speaking) 3 else 1)
-                                elevation = if (speaking) dp(7).toFloat() else 0f
+                                background = shape(0xFF313338.toInt(), 0xFF41444B.toInt(), 1)
+                                elevation = dp(1).toFloat()
                             }
                             // Keep the speaking ring on an outer layer and inset the photo so it
                             // can never cover the neon border.
@@ -5491,12 +5501,8 @@ class MainActivity : Activity() {
                                 setPadding(inset, inset, inset, inset)
                                 background = GradientDrawable().apply {
                                     shape = GradientDrawable.OVAL
-                                    setColor(if (speaking) 0xFF174F37.toInt() else Color.TRANSPARENT)
-                                    setStroke(dp(4), when {
-                                        speaking -> 0xFF39FF14.toInt()
-                                        voiceConnected -> 0xFF31D878.toInt()
-                                        else -> 0xFF8293A3.toInt()
-                                    })
+                                    setColor(Color.TRANSPARENT)
+                                    setStroke(dp(3), if (speaking) 0xFF23D18B.toInt() else 0xFF9AA3AD.toInt())
                                 }
                             }
                             val avatarContent = FrameLayout(this).apply {
@@ -5566,8 +5572,8 @@ class MainActivity : Activity() {
                             }
                             avatarFrame.addView(avatarContent, FrameLayout.LayoutParams(-1, -1))
                             tile.addView(avatarFrame, LinearLayout.LayoutParams(dp(76), dp(76)))
-                            tile.addView(txt(memberName, 12f, C.white, true).apply { gravity = Gravity.CENTER; maxLines = 1 })
-                            tile.addView(txt(if (micOn) "الميكروفون مفتوح" else "مكتوم", 10f, C.muted).apply { gravity = Gravity.CENTER })
+                            tile.addView(txt(memberName, 12f, Color.WHITE, true).apply { gravity = Gravity.CENTER; maxLines = 1 })
+                            tile.addView(txt(if (micOn) "● الميكروفون مفتوح" else "● مكتوم", 10f, 0xFFB5BAC1.toInt()).apply { gravity = Gravity.CENTER })
                             val lp = android.widget.GridLayout.LayoutParams().apply {
                                 width = 0; height = dp(142); columnSpec = android.widget.GridLayout.spec(GridLayout.UNDEFINED, 1f)
                                 setMargins(dp(4), dp(4), dp(4), dp(4))
@@ -5596,7 +5602,11 @@ class MainActivity : Activity() {
                         }
                     }
                 }
-                VoiceRoomNotificationService.show(this, roomName, activeRoomParticipantCount, muted, speakerOn)
+                VoiceRoomNotificationService.show(
+                    this, roomName, activeRoomParticipantCount, muted, speakerOn,
+                    listOf(participant["displayName"]?.toString() ?: "عضو DOOSHAT"),
+                    listOf(participant["photoUrl"]?.toString().orEmpty())
+                )
                 speaker.setOnClickListener {
                     speakerOn = !speakerOn; manager.setSpeakerEnabled(speakerOn)
                     speaker.setCompoundDrawablesWithIntrinsicBounds(null, getDrawable(resources.getIdentifier(if (speakerOn) "ic_room_volume" else "ic_room_phone", "drawable", packageName))?.mutate()?.apply { setTint(C.white) }, null, null)
