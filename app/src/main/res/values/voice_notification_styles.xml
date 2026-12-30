@@ -1,0 +1,28 @@
+<resources>
+    <style name="VoiceNotificationMember">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:gravity">center</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:paddingStart">2dp</item>
+        <item name="android:paddingEnd">2dp</item>
+    </style>
+    <style name="VoiceNotificationAvatar">
+        <item name="android:layout_width">30dp</item>
+        <item name="android:layout_height">30dp</item>
+        <item name="android:background">@drawable/bg_voice_notification_avatar</item>
+        <item name="android:scaleType">centerCrop</item>
+        <item name="android:src">@android:drawable/sym_def_app_icon</item>
+    </style>
+    <style name="VoiceNotificationName">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">2dp</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:gravity">center</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textColor">#E2E5EB</item>
+        <item name="android:textSize">9sp</item>
+    </style>
+</resources>
