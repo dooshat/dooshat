@@ -40,6 +40,8 @@ jobs:
           node --input-type=module --check < web/auth-ui.js
           node --input-type=module --check < web/calls.js
           node --input-type=module --check < web/studio.js
+          node --input-type=module --check < web/study-rooms.js
+          node --input-type=module --check < web/study-room-protocol.js
       - name: Prepare public website files only
         run: |
           mkdir -p _site
