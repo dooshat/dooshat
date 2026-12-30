@@ -5081,7 +5081,7 @@ class MainActivity : Activity() {
             it.getString("visibility") == StudyRoomProtocol.VISIBILITY_PUBLIC ||
                 it.getString("ownerUid") == uid ||
                 (it.get("invitedUids") as? List<*>)?.contains(uid) == true
-        }.sortedByDescending { it.getTimestamp("createdAt")?.seconds ?: 0L }
+        }.sortedWith(compareBy<com.google.firebase.firestore.DocumentSnapshot> { val n = it.getString("name").orEmpty(); val c = (it.getLong("maxParticipants") ?: 5L).toInt(); when { n == "Everyone" -> 3; c == 5 -> 0; c == 10 -> 1; c == 2 -> 2; else -> 4 } }.thenByDescending { it.getTimestamp("createdAt")?.seconds ?: 0L })
         if (visible.isEmpty()) {
             list.addView(txt("مفيش رومات متاحة حاليًا. أنشئ أول روم ليك.", 13f, C.muted))
             return
@@ -5121,13 +5121,7 @@ class MainActivity : Activity() {
             }
             card.addView(mark, LinearLayout.LayoutParams(dp(43), dp(43)).apply { marginEnd = dp(8) })
             val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            val roomType = when {
-                roomName == "Everyone" -> "Everyone • مفتوحة للجميع"
-                cap == 5 -> "$roomName • Five Max"
-                cap == 2 -> "$roomName • Two Max"
-                else -> "$roomName • Ten Max"
-            }
-            details.addView(txt(roomType, 12.5f, C.white, true))
+            val roomType = roomName
             val countLabel = txt(if (roomName == "Everyone") "0 / ∞" else "0 / $cap", 12f, 0xFFFFD36A.toInt(), true)
             details.addView(countLabel)
             
