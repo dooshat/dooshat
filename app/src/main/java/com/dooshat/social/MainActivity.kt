@@ -5074,8 +5074,22 @@ class MainActivity : Activity() {
             val roomRef = db.collection(StudyRoomProtocol.ROOMS).document(id)
             // A transaction's initial read of a missing shared room is denied by
             // Firestore's membership-based get rule. A direct create is allowed.
-            roomRef.set(data).addOnFailureListener { error ->
-                android.util.Log.w("DOOSHAT_VOICE", "Default room $roomName already exists or could not be created: ${error.localizedMessage}")
+            roomRef.get().addOnSuccessListener { existing ->
+                if (existing.exists()) {
+                    roomRef.update(mapOf(
+                        "name" to roomName, "visibility" to "public", "status" to StudyRoomProtocol.ROOM_OPEN,
+                        "maxParticipants" to capacity, "startMuted" to true,
+                        "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                    )).addOnFailureListener { error ->
+                        android.util.Log.w("DOOSHAT_VOICE", "Default room metadata update failed: ${error.localizedMessage}")
+                    }
+                } else {
+                    roomRef.set(data).addOnFailureListener { error ->
+                        android.util.Log.w("DOOSHAT_VOICE", "Default room creation failed: ${error.localizedMessage}")
+                    }
+                }
+            }.addOnFailureListener { error ->
+                android.util.Log.w("DOOSHAT_VOICE", "Default room lookup failed: ${error.localizedMessage}")
             }
         }
     }
