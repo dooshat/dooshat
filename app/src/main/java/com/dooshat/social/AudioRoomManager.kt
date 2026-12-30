@@ -15,7 +15,7 @@ internal class AudioRoomManager(
     private val sessionId: String,
     private val uid: String,
     private val onStatus: (String) -> Unit
-) : PeerConnection.Observer {
+) {
     private val app = context.applicationContext
     private val audio = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val peers = linkedMapOf<String, PeerState>()
@@ -228,20 +228,4 @@ internal class AudioRoomManager(
         audio.isSpeakerphoneOn = false
     }
 
-    override fun onSignalingChange(state: PeerConnection.SignalingState?) {}
-    override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {
-        if (state == PeerConnection.IceConnectionState.FAILED) onStatus("تعذر الاتصال بأحد المشاركين؛ قد تحتاج الشبكة إلى TURN")
-        else if (state == PeerConnection.IceConnectionState.CONNECTED || state == PeerConnection.IceConnectionState.COMPLETED) onStatus("اتصال صوتي نشط")
-        else if (state == PeerConnection.IceConnectionState.DISCONNECTED) onStatus("الاتصال ضعيف، بنحاول نرجعه")
-    }
-    override fun onIceConnectionReceivingChange(receiving: Boolean) {}
-    override fun onIceGatheringChange(state: PeerConnection.IceGatheringState?) {}
-    override fun onIceCandidateError(event: IceCandidateErrorEvent?) {}
-    override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>?) {}
-    override fun onAddStream(stream: MediaStream?) {}
-    override fun onRemoveStream(stream: MediaStream?) {}
-    override fun onDataChannel(channel: DataChannel?) {}
-    override fun onRenegotiationNeeded() {}
-    override fun onAddTrack(receiver: RtpReceiver?, streams: Array<out MediaStream>?) {}
-    override fun onTrack(transceiver: RtpTransceiver?) {}
 }
