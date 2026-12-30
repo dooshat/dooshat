@@ -33,7 +33,23 @@ internal class AudioRoomManager(
     private val speakingPoll = object : Runnable {
         override fun run() {
             if (released) return
-            peers.values.toList().forEach { peer ->
+            if (muted) {
+                if (lastSpeaking) {
+                    lastSpeaking = false
+                    onSpeaking(false)
+                }
+                speakingHandler.postDelayed(this, 220)
+                return
+            }
+            // One peer connection is enough to inspect this device's outbound microphone
+            // level. Reading every peer independently caused callbacks to race and flicker.
+            val peer = peers.values.firstOrNull()
+            if (peer == null) {
+                if (lastSpeaking) {
+                    lastSpeaking = false
+                    onSpeaking(false)
+                }
+            } else {
                 peer.pc.getStats { report ->
                     if (released || muted) return@getStats
                     val level = report.statsMap.values
