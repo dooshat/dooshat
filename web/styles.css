@@ -414,3 +414,19 @@ html[data-theme="dark"] .header-brand .brand-logo-dark{display:block}
  html:not([data-theme]) .header-brand .brand-logo-light{display:none}
  html:not([data-theme]) .header-brand .brand-logo-dark{display:block}
 }
+
+/* DOOSHAT shared audio rooms */
+.room-create-panel,.room-roster,.room-card,.room-member{border-radius:18px}
+.room-create-panel{display:grid;gap:10px}
+.room-create-panel input,.room-create-panel select{min-width:0;border-radius:13px;padding:11px 13px}
+.room-card-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.room-card{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px;background:var(--panel,#182433);border:1px solid var(--border,#34475b)}
+.room-card p{margin:5px 0 0;color:var(--muted,#9aaabd);font-size:.88rem}
+.room-card button,.room-controls button{border-radius:999px;padding:10px 15px}
+.room-controls{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.room-roster{padding:12px}
+.room-member{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px;margin:7px 0;background:var(--surface,#101b29)}
+.room-member small{color:var(--muted,#9aaabd)}
+.room-audio-box{display:none}
+.room-remote-audio{display:none}
+@media(max-width:600px){.room-card-list{grid-template-columns:1fr}.room-controls button{flex:1 1 42%}.room-create-panel{grid-template-columns:1fr}}
