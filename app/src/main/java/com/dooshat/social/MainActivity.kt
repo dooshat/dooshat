@@ -5060,7 +5060,7 @@ class MainActivity : Activity() {
                 "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
             )
             db.collection(StudyRoomProtocol.ROOMS).add(data)
-                .addOnSuccessListener { ref -> enterVoiceRoom(ref.id, roomName, cap, root, true) }
+                .addOnSuccessListener { ref -> enterVoiceRoom(ref.id, roomName, cap, root) }
                 .addOnFailureListener { toast("تعذر إنشاء الغرفة. افحص الإنترنت وحاول مرة أخرى.") }
         }, LinearLayout.LayoutParams(dp(88), dp(42)).apply { marginStart = dp(6) })
         createPanel.addView(entryRow, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(5) })
@@ -5176,7 +5176,7 @@ class MainActivity : Activity() {
                 minimumHeight = dp(50)
                 background = shape(C.panel, if (isMine) 0xFF2796FF.toInt() else 0xFFD6E8F5.toInt(), if (isMine) 2 else 1)
                 isClickable = true; isFocusable = true
-                setOnClickListener { enterVoiceRoom(roomId, roomName, cap, host, false) }
+                setOnClickListener { enterVoiceRoom(roomId, roomName, cap, host) }
             }
             val mark = FrameLayout(this).apply {
                 background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
@@ -5225,9 +5225,9 @@ class MainActivity : Activity() {
         }.also { handler.post(it) }
     }
 
-    private fun enterVoiceRoom(roomId: String, roomName: String, cap: Int, host: LinearLayout, startMuted: Boolean = false) {
+    private fun enterVoiceRoom(roomId: String, roomName: String, cap: Int, host: LinearLayout) {
         // Voice rooms always start with the microphone enabled.
-        val initiallyMuted = false
+        val initiallyMuted = false // Intentionally fixed: every room entry starts with the microphone open.
         val user = auth.currentUser ?: return
         var ownPhotoBitmap: Bitmap? = null
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
