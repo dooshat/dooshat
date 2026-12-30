@@ -140,7 +140,7 @@ internal class AudioRoomManager(
 
     companion object {
         // Credential-scoped Metered key: it can retrieve only this TURN credential's ICE server array.
-        private const val METERED_TURN_API_KEY = "740a413c8cce310be244e99a4a6bfd57ef93"
+        private const val METERED_TURN_API_KEY = BuildConfig.METERED_TURN_API_KEY
         @Volatile private var initialized = false
         @Synchronized private fun init(context: Context) {
             if (initialized) return
@@ -203,6 +203,7 @@ internal class AudioRoomManager(
     }
 
     private fun fetchMeteredIceServers(): List<PeerConnection.IceServer> {
+        if (METERED_TURN_API_KEY.isBlank()) return emptyList()
         val connection = (java.net.URL(
             "https://dooshat-voice.metered.live/api/v1/turn/credentials?apiKey=$METERED_TURN_API_KEY"
         ).openConnection() as java.net.HttpURLConnection)
