@@ -1,6 +1,6 @@
 import {
-  collection, doc, getDocs, query, where, orderBy, limit, onSnapshot,
-  addDoc, setDoc, updateDoc, runTransaction, serverTimestamp
+  collection, doc, getDocs, query, where, limit, onSnapshot,
+  addDoc, setDoc, updateDoc, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import {
   createRoomSessionId, peerPairId, STUDY_ROOMS, PARTICIPANTS, PEERS,
@@ -208,12 +208,17 @@ export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) 
       ["default_ten_1","Room 1 Ten Max",10],["default_ten_2","Room 2 Ten Max",10],["default_ten_3","Room 3 Ten Max",10],
       ["default_two_1","Room 1 Two Max",2],["default_two_2","Room 2 Two Max",2],["default_everyone","Everyone",10]
     ];
-    await Promise.all(defaults.map(([id,name,capacity])=>runTransaction(db,async tx=>{
-      const ref=doc(db,STUDY_ROOMS,id),snap=await tx.get(ref);
-      if(!snap.exists())tx.set(ref,{schemaVersion:1,ownerUid:uid,name,visibility:ROOM_VISIBILITY.PUBLIC,
-        status:ROOM_STATUS.OPEN,invitedUids:[uid],maxParticipants:capacity,inviteCode:"",
-        createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
-    })));
+    await Promise.all(defaults.map(async([id,name,capacity])=>{
+      const ref=doc(db,STUDY_ROOMS,id);
+      try{
+        await setDoc(ref,{schemaVersion:1,ownerUid:uid,name,visibility:ROOM_VISIBILITY.PUBLIC,
+          status:ROOM_STATUS.OPEN,invitedUids:[uid],maxParticipants:capacity,inviteCode:"",
+          createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+      }catch(error){
+        // A default room already created by another member is expected; never overwrite it.
+        if(error?.code!=="permission-denied"&&error?.code!=="already-exists")console.warn("Default room seed",id,error);
+      }
+    }));
   }
 
   async function render(root){
@@ -291,10 +296,16 @@ export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) 
       for(const d of docs){const v={...d.data(),id:d.id};rooms.set(d.id,v);}
       paint();
     };
-    const publicQ=query(collection(db,STUDY_ROOMS),where("visibility","==","public"),where("status","==","open"),orderBy("createdAt","desc"),limit(50));
+    const publicQ=query(collection(db,STUDY_ROOMS),where("visibility","==","public"),where("status","==","open"),limit(50));
     const ownedQ=query(collection(db,STUDY_ROOMS),where("ownerUid","==",u.uid),where("status","==","open"),limit(50));
-    const stopPublic=onSnapshot(publicQ,snap=>merge(snap.docs,"public"),report);
-    const stopOwned=onSnapshot(ownedQ,snap=>merge(snap.docs,"owned"),report);
+    const stopPublic=onSnapshot(publicQ,snap=>merge(snap.docs,"public"),error=>{
+      console.warn("Public rooms listener",error);
+      list.replaceChildren(el("p","تعذر تحميل الغرف العامة. راجع صلاحيات غرف DOOSHAT في Firestore."));
+    });
+    const stopOwned=onSnapshot(ownedQ,snap=>merge(snap.docs,"owned"),error=>{
+      console.warn("Owned rooms listener",error);
+      if(!rooms.size)list.replaceChildren(el("p","تعذر تحميل غرفك. راجع اتصال الموقع وصلاحيات Firestore."));
+    });
     addCleanup(()=>{stopPublic();stopOwned();});
   }
   return {render};
