@@ -9934,15 +9934,15 @@ private class SwipeFrameLayout(
                 downY = event.y
                 tracking = false
                 // Drawer gesture is reserved for the home screen only.
-                drawerEdge = pageIndex == 0 && downX <= dp(30)
+                drawerEdge = pageIndex == 0 && downX <= dp(84)
                 pageGesture = pageIndex in 0..5
                 return false
             }
             MotionEvent.ACTION_MOVE -> {
                 val dx = event.x - downX
                 val dy = event.y - downY
-                if (!tracking && kotlin.math.abs(dx) > dp(18) &&
-                    kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.45f) {
+                if (!tracking && kotlin.math.abs(dx) > dp(if (drawerEdge) 10 else 18) &&
+                    kotlin.math.abs(dx) > kotlin.math.abs(dy) * (if (drawerEdge) 1.12f else 1.45f)) {
                     val validDrawer = drawerEdge && if (drawerIsOpen) dx < 0 else dx > 0
                     val validPage = pageGesture && !drawerEdge &&
                         ((dx < 0 && pageIndex < 5) || (dx > 0 && pageIndex > 0))
