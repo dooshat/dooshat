@@ -529,3 +529,17 @@ body>header{display:block;height:auto;min-height:68px;padding:7px clamp(10px,2vw
 .room-live-view .room-controls .room-control span{font-size:11px;line-height:1.25;text-align:center}
 .room-live-view .room-controls .room-leave{flex:1 1 0}
 @media(max-width:600px){.room-live-view .room-controls{gap:4px;padding:6px}.room-live-view .room-controls .room-control{min-height:60px;padding:6px 2px}.room-live-view .room-controls .room-control img{width:22px;height:22px}.room-live-view .room-controls .room-control span{font-size:9px}}
+
+/* Final voice-room layout: reserve the full area above the app navigation. */
+#workspace #view .room-live-view{height:calc(100dvh - 150px)!important;min-height:420px!important;display:flex!important;flex-direction:column!important;gap:10px}
+#workspace #view .room-live-view .room-roster{flex:1 1 auto!important;min-height:180px!important;overflow-y:auto!important}
+#workspace #view .room-live-view .room-controls{position:sticky!important;bottom:0!important;margin-top:auto!important;flex:0 0 auto!important;z-index:30!important}
+#workspace #view .room-live-view .room-member-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:8px}
+#workspace #view .room-live-view .room-member-avatar{width:82px;height:82px;border:3px solid var(--line);border-radius:50%;overflow:hidden}
+#workspace #view .room-live-view .room-member-tile.is-speaking .room-member-avatar{border-color:#20c878;box-shadow:0 0 0 5px #20c87835,0 0 22px #20c87880}
+#workspace #view .room-group-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#workspace #view .room-card{min-height:54px;padding:6px 8px;gap:6px}
+#workspace #view .room-card-info b{display:block;color:var(--ink)!important;font-size:13px!important;line-height:1.3}
+#workspace #view .room-card-info p{display:block;color:var(--muted)!important;font-size:10px!important;line-height:1.25}
+#workspace #view .room-card button{padding:5px 8px;font-size:11px}
+@media(max-width:600px){#workspace #view .room-live-view{height:calc(100dvh - 138px)!important;min-height:380px!important}#workspace #view .room-live-view .room-controls{margin-bottom:4px!important}#workspace #view .room-group-cards{grid-template-columns:1fr}}
