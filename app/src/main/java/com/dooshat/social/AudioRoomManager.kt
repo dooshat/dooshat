@@ -78,17 +78,18 @@ internal class AudioRoomManager(
     }
 
     private fun ensurePeer(remote: String) {
-        if (released || peers.containsKey(remote) || sessionId >= remote) return
+        if (released || peers.containsKey(remote)) return
         val pairId = listOf(sessionId, remote).sorted().joinToString("_")
         val ref = db.collection("studyRooms").document(roomId).collection("peers").document(pairId)
         val config = PeerConnection.RTCConfiguration(listOf(
             PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer()
         ))
-        val pc = factory?.createPeerConnection(config, this) ?: run {
+        val isOfferer = sessionId < remote
+        val pc = factory?.createPeerConnection(config, PeerObserver(remote)) ?: run {
             onStatus("تعذر إنشاء اتصال صوتي مع أحد المشاركين"); return
         }
         localTrack?.let { pc.addTrack(it, listOf("dooshat-room-$sessionId")) }
-        val state = PeerState(remote, ref, pc, true)
+        val state = PeerState(remote, ref, pc, isOfferer)
         peers[remote] = state
         state.docListener = ref.addSnapshotListener { snap, error ->
             if (error != null || snap == null) return@addSnapshotListener
@@ -113,7 +114,7 @@ internal class AudioRoomManager(
                 ), SessionDescription(SessionDescription.Type.ANSWER, answer))
             }
         }
-        val remoteCandidates = if (sessionId < remote) "calleeCandidates" else "callerCandidates"
+        val remoteCandidates = if (isOfferer) "calleeCandidates" else "callerCandidates"
         state.candidateListener = ref.collection(remoteCandidates).addSnapshotListener { snap, error ->
             if (error != null || snap == null) return@addSnapshotListener
             snap.documentChanges.forEach { change ->
@@ -176,14 +177,33 @@ internal class AudioRoomManager(
         state.pendingRemote.clear()
     }
 
-    override fun onIceCandidate(candidate: IceCandidate?) {
+    private fun writeLocalCandidate(remote: String, candidate: IceCandidate?) {
         if (candidate == null || released) return
-        val state = peers.values.firstOrNull { it.pc.localDescription != null } ?: return
+        val state = peers[remote] ?: return
         val collection = if (state.isOfferer) "callerCandidates" else "calleeCandidates"
         state.ref.collection(collection).add(mapOf(
             "uid" to uid, "sessionId" to sessionId, "candidate" to candidate.sdp,
             "sdpMid" to (candidate.sdpMid ?: "0"), "sdpMLineIndex" to candidate.sdpMLineIndex
         ))
+    }
+
+    private inner class PeerObserver(private val remote: String) : PeerConnection.Observer {
+        override fun onIceCandidate(candidate: IceCandidate?) = writeLocalCandidate(remote, candidate)
+        override fun onSignalingChange(state: PeerConnection.SignalingState?) {}
+        override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {
+            if (state == PeerConnection.IceConnectionState.FAILED) onStatus("تعذر الاتصال بأحد المشاركين؛ قد تحتاج الشبكة إلى TURN")
+            else if (state == PeerConnection.IceConnectionState.CONNECTED || state == PeerConnection.IceConnectionState.COMPLETED) onStatus("اتصال صوتي نشط")
+            else if (state == PeerConnection.IceConnectionState.DISCONNECTED) onStatus("الاتصال ضعيف، بنحاول نرجعه")
+        }
+        override fun onIceConnectionReceivingChange(receiving: Boolean) {}
+        override fun onIceGatheringChange(state: PeerConnection.IceGatheringState?) {}
+        override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>?) {}
+        override fun onAddStream(stream: MediaStream?) {}
+        override fun onRemoveStream(stream: MediaStream?) {}
+        override fun onDataChannel(channel: DataChannel?) {}
+        override fun onRenegotiationNeeded() {}
+        override fun onAddTrack(receiver: RtpReceiver?, streams: Array<out MediaStream>?) {}
+        override fun onTrack(transceiver: RtpTransceiver?) {}
     }
 
     fun setMuted(value: Boolean) { muted = value; localTrack?.setEnabled(!value) }
