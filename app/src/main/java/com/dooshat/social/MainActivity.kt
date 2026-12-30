@@ -4881,11 +4881,19 @@ class MainActivity : Activity() {
     private var activeAudioRoomId: String? = null
     private var activeAudioRoomStatus: TextView? = null
 
+    private var activeAudioRoomManager: AudioRoomManager? = null
+    private var activeAudioRoomId: String? = null
+    private var activeAudioRoomStatus: TextView? = null
+    private var activeRoomRosterListener: com.google.firebase.firestore.ListenerRegistration? = null
+    private var activeRoomSpeakingRunnable: Runnable? = null
+
     private fun voiceRoomsScreen() {
         if (auth.currentUser == null) { loginScreen(); return }
         activeAudioRoomManager?.release()
         activeAudioRoomManager = null
         activeAudioRoomId = null
+        activeRoomRosterListener?.remove()
+        activeRoomRosterListener = null
         val user = auth.currentUser ?: return
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -4895,20 +4903,14 @@ class MainActivity : Activity() {
         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         val titleBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         titleBox.addView(txt("الغرف الصوتية", 20f, C.white, true))
-        titleBox.addView(txt("ادخل وتكلم مع مجتمع DOOSHAT", 11f, C.muted))
+        titleBox.addView(txt("اختار الروم واضغط على الكارت للدخول", 11f, C.muted))
         header.addView(titleBox, LinearLayout.LayoutParams(0, -2, 1f))
-        val settings = topIcon("⋮") {
-            val items = arrayOf("إعدادات الميكروفون", "إعدادات السماعة", "معلومات الاتصال")
+        header.addView(topIcon("⋮") {
             android.app.AlertDialog.Builder(this).setTitle("إعدادات الصوت")
-                .setItems(items) { _, which ->
-                    when (which) {
-                        0 -> toast("الميكروفون يبدأ مكتومًا داخل كل غرفة")
-                        1 -> toast("يمكنك التبديل بين سماعة الهاتف ومكبر الصوت داخل الغرفة")
-                        2 -> toast("الصوت يعمل باتصال WebRTC مباشر بين المشاركين")
-                    }
+                .setItems(arrayOf("الميكروفون يبدأ مكتومًا", "السماعة ومكبر الصوت", "معلومات اتصال WebRTC")) { _, which ->
+                    toast(when(which) { 0 -> "افتح الميكروفون من شريط التحكم أسفل الروم"; 1 -> "تقدر تبدل السماعة من شريط التحكم"; else -> "الاتصال مباشر بين المشاركين، وقد تتأثر بعض الشبكات بغياب TURN" })
                 }.show()
-        }
-        header.addView(settings)
+        })
         root.addView(header)
 
         val createPanel = LinearLayout(this).apply {
@@ -4917,134 +4919,182 @@ class MainActivity : Activity() {
             background = shape(C.panel, 0xFFD6E8F5.toInt(), 1)
         }
         val name = EditText(this).apply {
-            hint = "اسم القناة الصوتية"; setSingleLine(true)
+            hint = "اسم الروم"; setSingleLine(true)
             setTextColor(C.white); setHintTextColor(C.muted)
             background = shape(C.bg, 0xFFD6E8F5.toInt(), 1)
             setPadding(dp(12), 0, dp(12), 0)
         }
         val options = Spinner(this).apply {
             adapter = android.widget.ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("غرفة لشخصين", "غرفة لـ 5 أشخاص", "غرفة لـ 10 أشخاص"))
+                listOf("Five Max • 5 أشخاص", "Two Max • شخصان", "Ten Max • 10 أشخاص"))
         }
-        val privateRoom = CheckBox(this).apply { text = "غرفة خاصة بكود دعوة"; setTextColor(C.white) }
-        createPanel.addView(txt("إنشاء قناة", 15f, C.white, true))
+        val privateRoom = CheckBox(this).apply { text = "روم خاص بكود دعوة"; setTextColor(C.white) }
+        createPanel.addView(txt("إنشاء روم جديد", 15f, C.white, true))
         createPanel.addView(name, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
         createPanel.addView(options, LinearLayout.LayoutParams(-1, dp(42)))
         createPanel.addView(privateRoom)
-        createPanel.addView(action("إنشاء ودخول الغرفة") {
+        createPanel.addView(action("إنشاء الروم") {
             if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                 requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 4170)
-                toast("اسمح بالميكروفون ثم اضغط إنشاء ودخول مرة أخرى")
+                toast("اسمح باستخدام الميكروفون ثم اضغط إنشاء الروم مرة أخرى")
                 return@action
             }
             val roomName = name.text.toString().trim()
-            if (roomName.length < 3) { toast("اكتب اسمًا من 3 أحرف على الأقل"); return@action }
-            val cap = listOf(2, 5, 10)[options.selectedItemPosition]
+            if (roomName.length < 2) { toast("اكتب اسم الروم"); return@action }
+            val cap = listOf(5, 2, 10)[options.selectedItemPosition]
             val code = if (privateRoom.isChecked) (100000..999999).random().toString() else ""
-            val uid = user.uid
             val data = hashMapOf<String, Any>(
-                "schemaVersion" to 1, "ownerUid" to uid, "name" to roomName,
+                "schemaVersion" to 1, "ownerUid" to user.uid, "name" to roomName,
                 "visibility" to if (privateRoom.isChecked) "private" else "public",
-                "status" to "open", "invitedUids" to listOf(uid), "maxParticipants" to cap,
+                "status" to "open", "invitedUids" to listOf(user.uid), "maxParticipants" to cap,
                 "inviteCode" to code,
                 "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
                 "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
             )
             db.collection(StudyRoomProtocol.ROOMS).add(data)
                 .addOnSuccessListener { ref ->
-                    if (code.isNotEmpty()) toast("كود الدعوة: $code")
+                    if (code.isNotEmpty()) toast("كود دعوة الروم: $code")
                     enterVoiceRoom(ref.id, roomName, cap, root)
-                }.addOnFailureListener { toast("تعذر إنشاء الغرفة: ${it.localizedMessage}") }
+                }.addOnFailureListener { toast("فشل إنشاء الروم: ${it.localizedMessage}") }
         }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
         root.addView(createPanel)
 
-        root.addView(txt("الغرف المتاحة", 16f, C.white, true).apply { setPadding(0, dp(14), 0, dp(8)) })
+        root.addView(txt("الرومات المتاحة", 16f, C.white, true).apply { setPadding(0, dp(14), 0, dp(8)) })
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this).apply { isFillViewport = true; addView(list) }
         root.addView(pullToRefresh(scroll) {
-            toast("جاري تحديث الغرف")
-            db.collection(StudyRoomProtocol.ROOMS)
-                .whereEqualTo("status", StudyRoomProtocol.ROOM_OPEN)
-                .get().addOnSuccessListener { snap ->
-                    list.removeAllViews()
-                    snap.documents.filter { it.getString("visibility") == "public" || it.getString("ownerUid") == user.uid }
-                        .forEach { room ->
-                            val roomId = room.id
-                            val roomName = room.getString("name") ?: "غرفة صوتية"
-                            val cap = (room.getLong("maxParticipants") ?: 5L).toInt()
-                            val card = roomCard(roomName, cap) { enterVoiceRoom(roomId, roomName, cap, root) }
-                            list.addView(card)
-                        }
-                }.addOnFailureListener { toast("تعذر تحميل الغرف: ${it.localizedMessage}") }
-        }, LinearLayout.LayoutParams(-1, 0, 1f))
-        val queryPublic = db.collection(StudyRoomProtocol.ROOMS)
-            .whereEqualTo("visibility", StudyRoomProtocol.VISIBILITY_PUBLIC)
-            .whereEqualTo("status", StudyRoomProtocol.ROOM_OPEN)
-        queryPublic.addSnapshotListener(this) { snap, error ->
-            if (error != null) { list.removeAllViews(); list.addView(txt("تعذر تحميل الغرف: ${error.localizedMessage}", 12f, C.muted)); return@addSnapshotListener }
             list.removeAllViews()
-            snap?.documents?.forEach { room ->
-                val roomId = room.id
-                val roomName = room.getString("name") ?: "غرفة صوتية"
-                val cap = (room.getLong("maxParticipants") ?: 5L).toInt()
-                list.addView(roomCard(roomName, cap) { enterVoiceRoom(roomId, roomName, cap, root) })
+            list.addView(txt("جاري تحديث الرومات…", 12f, C.muted))
+            db.collection(StudyRoomProtocol.ROOMS).whereEqualTo("status", StudyRoomProtocol.ROOM_OPEN).get()
+                .addOnSuccessListener { snap -> renderVoiceRoomCards(snap.documents, user.uid, list, root) }
+                .addOnFailureListener { e -> list.removeAllViews(); list.addView(txt("تعذر تحميل الرومات: ${e.localizedMessage}", 12f, C.muted)) }
+        }, LinearLayout.LayoutParams(-1, 0, 1f))
+        db.collection(StudyRoomProtocol.ROOMS).whereEqualTo("status", StudyRoomProtocol.ROOM_OPEN)
+            .addSnapshotListener(this) { snap, error ->
+                if (error != null) {
+                    list.removeAllViews()
+                    list.addView(txt("تعذر تحميل الرومات: ${error.localizedMessage}", 12f, C.muted))
+                    return@addSnapshotListener
+                }
+                renderVoiceRoomCards(snap?.documents.orEmpty(), user.uid, list, root)
             }
-            if (list.childCount == 0) list.addView(txt("لا توجد غرف مفتوحة الآن. أنشئ أول قناة صوتية.", 12f, C.muted))
-        }
         showMainSection(root, 3)
     }
 
-    private fun roomCard(roomName: String, cap: Int, onJoin: () -> Unit): View {
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-            background = shape(C.panel, 0xFFD6E8F5.toInt(), 1)
+    private fun renderVoiceRoomCards(
+        documents: List<com.google.firebase.firestore.DocumentSnapshot>,
+        uid: String,
+        list: LinearLayout,
+        host: LinearLayout
+    ) {
+        list.removeAllViews()
+        val visible = documents.filter {
+            it.getString("visibility") == StudyRoomProtocol.VISIBILITY_PUBLIC ||
+                it.getString("ownerUid") == uid ||
+                (it.get("invitedUids") as? List<*>)?.contains(uid) == true
+        }.sortedByDescending { it.getTimestamp("createdAt")?.seconds ?: 0L }
+        if (visible.isEmpty()) {
+            list.addView(txt("مفيش رومات متاحة حاليًا. أنشئ أول روم ليك.", 13f, C.muted))
+            return
         }
-        val icon = txt("◉", 25f, C.blue, true)
-        card.addView(icon, LinearLayout.LayoutParams(dp(42), dp(42)))
-        val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        details.addView(txt(roomName, 14f, C.white, true))
-        details.addView(txt("Voice channel  •  حتى $cap مشاركين", 11f, C.muted))
-        card.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
-        card.addView(action("دخول", onJoin))
-        return card
+        visible.forEachIndexed { index, doc ->
+            val roomId = doc.id
+            val roomName = doc.getString("name") ?: "روم صوتي"
+            val cap = (doc.getLong("maxParticipants") ?: 5L).toInt()
+            val ownerUid = doc.getString("ownerUid").orEmpty()
+            val isMine = ownerUid == uid
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                background = shape(C.panel, if (isMine) 0xFF2796FF.toInt() else 0xFFD6E8F5.toInt(), if (isMine) 2 else 1)
+                isClickable = true; isFocusable = true
+                setOnClickListener { enterVoiceRoom(roomId, roomName, cap, host) }
+            }
+            val mark = FrameLayout(this).apply {
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFF183D59.toInt()); setStroke(dp(1), 0xFF4CB4FF.toInt()) }
+                addView(txt("\uE000", 23f, 0xFF8AD0FF.toInt(), true), FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+            }
+            card.addView(mark, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(10) })
+            val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            details.addView(txt("$roomName  •  ${if (cap == 5) "Five Max" else if (cap == 2) "Two Max" else "Ten Max"}", 14f, C.white, true))
+            details.addView(txt(if (isMine) "رومك • اضغط للدخول" else "روم صوتي • اضغط للدخول", 11f, C.muted))
+            card.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+            card.addView(txt("↗", 22f, C.blue, true))
+            list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        }
     }
 
     private fun enterVoiceRoom(roomId: String, roomName: String, cap: Int, host: LinearLayout) {
         val user = auth.currentUser ?: return
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 4170)
-            toast("اسمح بالميكروفون ثم اضغط دخول مرة أخرى")
+            toast("اسمح بالميكروفون ثم اضغط على الروم مرة أخرى")
             return
         }
         activeAudioRoomManager?.release()
+        activeRoomRosterListener?.remove()
         val sessionId = java.util.UUID.randomUUID().toString()
-        val room = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12)); setBackgroundColor(C.bg) }
-        room.addView(txt(roomName, 21f, C.white, true))
-        room.addView(txt("قناة صوتية مباشرة • الحد الأقصى $cap", 12f, C.muted))
-        val status = txt("جاري الانضمام...", 12f, C.blue, true)
+        val room = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(8))
+            setBackgroundColor(C.bg)
+        }
+        val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        top.addView(txt(roomName, 19f, C.white, true), LinearLayout.LayoutParams(0, dp(42), 1f))
+        top.addView(topIcon("✕") {
+            activeAudioRoomManager?.release(); activeAudioRoomManager = null
+            activeRoomRosterListener?.remove(); activeRoomRosterListener = null
+            activeAudioRoomId = null
+            db.collection(StudyRoomProtocol.ROOMS).document(roomId).collection(StudyRoomProtocol.PARTICIPANTS)
+                .document(user.uid).update(mapOf("state" to StudyRoomProtocol.STATE_LEFT, "micEnabled" to false,
+                    "speaking" to false, "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+            voiceRoomsScreen()
+        })
+        room.addView(top)
+        room.addView(txt("DOOSHAT VOICE  •  الحد الأقصى $cap", 11f, C.muted))
+        val status = txt("جاري الانضمام…", 11f, C.blue, true)
         activeAudioRoomStatus = status
         room.addView(status)
-        val members = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), dp(12), dp(10), dp(12)); background = shape(C.panel, 0xFFD6E8F5.toInt(), 1) }
-        room.addView(txt("المشاركون", 15f, C.white, true))
-        room.addView(members)
-        val controls = LinearLayout(this).apply { gravity = Gravity.CENTER; setPadding(0, dp(14), 0, 0) }
-        val mic = action("🎙 مكتوم") {} as TextView
-        val speaker = action("🔊 السماعة") {} as TextView
-        controls.addView(mic, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(6) })
-        controls.addView(speaker, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(6) })
-        room.addView(controls)
-        room.addView(action("مغادرة الغرفة") {
-            activeAudioRoomManager?.release(); activeAudioRoomManager = null; activeAudioRoomId = null
+        val grid = android.widget.GridLayout(this).apply { columnCount = 2; useDefaultMargins = false }
+        val gridScroll = ScrollView(this).apply { addView(grid); isFillViewport = true }
+        room.addView(gridScroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(10); bottomMargin = dp(8) })
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+            setPadding(dp(4), dp(8), dp(4), dp(8))
+            background = shape(C.panel, 0xFF35546B.toInt(), 1)
+        }
+        fun control(label: String, onClick: (TextView) -> Unit): TextView {
+            val v = TextView(this).apply {
+                text = label; gravity = Gravity.CENTER; textSize = 11f
+                setTextColor(C.white); typeface = Typeface.DEFAULT_BOLD
+                background = shape(0xFF24394A.toInt(), 0xFF45647A.toInt(), 1)
+                isClickable = true; isFocusable = true
+                setPadding(dp(3), dp(8), dp(3), dp(8))
+            }
+            v.setOnClickListener { onClick(v) }
+            controls.addView(v, LinearLayout.LayoutParams(0, dp(54), 1f).apply { marginStart = dp(2); marginEnd = dp(2) })
+            return v
+        }
+        val mic = control("🎙\nمكتوم") {}
+        val speaker = control("🔊\nالسماعة") {}
+        val camera = control("📹\nفيديو") { toast("تشغيل كاميرا الفيديو غير مفعّل في إصدار الغرف الحالي") }
+        val screen = control("▣\nالشاشة") { toast("مشاركة الشاشة غير مفعّلة في إصدار الغرف الحالي") }
+        val leave = control("✕\nخروج") {
+            activeAudioRoomManager?.release(); activeAudioRoomManager = null
+            activeRoomRosterListener?.remove(); activeRoomRosterListener = null
+            activeAudioRoomId = null
             db.collection(StudyRoomProtocol.ROOMS).document(roomId).collection(StudyRoomProtocol.PARTICIPANTS)
-                .document(user.uid).update(mapOf("state" to StudyRoomProtocol.STATE_LEFT,
-                    "micEnabled" to false, "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+                .document(user.uid).update(mapOf("state" to StudyRoomProtocol.STATE_LEFT, "micEnabled" to false,
+                    "speaking" to false, "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
             voiceRoomsScreen()
-        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(12) })
+        }
+        room.addView(controls, LinearLayout.LayoutParams(-1, -2))
         host.removeAllViews(); host.addView(room)
         val participant = hashMapOf<String, Any>(
             "uid" to user.uid, "sessionId" to sessionId, "platform" to StudyRoomProtocol.PLATFORM_ANDROID,
-            "displayName" to (user.displayName ?: "عضو DOOSHAT"), "photoUrl" to (user.photoUrl?.toString() ?: ""),
+            "displayName" to (user.displayName ?: user.email?.substringBefore("@") ?: "عضو DOOSHAT"),
+            "photoUrl" to (user.photoUrl?.toString() ?: ""),
             "micEnabled" to false, "cameraEnabled" to false, "screenSharing" to false, "speaking" to false,
             "pingMs" to 0, "joinedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
             "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(), "state" to StudyRoomProtocol.STATE_JOINING
@@ -5057,31 +5107,56 @@ class MainActivity : Activity() {
                 }
                 activeAudioRoomManager = manager
                 manager.start()
-                db.collection(StudyRoomProtocol.ROOMS).document(roomId).collection(StudyRoomProtocol.PARTICIPANTS)
-                    .addSnapshotListener(this) { snap, _ ->
-                        members.removeAllViews()
+                activeRoomRosterListener = db.collection(StudyRoomProtocol.ROOMS).document(roomId)
+                    .collection(StudyRoomProtocol.PARTICIPANTS).addSnapshotListener(this) { snap, error ->
+                        if (error != null) { status.text = "تعذر تحديث المشاركين: ${error.localizedMessage}"; return@addSnapshotListener }
+                        grid.removeAllViews()
                         snap?.documents?.filter { it.getString("state") != StudyRoomProtocol.STATE_LEFT }?.forEach { doc ->
-                            val memberName = doc.getString("displayName") ?: "عضو"
-                            members.addView(txt("●  $memberName" + if (doc.getBoolean("micEnabled") == true) "  • يتحدث" else "  • مكتوم", 13f, C.white))
+                            val memberName = doc.getString("displayName") ?: "عضو DOOSHAT"
+                            val speaking = doc.getBoolean("speaking") == true
+                            val micOn = doc.getBoolean("micEnabled") == true
+                            val tile = LinearLayout(this).apply {
+                                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                                setPadding(dp(7), dp(10), dp(7), dp(10))
+                                background = shape(C.panel, if (speaking) 0xFF24C66A.toInt() else 0xFF38566B.toInt(), if (speaking) 3 else 1)
+                            }
+                            val avatarFrame = FrameLayout(this).apply {
+                                background = GradientDrawable().apply {
+                                    shape = GradientDrawable.OVAL
+                                    setColor(if (speaking) 0xFF174F37.toInt() else 0xFF24445A.toInt())
+                                    setStroke(dp(if (speaking) 4 else 1), if (speaking) 0xFF31D878.toInt() else 0xFF5A91B3.toInt())
+                                }
+                            }
+                            val avatar = TextView(this).apply {
+                                text = memberName.take(1).uppercase(); gravity = Gravity.CENTER
+                                textSize = 25f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
+                            }
+                            avatarFrame.addView(avatar, FrameLayout.LayoutParams(-1, -1))
+                            tile.addView(avatarFrame, LinearLayout.LayoutParams(dp(76), dp(76)))
+                            tile.addView(txt(memberName, 12f, C.white, true).apply { gravity = Gravity.CENTER; maxLines = 1 })
+                            tile.addView(txt(if (micOn) "الميكروفون مفتوح" else "مكتوم", 10f, C.muted).apply { gravity = Gravity.CENTER })
+                            val lp = android.widget.GridLayout.LayoutParams().apply {
+                                width = 0; height = dp(142); columnSpec = android.widget.GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                                setMargins(dp(4), dp(4), dp(4), dp(4))
+                            }
+                            grid.addView(tile, lp)
                         }
                     }
                 var muted = true
                 mic.setOnClickListener {
                     muted = !muted; manager.setMuted(muted)
-                    mic.text = if (muted) "🎙 مكتوم" else "🎙 الميكروفون مفتوح"
+                    mic.text = if (muted) "🎙\nمكتوم" else "🎙\nمفتوح"
                     db.collection(StudyRoomProtocol.ROOMS).document(roomId).collection(StudyRoomProtocol.PARTICIPANTS)
                         .document(user.uid).update(mapOf("micEnabled" to !muted, "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
                 }
                 var speakerOn = true
                 speaker.setOnClickListener {
                     speakerOn = !speakerOn; manager.setSpeakerEnabled(speakerOn)
-                    speaker.text = if (speakerOn) "🔊 السماعة" else "🔈 سماعة الهاتف"
+                    speaker.text = if (speakerOn) "🔊\nالسماعة" else "🔈\nالهاتف"
                 }
                 db.collection(StudyRoomProtocol.ROOMS).document(roomId).collection(StudyRoomProtocol.PARTICIPANTS)
                     .document(user.uid).update(mapOf("state" to StudyRoomProtocol.STATE_CONNECTED, "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
-            }.addOnFailureListener { error ->
-                status.text = "تعذر دخول الغرفة: ${error.localizedMessage}"
-            }
+            }.addOnFailureListener { error -> status.text = "تعذر دخول الروم: ${error.localizedMessage}" }
     }
 
     private fun createGroupScreen(currentUid: String) {
