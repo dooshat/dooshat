@@ -1,5 +1,5 @@
 import {
-  collection, doc, getDocs, query, where, limit, onSnapshot,
+  collection, doc, getDoc, getDocs, query, where, limit, onSnapshot,
   addDoc, setDoc, updateDoc, runTransaction, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import {
@@ -241,13 +241,18 @@ export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) 
     // Create the shared default rooms directly. A transaction first reads a
     // missing document, which Firestore rules correctly reject for non-members.
     await Promise.all(defaults.map(async([id,name,capacity])=>{
+      const ref=doc(db,STUDY_ROOMS,id);
       try{
-        await setDoc(doc(db,STUDY_ROOMS,id),{name,visibility:ROOM_VISIBILITY.PUBLIC,status:ROOM_STATUS.OPEN,
-          maxParticipants:capacity,startMuted:true,updatedAt:serverTimestamp()},{merge:true});
-      }catch(error){
-        // Existing shared defaults are intentionally immutable to ordinary users.
-        if(error?.code!=="permission-denied"&&error?.code!=="already-exists")console.warn("Default room seed",id,error);
-      }
+        const existing=await getDoc(ref);
+        if(existing.exists()){
+          await setDoc(ref,{name,visibility:ROOM_VISIBILITY.PUBLIC,status:ROOM_STATUS.OPEN,
+            maxParticipants:capacity,startMuted:true,updatedAt:serverTimestamp()},{merge:true});
+        }else{
+          await setDoc(ref,{schemaVersion:1,ownerUid:uid,name,visibility:ROOM_VISIBILITY.PUBLIC,
+            status:ROOM_STATUS.OPEN,invitedUids:[uid],maxParticipants:capacity,startMuted:true,
+            inviteCode:"",createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+        }
+      }catch(error){console.warn("Default room initialization",id,error);}
     }));
   }
 
