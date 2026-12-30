@@ -1,6 +1,6 @@
 import {
   collection, doc, getDocs, query, where, limit, onSnapshot,
-  addDoc, setDoc, updateDoc, serverTimestamp
+  addDoc, setDoc, updateDoc, runTransaction, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import {
   createRoomSessionId, peerPairId, STUDY_ROOMS, PARTICIPANTS, PEERS,
@@ -18,6 +18,8 @@ export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) 
     const old=active; active=null;
     if(!old)return;
     if(old.heartbeat)clearInterval(old.heartbeat);
+    if(old.speakingTimer)clearInterval(old.speakingTimer);
+    try{await old.meterContext?.close();}catch{}
     old.stops.forEach(stop=>{try{stop();}catch{}});
     old.peers.forEach(p=>{try{p.pc.close();}catch{};p.audio?.remove();});
     old.localStream?.getTracks().forEach(t=>t.stop());
@@ -144,8 +146,13 @@ export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) 
     try{await setDoc(ref,session);}catch(e){localStream.getTracks().forEach(t=>t.stop());throw e;}
     const status=el("p",startMuted?"تم دخول الغرفة — الميكروفون مكتوم.":"تم دخول الغرفة — الميكروفون مفتوح.");
     status.className="room-live-status";
-    const roster=el("section");roster.className="panel room-roster";
+    const roster=el("section");roster.className="room-roster";
     const audioBox=el("div");audioBox.className="room-audio-box";
+    const meterContext=window.AudioContext?new AudioContext():null;
+    const meter=meterContext?meterContext.createAnalyser():null;
+    let meterSource=null,speakingTimer=null,lastSpeaking=false,lastSpeakingWrite=0;
+    if(meter&&meterContext){meter.fftSize=512;meterSource=meterContext.createMediaStreamSource(localStream);meterSource.connect(meter);}
+    const meterData=meter?new Uint8Array(meter.fftSize):null;
     const controls=el("div");controls.className="room-controls";
     let micOn=!startMuted,speakerMuted=false;
     const mic=btn(micOn?"◉  كتم الميكروفون":"◉  فتح الميكروفون",async()=>{
@@ -168,17 +175,34 @@ export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) 
     controls.append(mic,speaker,leave);
     root.className="room-live-view";
     root.replaceChildren(el("h2",roomData.name||"غرفة DOOSHAT"),status,roster,audioBox,controls);
-    active={uid:u.uid,roomId,sessionId,localStream,peers:new Map(),stops:[],heartbeat:null,status,audioBox,speakerMuted:false};
+    active={uid:u.uid,roomId,sessionId,localStream,peers:new Map(),stops:[],heartbeat:null,status,audioBox,speakerMuted:false,meterContext,speakingTimer};
+    if(meter&&meterData){speakingTimer=setInterval(()=>{
+      if(!active||active.roomId!==roomId||micOn===false)return;
+      meter.getByteTimeDomainData(meterData);
+      let sum=0;for(const n of meterData){const v=(n-128)/128;sum+=v*v;}
+      const level=Math.sqrt(sum/meterData.length);
+      const speaking=level>0.035;
+      const now=Date.now();
+      if(speaking!==lastSpeaking&&now-lastSpeakingWrite>650){
+        lastSpeaking=speaking;lastSpeakingWrite=now;
+        updateDoc(ref,{speaking,lastSeenAt:serverTimestamp()}).catch(()=>{});
+      }
+    },220);}
     const stopRoster=onSnapshot(collection(db,STUDY_ROOMS,roomId,PARTICIPANTS),snap=>{
       if(!active||active.roomId!==roomId)return;
       const members=snap.docs.map(d=>d.data()).filter(v=>v.state!=="left");
       roster.replaceChildren(el("h3","المشاركون · "+members.length));
+      const grid=el("div");grid.className="room-member-grid";
       members.forEach(v=>{
-        const row=el("div");row.className="room-member";
-        const name=el("span",v.displayName||"عضو DOOSHAT");
-        const badge=el("small",(v.platform==="android"?"أندرويد":"الويب")+" · "+(v.micEnabled?"الميكروفون مفتوح":"مكتوم"));
-        row.append(name,badge);roster.append(row);
+        const tile=el("article");tile.className="room-member-tile"+(v.speaking?" is-speaking":"");
+        const avatar=el("div");avatar.className="room-member-avatar";
+        if(v.photoUrl){const img=el("img");img.src=v.photoUrl;img.alt="";img.referrerPolicy="no-referrer";avatar.append(img);}
+        else avatar.append(el("span",(v.displayName||"D").trim().slice(0,1).toUpperCase()));
+        const name=el("b",v.displayName||"عضو DOOSHAT");
+        const badge=el("small",v.micEnabled?"الميكروفون مفتوح":"الميكروفون مكتوم");
+        tile.append(avatar,name,badge);grid.append(tile);
       });
+      roster.append(grid);
       const remotes=members.filter(v=>v.uid!==u.uid&&v.sessionId);
       const live=new Map(remotes.map(v=>[v.uid,v.sessionId]));
       [...active.peers.keys()].filter(id=>!live.has(id)||active.peers.get(id).sessionId!==live.get(id)).forEach(id=>{
@@ -196,10 +220,10 @@ export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) 
     const clean=name.trim();if(clean.length<3||clean.length>60)throw Error("اسم الغرفة يجب أن يكون من 3 إلى 60 حرفًا.");
     const ref=await addDoc(collection(db,STUDY_ROOMS),{
       schemaVersion:1,ownerUid:u.uid,name:clean,visibility,status:ROOM_STATUS.OPEN,
-      invitedUids:[u.uid],
+      invitedUids:[u.uid],startMuted:startMuted!==false,
       maxParticipants:capacity,inviteCode:"",createdAt:serverTimestamp(),updatedAt:serverTimestamp()
     });
-    await join(ref.id,{name:clean,startMuted:true},root);
+    await join(ref.id,{name:clean,startMuted:startMuted!==false},root);
   }
 
   async function ensureDefaultRooms(uid){
@@ -211,13 +235,13 @@ export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) 
     await Promise.all(defaults.map(async([id,name,capacity])=>{
       const ref=doc(db,STUDY_ROOMS,id);
       try{
-        await setDoc(ref,{schemaVersion:1,ownerUid:uid,name,visibility:ROOM_VISIBILITY.PUBLIC,
-          status:ROOM_STATUS.OPEN,invitedUids:[uid],maxParticipants:capacity,inviteCode:"",
-          createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
-      }catch(error){
-        // A default room already created by another member is expected; never overwrite it.
-        if(error?.code!=="permission-denied"&&error?.code!=="already-exists")console.warn("Default room seed",id,error);
-      }
+        await runTransaction(db,async tx=>{
+          const snap=await tx.get(ref);
+          if(!snap.exists())tx.set(ref,{schemaVersion:1,ownerUid:uid,name,visibility:ROOM_VISIBILITY.PUBLIC,
+            status:ROOM_STATUS.OPEN,invitedUids:[uid],maxParticipants:capacity,startMuted:true,inviteCode:"",
+            createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+        });
+      }catch(error){console.warn("Default room seed",id,error);}
     }));
   }
 
