@@ -2817,6 +2817,12 @@ class MainActivity : Activity() {
             clipChildren = false
             clipToPadding = false
         }
+        val roomShortcutRow = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL or Gravity.END
+            setPadding(dp(8), dp(2), dp(10), dp(2))
+            addView(activeRoomBanner())
+        }
+        shell.addView(roomShortcutRow, LinearLayout.LayoutParams(-1, dp(38)))
         shell.addView(screen, LinearLayout.LayoutParams(-1, 0, 1f))
         if (index != 5) shell.addView(bottomBar(index), LinearLayout.LayoutParams(-1, dp(57)))
         lateinit var drawer: View
@@ -2898,6 +2904,7 @@ class MainActivity : Activity() {
         top.addView(topIcon("☰") { root.performDrawerSwipe(true) }, LinearLayout.LayoutParams(dp(42), dp(44)))
         top.addView(txt("DOOSHAT", 27f, if (C.darkMode) C.blue else 0xFF1877F2.toInt(), true).apply { letterSpacing = -0.035f },
             LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(4) })
+        top.addView(activeRoomBanner(), LinearLayout.LayoutParams(-2, dp(38)).apply { marginEnd = dp(3) })
         top.addView(topIcon("+") { createPostScreen() }, LinearLayout.LayoutParams(dp(42), dp(44)))
         top.addView(topIcon("⌕") { friendsScreen() }, LinearLayout.LayoutParams(dp(42), dp(44)))
         top.addView(topIcon("♧") { notificationsScreen() }, LinearLayout.LayoutParams(dp(42), dp(44)))
@@ -4887,6 +4894,48 @@ class MainActivity : Activity() {
     private var activeRoomTimerRunnable: Runnable? = null
     private var activeRoomRosterListener: com.google.firebase.firestore.ListenerRegistration? = null
     private var activeRoomSpeakingRunnable: Runnable? = null
+    private var activeRoomParticipantCount: Int = 0
+    private val activeRoomBannerViews = mutableListOf<View>()
+    private val activeRoomBannerCountViews = mutableListOf<TextView>()
+
+    private fun updateActiveRoomBanners() {
+        val visible = activeAudioRoomId != null
+        activeRoomBannerViews.forEach { it.visibility = if (visible) View.VISIBLE else View.GONE }
+        activeRoomBannerCountViews.forEach { it.text = activeRoomParticipantCount.toString() }
+    }
+
+    private fun activeRoomBanner(): View {
+        val banner = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(3), dp(9), dp(3))
+            background = shape(C.panel, 0xFF39FF14.toInt(), 1)
+            isClickable = true
+            isFocusable = true
+            visibility = if (activeAudioRoomId != null) View.VISIBLE else View.GONE
+        }
+        val bell = FrameLayout(this)
+        bell.addView(iconImage("ic_bell", 23, if (C.darkMode) Color.WHITE else 0xFF172B42.toInt()),
+            FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER))
+        val dot = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(0xFF39FF14.toInt())
+                setStroke(dp(1), if (C.darkMode) 0xFF17212B.toInt() else Color.WHITE)
+            }
+        }
+        bell.addView(dot, FrameLayout.LayoutParams(dp(9), dp(9), Gravity.TOP or Gravity.END))
+        banner.addView(bell, LinearLayout.LayoutParams(dp(30), dp(30)))
+        val count = txt(activeRoomParticipantCount.toString(), 13f, C.white, true).apply {
+            gravity = Gravity.CENTER
+            minWidth = dp(18)
+        }
+        activeRoomBannerCountViews.add(count)
+        banner.addView(count, LinearLayout.LayoutParams(-2, dp(28)).apply { marginStart = dp(3) })
+        activeRoomBannerViews.add(banner)
+        banner.setOnClickListener { if (activeAudioRoomId != null) openMainPage(3) }
+        return banner
+    }
 
     private fun voiceRoomsScreen() {
         if (auth.currentUser == null) { loginScreen(); return }
@@ -5172,16 +5221,9 @@ class MainActivity : Activity() {
         }
         room.addView(timer, LinearLayout.LayoutParams(-1, dp(34)).apply { topMargin = dp(5) })
         activeRoomTimer = timer
-        activeRoomStartedAt = android.os.SystemClock.elapsedRealtime()
+        timer.text = "00:00:00"
         activeRoomTimerRunnable?.let { handler.removeCallbacks(it) }
-        activeRoomTimerRunnable = object : Runnable {
-            override fun run() {
-                if (activeAudioRoomId != roomId) return
-                val seconds = ((android.os.SystemClock.elapsedRealtime() - activeRoomStartedAt) / 1000L).coerceAtLeast(0L)
-                timer.text = String.format(java.util.Locale.US, "%02d:%02d:%02d", seconds / 3600, (seconds / 60) % 60, seconds % 60)
-                handler.postDelayed(this, 1000L)
-            }
-        }.also { handler.post(it) }
+        activeRoomTimerRunnable = null
         val inviteRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -5258,7 +5300,10 @@ class MainActivity : Activity() {
         val leave = control("خروج", "ic_room_exit") {
             activeAudioRoomManager?.release(); activeAudioRoomManager = null
             activeRoomRosterListener?.remove(); activeRoomRosterListener = null
+            activeRoomTimerRunnable?.let { handler.removeCallbacks(it) }; activeRoomTimerRunnable = null
             activeAudioRoomId = null
+            activeRoomParticipantCount = 0
+            updateActiveRoomBanners()
             db.collection(StudyRoomProtocol.ROOMS).document(roomId).collection(StudyRoomProtocol.PARTICIPANTS)
                 .document(user.uid).update(mapOf("state" to StudyRoomProtocol.STATE_LEFT, "micEnabled" to false,
                     "speaking" to false, "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
@@ -5280,6 +5325,17 @@ class MainActivity : Activity() {
         fun createFreshParticipant() {
             participantRef.set(participant).addOnSuccessListener {
                 activeAudioRoomId = roomId
+                activeRoomStartedAt = android.os.SystemClock.elapsedRealtime()
+                activeRoomTimerRunnable?.let { handler.removeCallbacks(it) }
+                activeRoomTimerRunnable = object : Runnable {
+                    override fun run() {
+                        if (activeAudioRoomId != roomId) return
+                        val seconds = ((android.os.SystemClock.elapsedRealtime() - activeRoomStartedAt) / 1000L).coerceAtLeast(0L)
+                        activeRoomTimer?.text = String.format(java.util.Locale.US, "%02d:%02d:%02d", seconds / 3600, (seconds / 60) % 60, seconds % 60)
+                        handler.postDelayed(this, 1000L)
+                    }
+                }.also { handler.post(it) }
+                updateActiveRoomBanners()
                 val manager = AudioRoomManager(this, db, roomId, sessionId, user.uid, { message ->
                     runOnUiThread { activeAudioRoomStatus?.text = message }
                 }, { speakingNow ->
@@ -5292,21 +5348,26 @@ class MainActivity : Activity() {
                     .collection(StudyRoomProtocol.PARTICIPANTS).addSnapshotListener(this) { snap, error ->
                         if (error != null) { status.text = "تعذر تحديث المشاركين: ${error.localizedMessage}"; return@addSnapshotListener }
                         grid.removeAllViews()
-                        snap?.documents?.filter { it.getString("state") != StudyRoomProtocol.STATE_LEFT }?.forEach { doc ->
+                        val activeMembers = snap?.documents.orEmpty()
+                            .filter { it.getString("state") != StudyRoomProtocol.STATE_LEFT }
+                        activeRoomParticipantCount = activeMembers.size
+                        updateActiveRoomBanners()
+                        activeMembers.forEach { doc ->
                             val memberName = doc.getString("displayName") ?: "عضو DOOSHAT"
                             val speaking = doc.getBoolean("speaking") == true
                             val micOn = doc.getBoolean("micEnabled") == true
                             val tile = LinearLayout(this).apply {
                                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
                                 setPadding(dp(7), dp(10), dp(7), dp(10))
-                                background = shape(C.panel, if (speaking) 0xFF24C66A.toInt() else 0xFF38566B.toInt(), if (speaking) 3 else 1)
+                                background = shape(C.panel, if (speaking) 0xFF39FF14.toInt() else 0xFF38566B.toInt(), if (speaking) 3 else 1)
+                                elevation = if (speaking) dp(7).toFloat() else 0f
                             }
                             val avatarFrame = FrameLayout(this).apply {
                                 clipToOutline = true
                                 background = GradientDrawable().apply {
                                     shape = GradientDrawable.OVAL
                                     setColor(if (speaking) 0xFF174F37.toInt() else 0xFF24445A.toInt())
-                                    setStroke(dp(if (speaking) 4 else 1), if (speaking) 0xFF31D878.toInt() else 0xFF5A91B3.toInt())
+                                    setStroke(dp(if (speaking) 4 else 1), if (speaking) 0xFF39FF14.toInt() else 0xFF5A91B3.toInt())
                                 }
                             }
                             val avatar = TextView(this).apply {
