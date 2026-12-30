@@ -41,7 +41,7 @@ function button(label,fn){const b=node("button",label);b.onclick=async()=>{if(b.
 function friendlyError(e){
  const code=e?.code||"";
  const raw=String(e?.message||e||"");
- if(raw && /[\\u0600-\\u06FF]/.test(raw))return raw;
+ if(raw && /[\u0600-\u06FF]/.test(raw))return raw;
  if(code.includes("permission-denied"))return "مش مسموح بتنفيذ العملية دي بالحساب الحالي. راجع صلاحيات الحساب وحاول تاني.";
  if(code.includes("unauthenticated")||code.includes("auth/"))return "انتهت جلسة تسجيل الدخول. سجّل الدخول مرة تانية.";
  if(code.includes("unavailable")||code.includes("network")||code.includes("timeout"))return "الاتصال بالإنترنت غير مستقر. افحص الشبكة وحاول تاني.";
