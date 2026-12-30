@@ -16,11 +16,13 @@ internal class AudioRoomManager(
     private val uid: String,
     private val onStatus: (String) -> Unit,
     private val onSpeaking: (Boolean) -> Unit = {},
-    private val onPing: (Int?) -> Unit = {}
+    private val onPing: (Int?) -> Unit = {},
+    private val onConnectionChanged: (Boolean) -> Unit = {}
 ) {
     private val app = context.applicationContext
     private val audio = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val peers = linkedMapOf<String, PeerState>()
+    private val connectedPeers = mutableSetOf<String>()
     private var rosterListener: ListenerRegistration? = null
     private var localTrack: AudioTrack? = null
     private var source: AudioSource? = null
@@ -377,8 +379,12 @@ internal class AudioRoomManager(
         override fun onIceCandidate(candidate: IceCandidate?) = writeLocalCandidate(remote, candidate)
         override fun onSignalingChange(state: PeerConnection.SignalingState?) {}
         override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {
-            if (state == PeerConnection.IceConnectionState.FAILED) onStatus("تعذر الاتصال بأحد المشاركين؛ قد تحتاج الشبكة إلى TURN")
-            else if (state == PeerConnection.IceConnectionState.CONNECTED || state == PeerConnection.IceConnectionState.COMPLETED) onStatus("اتصال صوتي نشط")
+            val connected = state == PeerConnection.IceConnectionState.CONNECTED ||
+                state == PeerConnection.IceConnectionState.COMPLETED
+            if (connected) connectedPeers.add(remote) else connectedPeers.remove(remote)
+            onConnectionChanged(connectedPeers.isNotEmpty())
+            if (connected) onStatus("اتصال صوتي نشط مع مشارك")
+            else if (state == PeerConnection.IceConnectionState.FAILED) onStatus("تعذر الاتصال بأحد المشاركين؛ راجع الشبكة أو بيانات TURN")
             else if (state == PeerConnection.IceConnectionState.DISCONNECTED) onStatus("الاتصال ضعيف، بنحاول نرجعه")
         }
         override fun onIceConnectionReceivingChange(receiving: Boolean) {}
@@ -411,6 +417,8 @@ internal class AudioRoomManager(
 
     private fun removePeer(remote: String) {
         peers.remove(remote)?.let { p ->
+            connectedPeers.remove(remote)
+            onConnectionChanged(connectedPeers.isNotEmpty())
             p.docListener?.remove(); p.candidateListener?.remove()
             try { p.pc.close(); p.pc.dispose() } catch (_: Exception) {}
         }
@@ -425,6 +433,8 @@ internal class AudioRoomManager(
         onPing(null)
         rosterListener?.remove(); rosterListener = null
         peers.keys.toList().forEach { removePeer(it) }
+        connectedPeers.clear()
+        onConnectionChanged(false)
         try { localTrack?.dispose(); source?.dispose(); factory?.dispose() } catch (_: Exception) {}
         localTrack = null; source = null; factory = null
         audio.mode = AudioManager.MODE_NORMAL
