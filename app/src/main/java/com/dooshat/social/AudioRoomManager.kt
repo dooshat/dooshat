@@ -36,10 +36,10 @@ internal class AudioRoomManager(
             peers.values.toList().forEach { peer ->
                 peer.pc.getStats { report ->
                     if (released || muted) return@getStats
-                    val level = report.stats.values
+                    val level = report.statsMap.values
                         .filter { it.type == "media-source" && it.members["kind"] == "audio" }
-                        .mapNotNull { it.members["audioLevel"] as? Number }
-                        .maxOrNull()?.toDouble() ?: 0.0
+                        .mapNotNull { (it.members["audioLevel"] as? Number)?.toDouble() }
+                        .maxOfOrNull { it } ?: 0.0
                     if (level > 0.035 && !lastSpeaking) {
                         lastSpeaking = true
                         speakingHandler.post { if (!released) onSpeaking(true) }
