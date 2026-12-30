@@ -1026,16 +1026,19 @@ service cloud.firestore {
 
       // One deterministic WebRTC peer document for each pair of room sessions.
       match /peers/{pairId} {
+        function peerData() {
+          return get(/databases/$(database)/documents/studyRooms/$(roomId)/peers/$(pairId)).data;
+        }
         function offerUid() {
-          return get(/databases/$(database)/documents/studyRooms/$(roomId)/participants/$(resource.data.offerSessionId)).data.uid;
+          return get(/databases/$(database)/documents/studyRooms/$(roomId)/participants/$(peerData().offerSessionId)).data.uid;
         }
         function answerUid() {
-          return get(/databases/$(database)/documents/studyRooms/$(roomId)/participants/$(resource.data.answerSessionId)).data.uid;
+          return get(/databases/$(database)/documents/studyRooms/$(roomId)/participants/$(peerData().answerSessionId)).data.uid;
         }
         function canReadPeer() {
           return isActiveMember()
-            && exists(/databases/$(database)/documents/studyRooms/$(roomId)/participants/$(resource.data.offerSessionId))
-            && exists(/databases/$(database)/documents/studyRooms/$(roomId)/participants/$(resource.data.answerSessionId))
+            && exists(/databases/$(database)/documents/studyRooms/$(roomId)/participants/$(peerData().offerSessionId))
+            && exists(/databases/$(database)/documents/studyRooms/$(roomId)/participants/$(peerData().answerSessionId))
             && request.auth.uid in [offerUid(), answerUid()];
         }
         allow get, list: if canReadPeer();
@@ -1071,7 +1074,7 @@ service cloud.firestore {
           allow read: if canReadPeer();
           allow create: if canReadPeer()
             && request.resource.data.keys().hasOnly(['uid','sessionId','candidate','sdpMid','sdpMLineIndex'])
-            && request.resource.data.sessionId == resource.data.offerSessionId
+            && request.resource.data.sessionId == peerData().offerSessionId
             && request.resource.data.uid == offerUid()
             && request.auth.uid == offerUid()
             && request.resource.data.candidate is string
@@ -1085,7 +1088,7 @@ service cloud.firestore {
           allow read: if canReadPeer();
           allow create: if canReadPeer()
             && request.resource.data.keys().hasOnly(['uid','sessionId','candidate','sdpMid','sdpMLineIndex'])
-            && request.resource.data.sessionId == resource.data.answerSessionId
+            && request.resource.data.sessionId == peerData().answerSessionId
             && request.resource.data.uid == answerUid()
             && request.auth.uid == answerUid()
             && request.resource.data.candidate is string
