@@ -505,3 +505,21 @@ body>header{display:block;height:auto;min-height:68px;padding:7px clamp(10px,2vw
 }
 
 .header-actions[hidden]{display:none!important}
+
+/* Room roster avatars, live speaking ring, and a bottom-anchored control dock. */
+.room-live-view{height:calc(100dvh - 82px);min-height:420px;display:flex;flex-direction:column}
+.room-live-view .room-roster{flex:1;min-height:180px;overflow:auto}
+.room-live-view .room-controls{margin-top:auto;position:sticky;bottom:0}
+.room-member-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:12px;padding:8px}
+.room-member-tile{display:flex;align-items:center;flex-direction:column;gap:6px;min-width:0;padding:12px 8px;border:1px solid var(--line);border-radius:18px;background:var(--paper);text-align:center}
+.room-member-avatar{width:76px;height:76px;display:grid;place-items:center;border-radius:50%;overflow:hidden;background:var(--bg);border:3px solid var(--line);color:var(--ink);font-size:26px;font-weight:800;transition:box-shadow .15s,border-color .15s}
+.room-member-avatar img{width:100%;height:100%;object-fit:cover}
+.room-member-tile.is-speaking .room-member-avatar{border-color:#20c878;box-shadow:0 0 0 5px #20c87835,0 0 22px #20c87880}
+.room-member-tile b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.room-member-tile small{font-size:11px;color:var(--muted)}
+.room-card{min-height:58px;padding:7px 10px}
+.room-card-info{display:flex;flex-direction:column;gap:2px}
+.room-card-info b{color:var(--ink);font-size:14px}
+.room-card-info p{color:var(--muted);font-size:11px}
+.room-card button{padding:6px 10px}
+@media(max-width:600px){.room-live-view{height:calc(100dvh - 72px)}.room-member-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
