@@ -4881,16 +4881,16 @@ class MainActivity : Activity() {
     private var activeAudioRoomId: String? = null
     // One shared lifecycle owner for the currently open audio room.
     private var activeAudioRoomStatus: TextView? = null
+    private var activeAudioRoomView: View? = null
+    private var activeRoomTimer: TextView? = null
+    private var activeRoomStartedAt: Long = 0L
+    private var activeRoomTimerRunnable: Runnable? = null
     private var activeRoomRosterListener: com.google.firebase.firestore.ListenerRegistration? = null
     private var activeRoomSpeakingRunnable: Runnable? = null
 
     private fun voiceRoomsScreen() {
         if (auth.currentUser == null) { loginScreen(); return }
-        activeAudioRoomManager?.release()
-        activeAudioRoomManager = null
-        activeAudioRoomId = null
-        activeRoomRosterListener?.remove()
-        activeRoomRosterListener = null
+        // Keep an active room alive while the user browses other sections.
         val user = auth.currentUser ?: return
         ensureDefaultVoiceRooms(user.uid)
         val root = LinearLayout(this).apply {
@@ -5138,7 +5138,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun enterVoiceRoom(roomId: String, roomName: String, cap: Int, host: LinearLayout, startMuted: Boolean = true) {
+    private fun enterVoiceRoom(roomId: String, roomName: String, cap: Int, host: LinearLayout, startMuted: Boolean = false) {
         val user = auth.currentUser ?: return
         var ownPhotoBitmap: Bitmap? = null
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -5157,12 +5157,7 @@ class MainActivity : Activity() {
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         top.addView(txt(roomName, 19f, C.white, true), LinearLayout.LayoutParams(0, dp(42), 1f))
         top.addView(topIcon("✕") {
-            activeAudioRoomManager?.release(); activeAudioRoomManager = null
-            activeRoomRosterListener?.remove(); activeRoomRosterListener = null
-            activeAudioRoomId = null
-            db.collection(StudyRoomProtocol.ROOMS).document(roomId).collection(StudyRoomProtocol.PARTICIPANTS)
-                .document(user.uid).update(mapOf("state" to StudyRoomProtocol.STATE_LEFT, "micEnabled" to false,
-                    "speaking" to false, "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+            // X hides the full room view only; audio remains connected in the background.
             voiceRoomsScreen()
         })
         room.addView(top)
@@ -5170,6 +5165,23 @@ class MainActivity : Activity() {
         val status = txt("جاري الانضمام…", 11f, C.blue, true)
         activeAudioRoomStatus = status
         room.addView(status)
+        val timer = txt("00:00", 14f, C.white, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            background = shape(C.panel, 0xFF31D878.toInt(), 1)
+        }
+        room.addView(timer, LinearLayout.LayoutParams(-1, dp(34)).apply { topMargin = dp(5) })
+        activeRoomTimer = timer
+        activeRoomStartedAt = android.os.SystemClock.elapsedRealtime()
+        activeRoomTimerRunnable?.let { handler.removeCallbacks(it) }
+        activeRoomTimerRunnable = object : Runnable {
+            override fun run() {
+                if (activeAudioRoomId != roomId) return
+                val seconds = ((android.os.SystemClock.elapsedRealtime() - activeRoomStartedAt) / 1000L).coerceAtLeast(0L)
+                timer.text = String.format(java.util.Locale.US, "%02d:%02d:%02d", seconds / 3600, (seconds / 60) % 60, seconds % 60)
+                handler.postDelayed(this, 1000L)
+            }
+        }.also { handler.post(it) }
         val inviteRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -5254,6 +5266,7 @@ class MainActivity : Activity() {
         }
         room.addView(controls, LinearLayout.LayoutParams(-1, -2))
         host.removeAllViews(); host.addView(room, LinearLayout.LayoutParams(-1, -1))
+        activeAudioRoomView = room
         val participant = hashMapOf<String, Any>(
             "uid" to user.uid, "sessionId" to sessionId, "platform" to StudyRoomProtocol.PLATFORM_ANDROID,
             "displayName" to (user.displayName ?: user.email?.substringBefore("@") ?: "عضو DOOSHAT"),
@@ -5274,6 +5287,7 @@ class MainActivity : Activity() {
                 })
                 activeAudioRoomManager = manager
                 manager.start()
+                manager.setMuted(false)
                 activeRoomRosterListener = db.collection(StudyRoomProtocol.ROOMS).document(roomId)
                     .collection(StudyRoomProtocol.PARTICIPANTS).addSnapshotListener(this) { snap, error ->
                         if (error != null) { status.text = "تعذر تحديث المشاركين: ${error.localizedMessage}"; return@addSnapshotListener }
@@ -5288,6 +5302,7 @@ class MainActivity : Activity() {
                                 background = shape(C.panel, if (speaking) 0xFF24C66A.toInt() else 0xFF38566B.toInt(), if (speaking) 3 else 1)
                             }
                             val avatarFrame = FrameLayout(this).apply {
+                                clipToOutline = true
                                 background = GradientDrawable().apply {
                                     shape = GradientDrawable.OVAL
                                     setColor(if (speaking) 0xFF174F37.toInt() else 0xFF24445A.toInt())
@@ -5302,6 +5317,8 @@ class MainActivity : Activity() {
                             if (doc.id == user.uid && ownPhotoBitmap != null) {
                                 val ownPhoto = ImageView(this).apply {
                                     scaleType = ImageView.ScaleType.CENTER_CROP
+                                    background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.TRANSPARENT) }
+                                    clipToOutline = true
                                     setImageBitmap(ownPhotoBitmap)
                                 }
                                 avatarFrame.addView(ownPhoto, FrameLayout.LayoutParams(-1, -1))
@@ -5311,6 +5328,8 @@ class MainActivity : Activity() {
                             if (photoUrl.isNotBlank()) {
                                 val photo = android.widget.ImageView(this).apply {
                                     scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                                    background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.TRANSPARENT) }
+                                    clipToOutline = true
                                     visibility = View.INVISIBLE
                                 }
                                 avatarFrame.addView(photo, FrameLayout.LayoutParams(-1, -1))
