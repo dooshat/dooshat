@@ -221,7 +221,7 @@ internal class AudioRoomManager(
                     }.toMap()
                 (peers.keys - active.keys).forEach { removePeer(it) }
                 active.forEach { (remoteSession, remoteUid) -> ensurePeer(remoteSession, remoteUid) }
-                if (active.isEmpty()) onStatus("أنت داخل الغرفة — مستني مشارك يدخل علشان يبدأ الاتصال الصوتي")
+                if (active.isEmpty()) onStatus("الميكروفون شغال والمكالمة مفتوحة — في انتظار مشارك ينضم")
             }
     }
 
