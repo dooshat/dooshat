@@ -5432,10 +5432,10 @@ class MainActivity : Activity() {
                 }, { pingMs ->
                     runOnUiThread {
                         if (activeAudioRoomId == roomId) {
-                            pingSpinner.visibility = if (pingMs == null) View.VISIBLE else View.GONE
-                            pingBadge.text = if (pingMs == null) "جاري القياس…" else "▂▄▆█  $pingMs ms"
+                            pingSpinner.visibility = View.GONE
+                            pingBadge.text = if (pingMs == null) "بانتظار اتصال" else "▂▄▆█  $pingMs ms"
                             val tint = when {
-                                pingMs == null -> 0xFF168BFF.toInt()
+                                pingMs == null -> 0xFFB9C0C9.toInt()
                                 pingMs < 80 -> 0xFF31D878.toInt()
                                 pingMs < 160 -> 0xFFFFC247.toInt()
                                 else -> 0xFFFF6262.toInt()
