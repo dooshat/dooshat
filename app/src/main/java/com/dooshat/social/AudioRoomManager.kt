@@ -233,8 +233,14 @@ internal class AudioRoomManager(
         override fun onRemoveStream(stream: MediaStream?) {}
         override fun onDataChannel(channel: DataChannel?) {}
         override fun onRenegotiationNeeded() {}
-        override fun onAddTrack(receiver: RtpReceiver?, streams: Array<out MediaStream>?) {}
-        override fun onTrack(transceiver: RtpTransceiver?) {}
+        override fun onAddTrack(receiver: RtpReceiver?, streams: Array<out MediaStream>?) {
+            (receiver?.track() as? AudioTrack)?.setEnabled(true)
+            onStatus("تم استقبال صوت أحد المشاركين")
+        }
+        override fun onTrack(transceiver: RtpTransceiver?) {
+            (transceiver?.receiver?.track() as? AudioTrack)?.setEnabled(true)
+            onStatus("تم استقبال صوت أحد المشاركين")
+        }
     }
 
     fun setMuted(value: Boolean) { muted = value; localTrack?.setEnabled(!value) }
