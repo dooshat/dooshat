@@ -57,7 +57,7 @@ jobs:
           test -n "$ruleset_name"
           jq -n --arg ruleset "$ruleset_name" --arg name "projects/${PROJECT_ID}/releases/cloud.firestore" '{name:$name,rulesetName:$ruleset}' > /tmp/release.json
           curl --fail-with-body --silent --show-error \
-            -X POST "https://firebaserules.googleapis.com/v1/projects/${PROJECT_ID}/releases" \
+            -X PATCH "https://firebaserules.googleapis.com/v1/projects/${PROJECT_ID}/releases/cloud.firestore?updateMask=rulesetName" \
             -H "Authorization: Bearer ${access_token}" \
             -H "Content-Type: application/json" \
             --data-binary @/tmp/release.json
