@@ -4880,10 +4880,6 @@ class MainActivity : Activity() {
     private var activeAudioRoomManager: AudioRoomManager? = null
     private var activeAudioRoomId: String? = null
     private var activeAudioRoomStatus: TextView? = null
-
-    private var activeAudioRoomManager: AudioRoomManager? = null
-    private var activeAudioRoomId: String? = null
-    private var activeAudioRoomStatus: TextView? = null
     private var activeRoomRosterListener: com.google.firebase.firestore.ListenerRegistration? = null
     private var activeRoomSpeakingRunnable: Runnable? = null
 
