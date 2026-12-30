@@ -430,3 +430,14 @@ html[data-theme="dark"] .header-brand .brand-logo-dark{display:block}
 .room-audio-box{display:none}
 .room-remote-audio{display:none}
 @media(max-width:600px){.room-card-list{grid-template-columns:1fr}.room-controls button{flex:1 1 42%}.room-create-panel{grid-template-columns:1fr}}
+
+/* Voice room grouping and compact cards */
+.room-group{margin:12px 0 18px}
+.room-group-separated{border-top:4px solid var(--line);padding-top:16px;margin-top:20px}
+.room-group>h3{margin:0 0 9px;font-size:1rem;font-weight:800}
+.room-group-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px}
+.room-card{min-height:66px;padding:9px 11px;gap:8px}
+.room-card-info{min-width:0;flex:1}
+.room-card b{font-size:.92rem;margin:0}
+.room-card p{font-size:.78rem;margin:2px 0 0}
+.room-card button{padding:7px 11px;font-size:.84rem;white-space:nowrap}
