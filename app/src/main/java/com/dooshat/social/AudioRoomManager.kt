@@ -181,6 +181,17 @@ internal class AudioRoomManager(
                 PeerObserver("__local_meter__")
             )
             localTrack?.let { meterConnection?.addTrack(it, listOf("dooshat-room-meter-$sessionId")) }
+            // Set a local-only offer so WebRTC starts exposing the microphone source level
+            // before another participant arrives. No SDP or media is sent to Firestore.
+            meterConnection?.createOffer(observer(
+                onCreate = { offer ->
+                    meterConnection?.setLocalDescription(
+                        observer(onSet = {}, onFailure = { android.util.Log.w("DOOSHAT_VAD", it) }),
+                        offer
+                    )
+                },
+                onFailure = { android.util.Log.w("DOOSHAT_VAD", it) }
+            ), MediaConstraints())
             audio.mode = AudioManager.MODE_IN_COMMUNICATION
             audio.isSpeakerphoneOn = speaker
             onStatus("جاري تجهيز اتصال الصوت الآمن…")
