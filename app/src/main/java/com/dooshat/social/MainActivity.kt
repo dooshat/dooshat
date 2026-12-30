@@ -5239,14 +5239,25 @@ class MainActivity : Activity() {
             background = shape(C.panel, 0xFF168BFF.toInt(), 1)
             contentDescription = "زمن استجابة الاتصال"
         }
-        top.addView(pingBadge, LinearLayout.LayoutParams(-2, dp(34)).apply { marginEnd = dp(7) })
+        top.addView(pingBadge, LinearLayout.LayoutParams(-2, dp(34)).apply { marginEnd = dp(5) })
+        val connectionBadge = TextView(this).apply {
+            text = "● غير متصل"
+            textSize = 10f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(0xFFFF7777.toInt())
+            setPadding(dp(8), dp(7), dp(8), dp(7))
+            background = shape(C.panel, 0xFFFF7777.toInt(), 1)
+            contentDescription = "الحالة الفعلية لاتصال الصوت"
+        }
+        top.addView(connectionBadge, LinearLayout.LayoutParams(-2, dp(34)).apply { marginEnd = dp(5) })
         top.addView(topIcon("✕") {
             // X hides the full room view only; audio remains connected in the background.
             voiceRoomsScreen()
         })
         room.addView(top)
         room.addView(txt(if (roomName == "Everyone") "DOOSHAT VOICE • مفتوحة للجميع" else "DOOSHAT VOICE • الحد الأقصى $cap", 11f, C.muted))
-        val status = txt("جاري الانضمام…", 11f, C.blue, true)
+        val status = txt("🟡 جاري دخول الروم…", 11f, 0xFFFFC247.toInt(), true)
         activeAudioRoomStatus = status
         room.addView(status)
         val timer = txt("00:00", 14f, C.white, true).apply {
@@ -5360,6 +5371,10 @@ class MainActivity : Activity() {
         fun createFreshParticipant() {
             participantRef.set(participant).addOnSuccessListener {
                 activeAudioRoomId = roomId
+                status.text = "🟡 أنت داخل الروم — في انتظار اتصال صوتي مع مشارك"
+                connectionBadge.text = "● داخل الروم"
+                connectionBadge.setTextColor(0xFFFFC247.toInt())
+                connectionBadge.background = shape(C.panel, 0xFFFFC247.toInt(), 1)
                 activeRoomStartedAt = android.os.SystemClock.elapsedRealtime()
                 activeRoomTimerRunnable?.let { handler.removeCallbacks(it) }
                 activeRoomTimerRunnable = object : Runnable {
@@ -5398,7 +5413,11 @@ class MainActivity : Activity() {
                     }
                     runOnUiThread {
                         if (activeAudioRoomId == roomId) {
-                            status.text = if (connected) "اتصال صوتي حقيقي نشط" else "داخل الغرفة — في انتظار اتصال صوتي"
+                            status.text = if (connected) "🟢 اتصال صوتي حقيقي نشط مع مشارك" else "🟡 أنت داخل الروم — لم يكتمل اتصال الصوت بعد"
+                        connectionBadge.text = if (connected) "● صوت متصل" else "● في الانتظار"
+                        val badgeColor = if (connected) 0xFF31D878.toInt() else 0xFFFFC247.toInt()
+                        connectionBadge.setTextColor(badgeColor)
+                        connectionBadge.background = shape(C.panel, badgeColor, 1)
                         }
                     }
                 })
@@ -5417,6 +5436,7 @@ class MainActivity : Activity() {
                             val memberName = doc.getString("displayName") ?: "عضو DOOSHAT"
                             val speaking = doc.getBoolean("speaking") == true
                             val micOn = doc.getBoolean("micEnabled") == true
+                            val voiceConnected = doc.getString("state") == StudyRoomProtocol.STATE_CONNECTED
                             val tile = LinearLayout(this).apply {
                                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
                                 setPadding(dp(7), dp(10), dp(7), dp(10))
@@ -5435,7 +5455,11 @@ class MainActivity : Activity() {
                                 background = GradientDrawable().apply {
                                     shape = GradientDrawable.OVAL
                                     setColor(if (speaking) 0xFF174F37.toInt() else Color.TRANSPARENT)
-                                    setStroke(dp(4), if (speaking) 0xFF39FF14.toInt() else Color.TRANSPARENT)
+                                    setStroke(dp(4), when {
+                                        speaking -> 0xFF39FF14.toInt()
+                                        voiceConnected -> 0xFF31D878.toInt()
+                                        else -> 0xFF8293A3.toInt()
+                                    })
                                 }
                             }
                             val avatarContent = FrameLayout(this).apply {
