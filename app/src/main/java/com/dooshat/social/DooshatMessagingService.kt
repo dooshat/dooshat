@@ -42,6 +42,10 @@ class DooshatMessagingService : FirebaseMessagingService() {
         }
 
         Log.i(TAG, "FCM received: type=$type messageId=${message.messageId ?: "none"}")
+        if (type == "app_update" && MainActivity.isAppVisible) {
+            Log.i(TAG, "Suppressing app-update notification while DOOSHAT is in the foreground")
+            return
+        }
         if (type == "message") {
             sendBroadcast(Intent("com.dooshat.social.IN_APP_MESSAGE").apply {
                 setPackage(packageName)
