@@ -71,6 +71,10 @@ class VoiceRoomNotificationService : Service() {
     }
 
     private var renderVersion = 0
+    private var lastRoomName = "غرفة صوتية"
+    private var lastCount = 1
+    private var lastMuted = false
+    private var lastSpeakerOn = true
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -107,6 +111,10 @@ class VoiceRoomNotificationService : Service() {
         val speakerOn = intent?.getBooleanExtra("speakerOn", true) ?: true
         val names = intent?.getStringArrayListExtra("participantNames").orEmpty()
         val photos = intent?.getStringArrayListExtra("participantPhotos").orEmpty()
+        lastRoomName = roomName
+        lastCount = count
+        lastMuted = muted
+        lastSpeakerOn = speakerOn
         val version = ++renderVersion
 
         val compact = buildParticipantViews(roomName, count, names)
@@ -186,7 +194,7 @@ class VoiceRoomNotificationService : Service() {
                     val manager = getSystemService(NotificationManager::class.java)
                     manager.notify(
                         NOTIFICATION_ID,
-                        buildNotification("غرفة DOOSHAT", 0, false, true, compact, expanded)
+                        buildNotification(lastRoomName, lastCount, lastMuted, lastSpeakerOn, compact, expanded)
                     )
                 }
             }
