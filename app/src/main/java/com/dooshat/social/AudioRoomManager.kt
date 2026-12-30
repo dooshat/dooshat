@@ -15,7 +15,8 @@ internal class AudioRoomManager(
     private val sessionId: String,
     private val uid: String,
     private val onStatus: (String) -> Unit,
-    private val onSpeaking: (Boolean) -> Unit = {}
+    private val onSpeaking: (Boolean) -> Unit = {},
+    private val onPing: (Int?) -> Unit = {}
 ) {
     private val app = context.applicationContext
     private val audio = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -31,6 +32,8 @@ internal class AudioRoomManager(
     private var speakingPollStarted = false
     private var lastSpeaking = false
     private var speakingSampleId = 0
+    private var lastPingMs: Int? = null
+    private var lastPingUpdateAt = 0L
     private val previousAudioEnergy = mutableMapOf<String, Pair<Double, Double>>()
     private val speakingPoll = object : Runnable {
         override fun run() {
@@ -53,6 +56,23 @@ internal class AudioRoomManager(
                 peer.pc.getStats { report ->
                     if (released || muted || sample != speakingSampleId) return@getStats
                     var peerLevel = 0.0
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (now - lastPingUpdateAt >= 900L) {
+                        val rtts = report.statsMap.values
+                            .filter { stat ->
+                                stat.type == "candidate-pair" &&
+                                    stat.members["state"] == "succeeded" &&
+                                    (stat.members["selected"] == true || stat.members["nominated"] == true)
+                            }
+                            .mapNotNull { (it.members["currentRoundTripTime"] as? Number)?.toDouble() }
+                            .filter { it >= 0.0 && it.isFinite() }
+                        val ping = rtts.minOfOrNull { (it * 1000.0).toInt() }
+                        if (ping != lastPingMs) {
+                            lastPingMs = ping
+                            onPing(ping)
+                        }
+                        lastPingUpdateAt = now
+                    }
                     report.statsMap.values.forEach { stat ->
                         if (stat.type == "media-source" &&
                             (stat.members["kind"] == null || stat.members["kind"] == "audio")) {
@@ -337,6 +357,7 @@ internal class AudioRoomManager(
         speakingHandler.removeCallbacks(speakingPoll)
         if (lastSpeaking) onSpeaking(false)
         lastSpeaking = false
+        onPing(null)
         rosterListener?.remove(); rosterListener = null
         peers.keys.toList().forEach { removePeer(it) }
         try { localTrack?.dispose(); source?.dispose(); factory?.dispose() } catch (_: Exception) {}
