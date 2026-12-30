@@ -873,10 +873,6 @@ class MainActivity : Activity() {
     private fun registerFcmDevice() {
         val user = auth.currentUser ?: return
         val messaging = com.google.firebase.messaging.FirebaseMessaging.getInstance()
-        // كل جهاز مسجل دخول يشترك في موضوع تحديثات التطبيق لاستقبال إشعار الإصدار الجديد.
-        messaging.subscribeToTopic("dooshat_updates")
-            .addOnSuccessListener { android.util.Log.i("DOOSHAT_FCM", "Subscribed to app update topic") }
-            .addOnFailureListener { android.util.Log.e("DOOSHAT_FCM", "Topic subscription failed", it) }
         messaging.token.addOnSuccessListener { token ->
             if (token.isNullOrBlank() || auth.currentUser?.uid != user.uid) {
                 android.util.Log.w("DOOSHAT_FCM", "FCM token is empty or account changed before registration")
@@ -903,19 +899,15 @@ class MainActivity : Activity() {
         window.navigationBarColor = C.bg
         window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
         try { FirebaseApp.initializeApp(this) } catch (_: Exception) {}
+        com.google.firebase.messaging.FirebaseMessaging.getInstance().subscribeToTopic("dooshat_updates")
+            .addOnSuccessListener { android.util.Log.i("DOOSHAT_FCM", "Device subscribed to app update topic") }
+            .addOnFailureListener { android.util.Log.e("DOOSHAT_FCM", "App update topic subscription failed", it) }
         auth = FirebaseAuth.getInstance()
         db = FirebaseFirestore.getInstance()
         val keepSignedIn = getSharedPreferences("dooshat_settings", MODE_PRIVATE).getBoolean("remember_me", true)
         if (!keepSignedIn) auth.signOut()
         splash()
-        handler.postDelayed({
-            if (intent?.getStringExtra("notification_type") == "app_update") {
-                intent.removeExtra("notification_type")
-                checkForAppUpdate()
-            } else {
-                checkForAppUpdate()
-            }
-        }, 3200)
+        handler.postDelayed({ checkForAppUpdate() }, 3200)
     }
 
     private fun checkForAppUpdate(manualCheck: Boolean = false) {
@@ -973,9 +965,8 @@ class MainActivity : Activity() {
                         showUpdateProgressPanel(100, true, target.length(), target.length())
                         updateProgressLabel?.text = "التحديث جاهز — اضغط تثبيت عندما تكون مستعدًا"
                         showUpdateReadyNotification(tag)
-                    } else {
-                        // Never download automatically: ask the user first.
-                        showUpdateAvailableNotification(tag)
+                    } else if (manualCheck) {
+                        // Automatic checks stay silent while the app is open.
                         showModernUpdateDialog(current, tag, apkUrl!!, apkSize, apkDigest)
                     }
                 }
