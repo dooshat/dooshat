@@ -5146,7 +5146,7 @@ class MainActivity : Activity() {
                 }, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
             }
             card.addView(mark, LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(8) })
-            val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
+            val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL; minimumWidth = dp(96); visibility = View.VISIBLE }
             details.addView(txt(roomName, 13f, if (C.darkMode) Color.WHITE else 0xFF172B42.toInt(), true).apply { maxLines = 1; visibility = View.VISIBLE })
             details.addView(txt(if (roomName == "Everyone") "غرفة عامة • مفتوحة للجميع" else "غرفة عامة • الحد الأقصى $cap أشخاص", 10f, if (C.darkMode) C.muted else 0xFF647789.toInt()).apply { maxLines = 1; visibility = View.VISIBLE })
             val countLabel = txt(if (roomName == "Everyone") "0 / ∞" else "0 / $cap", 10f, 0xFFB87916.toInt(), true).apply {
