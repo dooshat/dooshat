@@ -5072,12 +5072,10 @@ class MainActivity : Activity() {
                 "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
             )
             val roomRef = db.collection(StudyRoomProtocol.ROOMS).document(id)
-            db.runTransaction { transaction ->
-                val existing = transaction.get(roomRef)
-                if (!existing.exists()) transaction.set(roomRef, data)
-                null
-            }.addOnFailureListener { error ->
-                android.util.Log.w("DOOSHAT_VOICE", "Default room $roomName was not created: ${error.localizedMessage}")
+            // A transaction's initial read of a missing shared room is denied by
+            // Firestore's membership-based get rule. A direct create is allowed.
+            roomRef.set(data).addOnFailureListener { error ->
+                android.util.Log.w("DOOSHAT_VOICE", "Default room $roomName already exists or could not be created: ${error.localizedMessage}")
             }
         }
     }
@@ -5114,7 +5112,8 @@ class MainActivity : Activity() {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(9), dp(8), dp(9), dp(8))
+                setPadding(dp(8), dp(5), dp(8), dp(5))
+                minimumHeight = dp(58)
                 background = shape(C.panel, if (isMine) 0xFF2796FF.toInt() else 0xFFD6E8F5.toInt(), if (isMine) 2 else 1)
                 isClickable = true; isFocusable = true
                 setOnClickListener { enterVoiceRoom(roomId, roomName, cap, host, doc.getBoolean("startMuted") != false) }
@@ -5126,17 +5125,17 @@ class MainActivity : Activity() {
                     setStroke(dp(2), 0xFFFFD36A.toInt())
                 }
                 addView(TextView(this@MainActivity).apply {
-                    text = "D"; gravity = Gravity.CENTER; textSize = 22f
+                    text = "D"; gravity = Gravity.CENTER; textSize = 19f
                     typeface = Typeface.create("serif", Typeface.BOLD); setTextColor(0xFF3A2105.toInt())
                     setShadowLayer(dp(2).toFloat(), dp(1).toFloat(), dp(2).toFloat(), 0xFFFFE9A8.toInt())
                 }, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
             }
-            card.addView(mark, LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(8) })
+            card.addView(mark, LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginEnd = dp(8) })
             val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            details.addView(txt(roomName, 14f, C.white, true))
-            details.addView(txt(if (roomName == "Everyone") "غرفة عامة • مفتوحة للجميع" else "غرفة عامة • الحد الأقصى $cap أشخاص", 10f, C.muted))
-            val countLabel = txt(if (roomName == "Everyone") "0 / ∞ مشارك" else "0 / $cap مشارك", 11f, 0xFFFFD36A.toInt(), true)
-            details.addView(countLabel)
+            details.addView(txt(roomName, 13f, C.white, true).apply { maxLines = 1 })
+            details.addView(txt(if (roomName == "Everyone") "غرفة عامة • مفتوحة للجميع" else "غرفة عامة • الحد الأقصى $cap أشخاص", 10f, C.muted).apply { maxLines = 1 })
+            val countLabel = txt(if (roomName == "Everyone") "0 / ∞ مشارك" else "0 / $cap مشارك", 10f, 0xFFB87916.toInt(), true)
+            details.addView(countLabel.apply { maxLines = 1 })
             
             db.collection(StudyRoomProtocol.ROOMS).document(roomId)
                 .collection(StudyRoomProtocol.PARTICIPANTS).addSnapshotListener(this) { members, _ ->
