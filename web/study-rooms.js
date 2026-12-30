@@ -32,7 +32,7 @@ export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) 
     if(!active || active.peers.has(remote.uid) || remote.uid===active.uid)return;
     const state={
       uid:remote.uid,sessionId:remote.sessionId,pairId:peerPairId(active.sessionId,remote.sessionId),
-      pc:new RTCPeerConnection({iceServers:ICE_SERVERS}),docReady:false,remoteSet:false,
+      pc:new RTCPeerConnection({iceServers:ICE_SERVERS}),docReady:false,remoteSet:false,offerStarting:false,
       pendingLocal:[],pendingRemote:[],seen:new Set(),stops:[],audio:null,offerer:active.sessionId<remote.sessionId,
       offerApplied:false,answerApplied:false
     };
@@ -56,10 +56,7 @@ export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) 
     active.localStream.getTracks().forEach(track=>state.pc.addTrack(track,active.localStream));
     const stopDoc=onSnapshot(peerRef,snap=>{
       if(!active || !active.peers.has(remote.uid))return;
-      if(!snap.exists()){
-        if(state.offerer && !state.docReady)makeOffer(state,peerRef);
-        return;
-      }
+      if(!snap.exists())return;
       const data=snap.data();state.docReady=true;
       flushLocal(state);
       if(!state.offerer && data.offerSdp && !state.offerApplied){
@@ -100,7 +97,8 @@ export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) 
 
   async function makeOffer(state,peerRef){
     try{
-      if(state.docReady||!active)return;
+      if(state.docReady||state.offerStarting||!active)return;
+      state.offerStarting=true;
       const offer=await state.pc.createOffer();
       await state.pc.setLocalDescription(offer);
       await setDoc(peerRef,{
@@ -110,6 +108,7 @@ export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) 
       });
       state.docReady=true;flushLocal(state);
     }catch(e){setStatus("تعذر بدء الاتصال الصوتي مع أحد المشاركين.");console.warn(e);}
+    finally{state.offerStarting=false;}
   }
   function writeCandidate(state,item){
     const name=state.offerer?"callerCandidates":"calleeCandidates";
@@ -166,8 +165,8 @@ export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) 
         row.append(name,badge);roster.append(row);
       });
       const remotes=members.filter(v=>v.uid!==u.uid&&v.sessionId);
-      const live=new Set(remotes.map(v=>v.uid));
-      [...active.peers.keys()].filter(id=>!live.has(id)).forEach(id=>{
+      const live=new Map(remotes.map(v=>[v.uid,v.sessionId]));
+      [...active.peers.keys()].filter(id=>!live.has(id)||active.peers.get(id).sessionId!==live.get(id)).forEach(id=>{
         const old=active.peers.get(id);old.stops.forEach(stop=>stop());old.pc.close();old.audio?.remove();active.peers.delete(id);
       });
       remotes.forEach(v=>startPeer(roomId,v));
@@ -198,7 +197,7 @@ export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) 
     const invite=el("input");invite.placeholder="كود الغرفة الخاصة";
     head.append(invite,btn("دخول بالكود",async()=>{
       const code=invite.value.trim();if(!/^\d{6}$/.test(code))throw Error("اكتب كود دعوة مكوّنًا من 6 أرقام.");
-      const q=query(collection(db,STUDY_ROOMS),where("visibility","==","private"),where("status","==","open"),where("inviteCode","==",code),limit(1));
+      const q=query(collection(db,STUDY_ROOMS),where("visibility","==","private"),where("status","==","open"),where("inviteCode","==",code),where("invitedUids","array-contains",u.uid),limit(1));
       const snap=await getDocs(q);if(!snap.size)throw Error("كود الدعوة غير صحيح أو انتهت صلاحية الغرفة.");
       const d=snap.docs[0];await join(d.id,d.data(),root);
     }));
