@@ -5029,8 +5029,8 @@ class MainActivity : Activity() {
         room.addView(txt("المشاركون", 15f, C.white, true))
         room.addView(members)
         val controls = LinearLayout(this).apply { gravity = Gravity.CENTER; setPadding(0, dp(14), 0, 0) }
-        val mic = action("🎙 مكتوم") {}
-        val speaker = action("🔊 السماعة") {}
+        val mic = action("🎙 مكتوم") {} as TextView
+        val speaker = action("🔊 السماعة") {} as TextView
         controls.addView(mic, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(6) })
         controls.addView(speaker, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(6) })
         room.addView(controls)
