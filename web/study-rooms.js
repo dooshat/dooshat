@@ -187,7 +187,7 @@ export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) 
         lastSpeaking=speaking;lastSpeakingWrite=now;
         updateDoc(ref,{speaking,lastSeenAt:serverTimestamp()}).catch(()=>{});
       }
-    },220);}
+    },220);active.speakingTimer=speakingTimer;}
     const stopRoster=onSnapshot(collection(db,STUDY_ROOMS,roomId,PARTICIPANTS),snap=>{
       if(!active||active.roomId!==roomId)return;
       const members=snap.docs.map(d=>d.data()).filter(v=>v.state!=="left");
