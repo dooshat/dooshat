@@ -196,7 +196,7 @@ export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) 
     const clean=name.trim();if(clean.length<3||clean.length>60)throw Error("اسم الغرفة يجب أن يكون من 3 إلى 60 حرفًا.");
     const ref=await addDoc(collection(db,STUDY_ROOMS),{
       schemaVersion:1,ownerUid:u.uid,name:clean,visibility,status:ROOM_STATUS.OPEN,
-      invitedUids:visibility===ROOM_VISIBILITY.PRIVATE?[u.uid]:[],
+      invitedUids:[u.uid],
       maxParticipants:capacity,inviteCode:"",createdAt:serverTimestamp(),updatedAt:serverTimestamp()
     });
     await join(ref.id,{name:clean,startMuted:true},root);
