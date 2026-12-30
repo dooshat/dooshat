@@ -503,3 +503,5 @@ body>header{display:block;height:auto;min-height:68px;padding:7px clamp(10px,2vw
  .header-utilities button{width:29px;height:29px;padding:3px}
  .header-utilities .settings-symbol{font-size:21px}
 }
+
+.header-actions[hidden]{display:none!important}
