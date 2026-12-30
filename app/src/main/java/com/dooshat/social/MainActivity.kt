@@ -4987,7 +4987,7 @@ class MainActivity : Activity() {
             )
             db.collection(StudyRoomProtocol.ROOMS).add(data)
                 .addOnSuccessListener { ref -> enterVoiceRoom(ref.id, roomName, cap, root) }
-                .addOnFailureListener { toast("فشل إنشاء الروم: ${it.localizedMessage}") }
+                .addOnFailureListener { toast("تعذر إنشاء الغرفة. افحص الإنترنت وحاول مرة أخرى.") }
         }, LinearLayout.LayoutParams(dp(88), dp(42)).apply { marginStart = dp(6) })
         createPanel.addView(entryRow, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(5) })
         root.addView(createPanel)
@@ -4998,17 +4998,38 @@ class MainActivity : Activity() {
             list.removeAllViews()
             list.addView(txt("جاري تحديث الرومات…", 12f, C.muted))
             db.collection(StudyRoomProtocol.ROOMS).whereEqualTo("visibility", "public").whereEqualTo("status", StudyRoomProtocol.ROOM_OPEN).get()
-                .addOnSuccessListener { snap -> renderVoiceRoomCards(snap.documents, user.uid, list, root) }
-                .addOnFailureListener { e -> list.removeAllViews(); list.addView(txt("تعذر تحميل الرومات: ${e.localizedMessage}", 12f, C.muted)) }
+                .addOnSuccessListener { publicSnap ->
+                    db.collection(StudyRoomProtocol.ROOMS).whereEqualTo("ownerUid", user.uid).whereEqualTo("status", StudyRoomProtocol.ROOM_OPEN).get()
+                        .addOnSuccessListener { ownSnap ->
+                            renderVoiceRoomCards((publicSnap.documents + ownSnap.documents).distinctBy { it.id }, user.uid, list, root)
+                        }.addOnFailureListener {
+                            renderVoiceRoomCards(publicSnap.documents, user.uid, list, root)
+                        }
+                }.addOnFailureListener {
+                    list.removeAllViews()
+                    list.addView(txt("تعذر تحميل الرومات. افحص الإنترنت وحاول مرة أخرى.", 12f, C.muted))
+                }
         }, LinearLayout.LayoutParams(-1, 0, 1f))
+        var publicRooms: List<com.google.firebase.firestore.DocumentSnapshot> = emptyList()
+        var ownRooms: List<com.google.firebase.firestore.DocumentSnapshot> = emptyList()
+        fun refreshRoomCards() {
+            renderVoiceRoomCards((publicRooms + ownRooms).distinctBy { it.id }, user.uid, list, root)
+        }
         db.collection(StudyRoomProtocol.ROOMS).whereEqualTo("visibility", "public").whereEqualTo("status", StudyRoomProtocol.ROOM_OPEN)
             .addSnapshotListener(this) { snap, error ->
                 if (error != null) {
                     list.removeAllViews()
-                    list.addView(txt("تعذر تحميل الرومات: ${error.localizedMessage}", 12f, C.muted))
+                    list.addView(txt("تعذر تحميل الرومات. افحص الإنترنت وحاول مرة أخرى.", 12f, C.muted))
                     return@addSnapshotListener
                 }
-                renderVoiceRoomCards(snap?.documents.orEmpty(), user.uid, list, root)
+                publicRooms = snap?.documents.orEmpty()
+                refreshRoomCards()
+            }
+        db.collection(StudyRoomProtocol.ROOMS).whereEqualTo("ownerUid", user.uid).whereEqualTo("status", StudyRoomProtocol.ROOM_OPEN)
+            .addSnapshotListener(this) { snap, error ->
+                if (error != null) return@addSnapshotListener
+                ownRooms = snap?.documents.orEmpty()
+                refreshRoomCards()
             }
         showMainSection(root, 3)
     }
