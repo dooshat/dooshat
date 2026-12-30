@@ -403,6 +403,7 @@ internal class AudioRoomManager(
         override fun onIceCandidate(candidate: IceCandidate?) = writeLocalCandidate(remote, candidate)
         override fun onSignalingChange(state: PeerConnection.SignalingState?) {}
         override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {
+            if (remote == "__local_meter__" || released) return
             val connected = state == PeerConnection.IceConnectionState.CONNECTED ||
                 state == PeerConnection.IceConnectionState.COMPLETED
             if (connected) connectedPeers.add(remote) else connectedPeers.remove(remote)
