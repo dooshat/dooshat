@@ -1078,7 +1078,7 @@ class MainActivity : Activity() {
         icon.addView(ImageView(this).apply {
             setImageResource(brandLogoResource())
             scaleType = ImageView.ScaleType.FIT_CENTER
-            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setPadding(dp(9), dp(8), dp(9), dp(8))
         }, FrameLayout.LayoutParams(dp(86), dp(86), Gravity.CENTER))
         card.addView(icon, LinearLayout.LayoutParams(dp(96), dp(96)).apply { bottomMargin = dp(14) })
         card.addView(txt("في تحديث جديد!", 22f, C.white, true).apply {
@@ -5065,12 +5065,19 @@ class MainActivity : Activity() {
             list.addView(txt("مفيش رومات متاحة حاليًا. أنشئ أول روم ليك.", 13f, C.muted))
             return
         }
+        var previousGroup: String? = null
         visible.forEachIndexed { index, doc ->
             val roomId = doc.id
             val roomName = doc.getString("name") ?: "روم صوتي"
             val cap = (doc.getLong("maxParticipants") ?: 5L).toInt()
             val ownerUid = doc.getString("ownerUid").orEmpty()
             val isMine = ownerUid == uid
+            val group = if (roomName == "Everyone") "everyone" else cap.toString()
+            if (previousGroup != null && previousGroup != group) {
+                list.addView(View(this).apply { setBackgroundColor(if (C.darkMode) 0xFF718096.toInt() else 0xFF9AA8B8.toInt()) },
+                    LinearLayout.LayoutParams(-1, dp(3)).apply { topMargin = dp(9); bottomMargin = dp(9) })
+            }
+            previousGroup = group
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -5086,12 +5093,12 @@ class MainActivity : Activity() {
                     setStroke(dp(2), 0xFFFFD36A.toInt())
                 }
                 addView(TextView(this@MainActivity).apply {
-                    text = "D"; gravity = Gravity.CENTER; textSize = 27f
+                    text = "D"; gravity = Gravity.CENTER; textSize = 22f
                     typeface = Typeface.create("serif", Typeface.BOLD); setTextColor(0xFF3A2105.toInt())
                     setShadowLayer(dp(2).toFloat(), dp(1).toFloat(), dp(2).toFloat(), 0xFFFFE9A8.toInt())
                 }, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
             }
-            card.addView(mark, LinearLayout.LayoutParams(dp(54), dp(54)).apply { marginEnd = dp(10) })
+            card.addView(mark, LinearLayout.LayoutParams(dp(43), dp(43)).apply { marginEnd = dp(8) })
             val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             val roomType = when {
                 roomName == "Everyone" -> "Everyone • مفتوحة للجميع"
@@ -5099,10 +5106,10 @@ class MainActivity : Activity() {
                 cap == 2 -> "$roomName • Two Max"
                 else -> "$roomName • Ten Max"
             }
-            details.addView(txt(roomType, 14f, C.white, true))
+            details.addView(txt(roomType, 12.5f, C.white, true))
             val countLabel = txt(if (roomName == "Everyone") "0 / ∞" else "0 / $cap", 12f, 0xFFFFD36A.toInt(), true)
             details.addView(countLabel)
-            details.addView(txt(if (isMine) "روم DOOSHAT • اضغط للدخول" else "اضغط على الكارت للدخول", 10f, C.muted))
+            
             db.collection(StudyRoomProtocol.ROOMS).document(roomId)
                 .collection(StudyRoomProtocol.PARTICIPANTS).addSnapshotListener(this) { members, _ ->
                     val count = members?.documents?.count { it.getString("state") != StudyRoomProtocol.STATE_LEFT } ?: 0
@@ -5110,7 +5117,7 @@ class MainActivity : Activity() {
                 }
             card.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
             card.addView(txt("↗", 22f, C.blue, true))
-            list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+            list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
         }
     }
 
@@ -5291,7 +5298,7 @@ class MainActivity : Activity() {
                 }
                 db.collection(StudyRoomProtocol.ROOMS).document(roomId).collection(StudyRoomProtocol.PARTICIPANTS)
                     .document(user.uid).update(mapOf("state" to StudyRoomProtocol.STATE_CONNECTED, "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
-            }.addOnFailureListener { error -> status.text = "تعذر دخول الروم: ${error.localizedMessage}" }
+            }.addOnFailureListener { error -> status.text = "تعذر دخول الغرفة. تأكد من اتصال الإنترنت وصلاحيات الغرفة، ثم حاول مرة أخرى." }
     }
 
     private fun createGroupScreen(currentUid: String) {
