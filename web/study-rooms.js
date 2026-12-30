@@ -34,7 +34,7 @@ export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) 
       uid:remote.uid,sessionId:remote.sessionId,pairId:peerPairId(active.sessionId,remote.sessionId),
       pc:new RTCPeerConnection({iceServers:ICE_SERVERS}),docReady:false,remoteSet:false,offerStarting:false,
       pendingLocal:[],pendingRemote:[],seen:new Set(),stops:[],audio:null,offerer:active.sessionId<remote.sessionId,
-      offerApplied:false,answerApplied:false
+      offerApplied:false,answerApplied:false,candidateAttached:false
     };
     active.peers.set(remote.uid,state);
     const peerRef=doc(db,STUDY_ROOMS,active.roomId,PEERS,state.pairId);
@@ -46,6 +46,7 @@ export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) 
       if(state.docReady)writeCandidate(state,item);else state.pendingLocal.push(item);
     };
     state.pc.ontrack=e=>{
+      if(!active)return;
       if(!state.audio){state.audio=el("audio");state.audio.autoplay=true;state.audio.playsInline=true;state.audio.className="room-remote-audio";active.audioBox.append(state.audio);}
       const stream=e.streams?.[0];
       if(stream)state.audio.srcObject=stream;
@@ -58,6 +59,7 @@ export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) 
       if(!active || !active.peers.has(remote.uid))return;
       if(!snap.exists())return;
       const data=snap.data();state.docReady=true;
+      attachCandidates(state,peerRef);
       flushLocal(state);
       if(!state.offerer && data.offerSdp && !state.offerApplied){
         state.offerApplied=true;
@@ -76,8 +78,18 @@ export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) 
       }
     },report);
     state.stops.push(stopDoc);
-    const candidateName=state.offerer?"calleeCandidates":"callerCandidates";
-    const stopCandidates=onSnapshot(collection(peerRef,candidateName),snap=>{
+    state.pc.oniceconnectionstatechange=()=>{
+      if(state.pc.iceConnectionState==="failed")setStatus("الاتصال تعذّر بسبب الشبكة. جرّب شبكة مختلفة.");
+      else if(state.pc.iceConnectionState==="connected"||state.pc.iceConnectionState==="completed")setStatus("الصوت متصل.");
+    };
+    if(state.offerer && !state.docReady)makeOffer(state,peerRef);
+  }
+
+  function attachCandidates(state,peerRef){
+    if(state.candidateAttached)return;
+    state.candidateAttached=true;
+    const name=state.offerer?"calleeCandidates":"callerCandidates";
+    const stop=onSnapshot(collection(peerRef,name),snap=>{
       snap.docChanges().forEach(change=>{
         if(change.type!=="added"||state.seen.has(change.doc.id))return;
         state.seen.add(change.doc.id);
@@ -87,12 +99,7 @@ export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) 
         else state.pendingRemote.push(candidate);
       });
     },report);
-    state.stops.push(stopCandidates);
-    state.pc.oniceconnectionstatechange=()=>{
-      if(state.pc.iceConnectionState==="failed")setStatus("الاتصال تعذّر بسبب الشبكة. جرّب شبكة مختلفة.");
-      else if(state.pc.iceConnectionState==="connected"||state.pc.iceConnectionState==="completed")setStatus("الصوت متصل.");
-    };
-    if(state.offerer && !state.docReady)makeOffer(state,peerRef);
+    state.stops.push(stop);
   }
 
   async function makeOffer(state,peerRef){
@@ -111,6 +118,7 @@ export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) 
     finally{state.offerStarting=false;}
   }
   function writeCandidate(state,item){
+    if(!active)return;
     const name=state.offerer?"callerCandidates":"calleeCandidates";
     addDoc(collection(db,STUDY_ROOMS,active.roomId,PEERS,state.pairId,name),item).catch(report);
   }
