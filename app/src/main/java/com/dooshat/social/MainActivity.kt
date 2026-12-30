@@ -5355,10 +5355,23 @@ class MainActivity : Activity() {
                             pingBadge.setTextColor(tint)
                         }
                     }
+                }, { connected ->
+                    participantRef.update(mapOf(
+                        "state" to if (connected) StudyRoomProtocol.STATE_CONNECTED else StudyRoomProtocol.STATE_JOINING,
+                        "micEnabled" to !startMuted,
+                        "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                    )).addOnFailureListener { error ->
+                        android.util.Log.w("DOOSHAT-ROOM", "Could not update real connection state", error)
+                    }
+                    runOnUiThread {
+                        if (activeAudioRoomId == roomId) {
+                            status.text = if (connected) "اتصال صوتي حقيقي نشط" else "داخل الغرفة — في انتظار اتصال صوتي"
+                        }
+                    }
                 })
                 activeAudioRoomManager = manager
                 manager.start()
-                manager.setMuted(false)
+                manager.setMuted(startMuted)
                 activeRoomRosterListener = db.collection(StudyRoomProtocol.ROOMS).document(roomId)
                     .collection(StudyRoomProtocol.PARTICIPANTS).addSnapshotListener(this) { snap, error ->
                         if (error != null) { status.text = "تعذر تحديث المشاركين: ${error.localizedMessage}"; return@addSnapshotListener }
@@ -5444,9 +5457,10 @@ class MainActivity : Activity() {
                             grid.addView(tile, lp)
                         }
                     }
-                var muted = false
-                manager.setMuted(false)
+                var muted = startMuted
+                manager.setMuted(startMuted)
                 mic.text = if (muted) "مكتوم" else "مفتوح"
+                mic.setCompoundDrawablesWithIntrinsicBounds(null, getDrawable(resources.getIdentifier(if (muted) "ic_room_mic_off" else "ic_room_mic", "drawable", packageName))?.mutate()?.apply { setTint(C.white) }, null, null)
                 mic.setOnClickListener {
                     muted = !muted; manager.setMuted(muted)
                     mic.setCompoundDrawablesWithIntrinsicBounds(null, getDrawable(resources.getIdentifier(if (muted) "ic_room_mic_off" else "ic_room_mic", "drawable", packageName))?.mutate()?.apply { setTint(C.white) }, null, null)
@@ -5462,8 +5476,8 @@ class MainActivity : Activity() {
                     speaker.text = if (speakerOn) "السماعة" else "الهاتف"
                     speaker.background = shape(C.bg, 0xFF8293A3.toInt(), if (speakerOn) 2 else 1)
                 }
-                db.collection(StudyRoomProtocol.ROOMS).document(roomId).collection(StudyRoomProtocol.PARTICIPANTS)
-                    .document(user.uid).update(mapOf("state" to StudyRoomProtocol.STATE_CONNECTED, "micEnabled" to true, "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+                // The participant remains JOINING until WebRTC confirms a real ICE connection.
+                // Firestore membership alone is not evidence that audio transport is active.
             }.addOnFailureListener { error -> status.text = "تعذر دخول الغرفة: ${error.localizedMessage ?: "راجع صلاحيات Firestore"}" }
         }
         db.collection("users").document(user.uid).get().addOnSuccessListener { profileDoc ->
