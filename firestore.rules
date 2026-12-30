@@ -1044,7 +1044,11 @@ service cloud.firestore {
             && get(/databases/$(database)/documents/studyRooms/$(roomId)/participants/$(answerUid())).data.sessionId == peerData().answerSessionId
             && request.auth.uid in [offerUid(), answerUid()];
         }
-        allow get, list: if canReadPeer();
+        // Room members may watch a not-yet-created deterministic pair document.
+        // Once it exists, only the two endpoints can read its SDP and candidates.
+        allow get: if isActiveMember()
+          && ((resource == null && isStudyRoomParticipant(roomId)) || canReadPeer());
+        allow list: if canReadPeer();
 
         allow create: if isActiveMember()
           && request.resource.data.keys().hasOnly([
