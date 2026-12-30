@@ -5506,6 +5506,8 @@ class MainActivity : Activity() {
                 manager.setMuted(initiallyMuted)
                 var muted = initiallyMuted
                 var speakerOn = true
+                var previousRosterCount = 0
+                var timerWritePending = false
                 activeRoomRosterListener = db.collection(StudyRoomProtocol.ROOMS).document(roomId)
                     .collection(StudyRoomProtocol.PARTICIPANTS).addSnapshotListener(this) { snap, error ->
                         if (error != null) { status.text = "تعذر تحديث المشاركين: ${error.localizedMessage}"; return@addSnapshotListener }
@@ -5513,31 +5515,54 @@ class MainActivity : Activity() {
                         val activeMembers = snap?.documents.orEmpty()
                             .filter { it.getString("state") != StudyRoomProtocol.STATE_LEFT }
                         activeRoomParticipantCount = activeMembers.size
+                        val roomRef = db.collection(StudyRoomProtocol.ROOMS).document(roomId)
                         if (activeMembers.isEmpty()) {
                             activeRoomTimerRunnable?.let { handler.removeCallbacks(it) }
                             activeRoomTimerRunnable = null
                             activeRoomStartedAt = 0L
                             timer.text = "00:00:00"
-                            db.collection(StudyRoomProtocol.ROOMS).document(roomId)
-                                .update("voiceStartedAt", null)
-                        } else {
-                            db.collection(StudyRoomProtocol.ROOMS).document(roomId).get()
-                                .addOnSuccessListener { roomSnapshot ->
-                                    if (activeAudioRoomId != roomId || activeRoomTimerRunnable != null) return@addOnSuccessListener
-                                    val started = roomSnapshot.getTimestamp("voiceStartedAt")
-                                    if (started != null) startSharedRoomTimer(roomId, started.toDate().time)
-                                    else db.collection(StudyRoomProtocol.ROOMS).document(roomId)
-                                        .update("voiceStartedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
-                                        .addOnSuccessListener {
-                                            db.collection(StudyRoomProtocol.ROOMS).document(roomId).get()
-                                                .addOnSuccessListener { fresh ->
-                                                    if (activeAudioRoomId == roomId && activeRoomTimerRunnable == null) {
-                                                        startSharedRoomTimer(roomId, fresh.getTimestamp("voiceStartedAt")?.toDate()?.time ?: System.currentTimeMillis())
-                                                    }
-                                                }
+                            timerWritePending = false
+                            roomRef.update("voiceStartedAt", null)
+                        } else if (activeMembers.size < previousRosterCount && !timerWritePending) {
+                            // A departure starts a fresh shared timer for the members who remain.
+                            activeRoomTimerRunnable?.let { handler.removeCallbacks(it) }
+                            activeRoomTimerRunnable = null
+                            timerWritePending = true
+                            roomRef.update("voiceStartedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
+                                .addOnSuccessListener {
+                                    roomRef.get().addOnSuccessListener { fresh ->
+                                        timerWritePending = false
+                                        if (activeAudioRoomId == roomId && activeRoomTimerRunnable == null) {
+                                            startSharedRoomTimer(roomId, fresh.getTimestamp("voiceStartedAt")?.toDate()?.time ?: System.currentTimeMillis())
                                         }
+                                    }.addOnFailureListener {
+                                        timerWritePending = false
+                                        if (activeAudioRoomId == roomId) startSharedRoomTimer(roomId, System.currentTimeMillis())
+                                    }
+                                }.addOnFailureListener {
+                                    timerWritePending = false
+                                    if (activeAudioRoomId == roomId) startSharedRoomTimer(roomId, System.currentTimeMillis())
                                 }
+                        } else if (!timerWritePending && activeRoomTimerRunnable == null) {
+                            roomRef.get().addOnSuccessListener { roomSnapshot ->
+                                if (activeAudioRoomId != roomId || activeRoomTimerRunnable != null || timerWritePending) return@addOnSuccessListener
+                                val started = roomSnapshot.getTimestamp("voiceStartedAt")
+                                if (started != null) startSharedRoomTimer(roomId, started.toDate().time)
+                                else {
+                                    timerWritePending = true
+                                    roomRef.update("voiceStartedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
+                                        .addOnSuccessListener {
+                                            roomRef.get().addOnSuccessListener { fresh ->
+                                                timerWritePending = false
+                                                if (activeAudioRoomId == roomId && activeRoomTimerRunnable == null) {
+                                                    startSharedRoomTimer(roomId, fresh.getTimestamp("voiceStartedAt")?.toDate()?.time ?: System.currentTimeMillis())
+                                                }
+                                            }.addOnFailureListener { timerWritePending = false }
+                                        }.addOnFailureListener { timerWritePending = false }
+                                }
+                            }
                         }
+                        previousRosterCount = activeMembers.size
                         VoiceRoomNotificationService.update(
                             this, roomName, activeRoomParticipantCount, muted, speakerOn,
                             activeMembers.take(4).map { it.getString("displayName") ?: "عضو DOOSHAT" },
