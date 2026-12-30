@@ -647,20 +647,34 @@ class MainActivity : Activity() {
         } else {
             val prefs = getSharedPreferences("dooshat_update", MODE_PRIVATE)
             val savedUpdate = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "dooshat-update.apk")
-            if (prefs.getBoolean("verified_ready", false) && savedUpdate.exists()) {
-                pendingUpdateFile = savedUpdate
-                showUpdateProgressPanel(100, true, savedUpdate.length(), prefs.getLong("expected_size", savedUpdate.length()))
-                updateProgressLabel?.text = "التحديث اجتاز الفحص وجاهز للتثبيت"
-                updateProgressHost?.visibility = View.VISIBLE
-            } else if (prefs.getLong("download_id", -1L) >= 0L) {
-                showUpdateProgressPanel(0, false, 0L, prefs.getLong("expected_size", 0L))
-                updateProgressHost?.visibility = View.VISIBLE
-                startUpdateDownloadMonitor()
-            } else {
-                showUpdateProgressPanel(0, false, 0L, prefs.getLong("expected_size", 0L))
-                updateProgressLabel?.text = "التحديث لم يكتمل — اضغط استكمال / إعادة المحاولة"
-                updateRetryButton?.visibility = View.VISIBLE
-                updateProgressHost?.visibility = View.VISIBLE
+            val partialUpdate = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "dooshat-update.part")
+            val expected = prefs.getLong("expected_size", 0L)
+            val downloaded = maxOf(prefs.getLong("downloaded_bytes", 0L), partialUpdate.takeIf { it.exists() }?.length() ?: 0L)
+            when {
+                prefs.getBoolean("verified_ready", false) && savedUpdate.exists() -> {
+                    pendingUpdateFile = savedUpdate
+                    showUpdateProgressPanel(100, true, savedUpdate.length(), expected.takeIf { it > 0L } ?: savedUpdate.length())
+                    updateProgressLabel?.text = "التحديث اجتاز الفحص وجاهز للتثبيت"
+                    updateProgressHost?.visibility = View.VISIBLE
+                }
+                prefs.getString("download_state", "idle") in setOf("completed", "verifying") ||
+                    (expected > 0L && partialUpdate.exists() && partialUpdate.length() == expected) -> {
+                    showUpdateProgressPanel(99, false, downloaded, expected)
+                    updateProgressLabel?.text = "اكتمل التنزيل — جارٍ استعادة فحص الملف"
+                    updateProgressHost?.visibility = View.VISIBLE
+                    verifyCompletedUpdate(prefs)
+                }
+                prefs.getString("download_state", "idle") in setOf("starting", "running") -> {
+                    showUpdateProgressPanel(if (expected > 0L) ((downloaded * 100L) / expected).toInt().coerceIn(0, 99) else 0, false, downloaded, expected)
+                    updateProgressHost?.visibility = View.VISIBLE
+                    startUpdateDownloadMonitor()
+                }
+                else -> {
+                    showUpdateProgressPanel(if (expected > 0L) ((downloaded * 100L) / expected).toInt().coerceIn(0, 99) else 0, false, downloaded, expected)
+                    updateProgressLabel?.text = if (downloaded > 0L) "التنزيل توقف عند ${formatUpdateSize(downloaded)} — اضغط استكمال" else "التحديث لم يكتمل — اضغط بدء التنزيل"
+                    updateRetryButton?.visibility = View.VISIBLE
+                    updateProgressHost?.visibility = View.VISIBLE
+                }
             }
         }
     }
@@ -1224,6 +1238,7 @@ class MainActivity : Activity() {
             .putLong("expected_size", expectedSize)
             .putString("expected_sha256", expectedSha256)
             .putString("download_state", "starting")
+            .putBoolean("verified_ready", false)
             .putLong("downloaded_bytes", offset)
             .remove("download_id")
             .apply()
@@ -1276,9 +1291,18 @@ class MainActivity : Activity() {
                     }
                     "verifying" -> handler.postDelayed(this, 700L)
                     "failed" -> {
-                        updateProgressLabel?.text = "فشل تنزيل التحديث — اضغط إعادة المحاولة"
-                        updateRetryButton?.visibility = View.VISIBLE
-                        updateInstallButton?.visibility = View.GONE
+                        val partial = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "dooshat-update.part")
+                        val actualDownloaded = maxOf(downloaded, partial.takeIf { it.exists() }?.length() ?: 0L)
+                        if (total > 0L && actualDownloaded >= total) {
+                            prefs.edit().putString("download_state", "verifying").commit()
+                            verifyCompletedUpdate(prefs)
+                        } else {
+                            val failedPercent = if (total > 0L) ((actualDownloaded * 100L) / total).toInt().coerceIn(0, 99) else 0
+                            showUpdateProgressPanel(failedPercent, false, actualDownloaded, total)
+                            updateProgressLabel?.text = "توقف التنزيل عند ${formatUpdateSize(actualDownloaded)} — اضغط استكمال"
+                            updateRetryButton?.visibility = View.VISIBLE
+                            updateInstallButton?.visibility = View.GONE
+                        }
                     }
                     else -> {
                         updateProgressLabel?.text = "لم يبدأ التحميل — اضغط إعادة المحاولة"
@@ -1338,8 +1362,17 @@ class MainActivity : Activity() {
         val version = prefs.getString("pending_update_version", "").orEmpty()
         val size = prefs.getLong("expected_size", 0L)
         val hash = prefs.getString("expected_sha256", "").orEmpty()
+        val partial = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "dooshat-update.part")
+        if (prefs.getBoolean("verified_ready", false)) {
+            continueInstallUpdate()
+            return
+        }
+        if (size > 0L && partial.exists() && partial.length() >= size) {
+            verifyCompletedUpdate(prefs)
+            return
+        }
         when (prefs.getString("download_state", "idle")) {
-            "running" -> {
+            "running", "starting" -> {
                 updateRetryButton?.visibility = View.GONE
                 startUpdateDownloadMonitor()
             }
