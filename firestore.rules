@@ -1017,7 +1017,7 @@ service cloud.firestore {
           && request.resource.data.displayName.size() <= 80
           && request.resource.data.photoUrl is string
           && request.resource.data.photoUrl.size() <= 2048
-          && request.resource.data.micEnabled == (get(/databases/$(database)/documents/studyRooms/$(roomId)).data.startMuted == false)
+          && request.resource.data.micEnabled is bool
           && request.resource.data.cameraEnabled == false
           && request.resource.data.screenSharing == false
           && request.resource.data.speaking == false
