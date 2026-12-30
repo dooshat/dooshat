@@ -5253,6 +5253,12 @@ class MainActivity : Activity() {
             background = shape(C.panel, 0xFF168BFF.toInt(), 1)
             contentDescription = "زمن استجابة الاتصال"
         }
+        val pingSpinner = android.widget.ProgressBar(this).apply {
+            isIndeterminate = true
+            indeterminateTintList = android.content.res.ColorStateList.valueOf(0xFF42A5F5.toInt())
+            contentDescription = "جاري قياس زمن الاتصال"
+        }
+        top.addView(pingSpinner, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(5) })
         top.addView(pingBadge, LinearLayout.LayoutParams(-2, dp(34)).apply { marginEnd = dp(5) })
         val connectionBadge = TextView(this).apply {
             text = "● غير متصل"
@@ -5416,7 +5422,8 @@ class MainActivity : Activity() {
                 }, { pingMs ->
                     runOnUiThread {
                         if (activeAudioRoomId == roomId) {
-                            pingBadge.text = if (pingMs == null) "جاري قياس الـPing…" else "▂▄▆█  $pingMs ms"
+                            pingSpinner.visibility = if (pingMs == null) View.VISIBLE else View.GONE
+                            pingBadge.text = if (pingMs == null) "جاري القياس…" else "▂▄▆█  $pingMs ms"
                             val tint = when {
                                 pingMs == null -> 0xFF168BFF.toInt()
                                 pingMs < 80 -> 0xFF31D878.toInt()
@@ -5516,7 +5523,7 @@ class MainActivity : Activity() {
                                             ?: profile.getString("username")?.trim()?.takeIf { it.isNotEmpty() }
                                         if (!profileName.isNullOrBlank()) {
                                             doc.reference.update("displayName", profileName)
-                                            (tile.getChildAt(2) as? TextView)?.text = profileName
+                                            (tile.getChildAt(1) as? TextView)?.text = profileName
                                             avatar.text = profileName.take(1).uppercase()
                                         }
                                         val profileBitmap = decodeProfileImage(profile.getString("photoData"))
