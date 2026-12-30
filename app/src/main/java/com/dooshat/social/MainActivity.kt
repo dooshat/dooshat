@@ -4954,7 +4954,7 @@ class MainActivity : Activity() {
             isClickable = true; isFocusable = true
             setOnClickListener {
                 isPrivateRoom = !isPrivateRoom
-                text = if (isPrivateRoom) "غرفة خاصة ✓" else "غرفة خاصة"
+                text = "غرفة خاصة"
                 styleChoice(this, isPrivateRoom)
             }
         }
