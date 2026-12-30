@@ -5394,7 +5394,7 @@ class MainActivity : Activity() {
             "photoUrl" to (user.photoUrl?.toString() ?: ""),
             "micEnabled" to !initiallyMuted, "cameraEnabled" to false, "screenSharing" to false, "speaking" to false,
             "pingMs" to 0, "joinedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
-            "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(), "state" to StudyRoomProtocol.STATE_JOINING
+            "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(), "state" to StudyRoomProtocol.STATE_CONNECTED
         )
         val participantRef = db.collection(StudyRoomProtocol.ROOMS).document(roomId)
             .collection(StudyRoomProtocol.PARTICIPANTS).document(user.uid)
@@ -5406,24 +5406,8 @@ class MainActivity : Activity() {
                 connectionBadge.setTextColor(0xFFB9C0C9.toInt())
                 connectionBadge.background = shape(0xFF313338.toInt(), 0xFF4A4D55.toInt(), 1)
                 activeRoomTimerRunnable?.let { handler.removeCallbacks(it) }
-                val roomRef = db.collection(StudyRoomProtocol.ROOMS).document(roomId)
-                roomRef.get().addOnSuccessListener { roomSnapshot ->
-                    val existingStart = roomSnapshot.getTimestamp("voiceStartedAt")
-                    if (existingStart != null) {
-                        startSharedRoomTimer(roomId, existingStart.toDate().time)
-                    } else {
-                        roomRef.update("voiceStartedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
-                            .addOnSuccessListener {
-                                roomRef.get().addOnSuccessListener { started ->
-                                    val timestamp = started.getTimestamp("voiceStartedAt")
-                                    startSharedRoomTimer(roomId, timestamp?.toDate()?.time ?: System.currentTimeMillis())
-                                }.addOnFailureListener { startSharedRoomTimer(roomId, System.currentTimeMillis()) }
-                            }.addOnFailureListener {
-                                val created = roomSnapshot.getTimestamp("createdAt")?.toDate()?.time ?: System.currentTimeMillis()
-                                startSharedRoomTimer(roomId, created)
-                            }
-                    }
-                }.addOnFailureListener { startSharedRoomTimer(roomId, System.currentTimeMillis()) }
+                activeRoomTimerRunnable = null
+                timer.text = "00:00:00"
                 updateActiveRoomBanners()
                 val manager = AudioRoomManager(this, db, roomId, sessionId, user.uid, { message ->
                     runOnUiThread { activeAudioRoomStatus?.text = message }
@@ -5444,20 +5428,13 @@ class MainActivity : Activity() {
                         }
                     }
                 }, { connected ->
-                    participantRef.update(mapOf(
-                        "state" to if (connected) StudyRoomProtocol.STATE_CONNECTED else StudyRoomProtocol.STATE_JOINING,
-                        "micEnabled" to !initiallyMuted,
-                        "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
-                    )).addOnFailureListener { error ->
-                        android.util.Log.w("DOOSHAT-ROOM", "Could not update real connection state", error)
-                    }
                     runOnUiThread {
                         if (activeAudioRoomId == roomId) {
-                            status.text = if (connected) "🟢 الصوت متصل بالمشاركين — الميكروفون يعمل" else "🎙️ المكالمة شغالة والميكروفون مفتوح — في انتظار المشاركين"
-                        connectionBadge.text = if (connected) "● صوت متصل" else "● المايك نشط"
-                        val badgeColor = if (connected) 0xFF5865F2.toInt() else 0xFFB9C0C9.toInt()
-                        connectionBadge.setTextColor(badgeColor)
-                        connectionBadge.background = shape(C.panel, badgeColor, 1)
+                            status.text = if (connected) "🟢 المكالمة متصلة صوتيًا بالمشاركين" else "🎙️ الغرفة متصلة والميكروفون شغال — في انتظار المشاركين"
+                            connectionBadge.text = if (connected) "● صوت متصل" else "● الغرفة متصلة"
+                            val badgeColor = if (connected) 0xFF31D878.toInt() else 0xFF9AA3AD.toInt()
+                            connectionBadge.setTextColor(badgeColor)
+                            connectionBadge.background = shape(C.panel, badgeColor, 1)
                         }
                     }
                 })
@@ -5473,6 +5450,31 @@ class MainActivity : Activity() {
                         val activeMembers = snap?.documents.orEmpty()
                             .filter { it.getString("state") != StudyRoomProtocol.STATE_LEFT }
                         activeRoomParticipantCount = activeMembers.size
+                        if (activeMembers.isEmpty()) {
+                            activeRoomTimerRunnable?.let { handler.removeCallbacks(it) }
+                            activeRoomTimerRunnable = null
+                            activeRoomStartedAt = 0L
+                            timer.text = "00:00:00"
+                            db.collection(StudyRoomProtocol.ROOMS).document(roomId)
+                                .update("voiceStartedAt", null)
+                        } else {
+                            db.collection(StudyRoomProtocol.ROOMS).document(roomId).get()
+                                .addOnSuccessListener { roomSnapshot ->
+                                    if (activeAudioRoomId != roomId || activeRoomTimerRunnable != null) return@addOnSuccessListener
+                                    val started = roomSnapshot.getTimestamp("voiceStartedAt")
+                                    if (started != null) startSharedRoomTimer(roomId, started.toDate().time)
+                                    else db.collection(StudyRoomProtocol.ROOMS).document(roomId)
+                                        .update("voiceStartedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
+                                        .addOnSuccessListener {
+                                            db.collection(StudyRoomProtocol.ROOMS).document(roomId).get()
+                                                .addOnSuccessListener { fresh ->
+                                                    if (activeAudioRoomId == roomId && activeRoomTimerRunnable == null) {
+                                                        startSharedRoomTimer(roomId, fresh.getTimestamp("voiceStartedAt")?.toDate()?.time ?: System.currentTimeMillis())
+                                                    }
+                                                }
+                                        }
+                                }
+                        }
                         VoiceRoomNotificationService.update(
                             this, roomName, activeRoomParticipantCount, muted, speakerOn,
                             activeMembers.take(4).map { it.getString("displayName") ?: "عضو DOOSHAT" },
@@ -5611,8 +5613,8 @@ class MainActivity : Activity() {
                     speaker.background = shape(C.bg, 0xFF8293A3.toInt(), if (speakerOn) 2 else 1)
                     VoiceRoomNotificationService.update(this, roomName, activeRoomParticipantCount, muted, speakerOn)
                 }
-                // The participant remains JOINING until WebRTC confirms a real ICE connection.
-                // Firestore membership alone is not evidence that audio transport is active.
+                // The room and local microphone are ready immediately. Remote ICE state is
+                // tracked separately and never downgrades this participant's local room status.
             }.addOnFailureListener { error -> status.text = "تعذر دخول الغرفة: ${error.localizedMessage ?: "راجع صلاحيات Firestore"}" }
         }
         db.collection("users").document(user.uid).get().addOnSuccessListener { profileDoc ->
