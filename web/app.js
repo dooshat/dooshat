@@ -38,7 +38,19 @@ async function notifyEvent(event){
 function node(tag,text){const n=document.createElement(tag); if(text!=null)n.textContent=text;return n;}
 function skeletonRow(){const n=node("div");n.className="skeleton-row";n.append(node("i"),node("span"),node("b"));return n;}
 function button(label,fn){const b=node("button",label);b.onclick=async()=>{if(b.disabled)return;b.disabled=true;const idleLabel=label;b.textContent="جارٍ التنفيذ...";try{await fn();}catch(e){fail(e);}finally{if(b.isConnected){b.disabled=false;b.textContent=idleLabel;}}};return b;}
-function fail(e){el("error").textContent=e.message||String(e);}
+function friendlyError(e){
+ const code=e?.code||"";
+ const raw=String(e?.message||e||"");
+ if(raw && /[\\u0600-\\u06FF]/.test(raw))return raw;
+ if(code.includes("permission-denied"))return "مش مسموح بتنفيذ العملية دي بالحساب الحالي. راجع صلاحيات الحساب وحاول تاني.";
+ if(code.includes("unauthenticated")||code.includes("auth/"))return "انتهت جلسة تسجيل الدخول. سجّل الدخول مرة تانية.";
+ if(code.includes("unavailable")||code.includes("network")||code.includes("timeout"))return "الاتصال بالإنترنت غير مستقر. افحص الشبكة وحاول تاني.";
+ if(code.includes("already-exists"))return "البيانات دي موجودة بالفعل.";
+ if(code.includes("not-found"))return "العنصر المطلوب مش موجود أو اتنقل.";
+ if(code.includes("resource-exhausted"))return "تم الوصول للحد المسموح حاليًا. حاول بعد شوية.";
+ return "حصلت مشكلة أثناء تنفيذ العملية. حاول مرة تانية.";
+}
+function fail(e){el("error").textContent=friendlyError(e);}
 function clear(){if(unsubscribe)unsubscribe();unsubscribe=null;for(const stop of cleanups)stop();cleanups=[];el("view").replaceChildren();el("error").textContent="";}
 function watch(q,render,onError=fail){unsubscribe=onSnapshot(q,s=>render(s.docs),onError);}
 function labelTime(v){return v?.toDate? v.toDate().toLocaleString("ar-EG"):"";}
