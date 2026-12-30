@@ -4931,7 +4931,7 @@ class MainActivity : Activity() {
             view.background = shape(if (active) 0xFF246B55.toInt() else C.bg, 0xFF547D91.toInt(), 1)
         }
         capButton = TextView(this).apply {
-            text = "العدد: 5 أشخاص"; gravity = Gravity.CENTER; textSize = 12f
+            text = "✓ العدد: 5 أشخاص"; gravity = Gravity.CENTER; textSize = 12f
             typeface = Typeface.DEFAULT_BOLD; setTextColor(C.white)
             setPadding(dp(8), dp(7), dp(8), dp(7)); styleChoice(this, true)
             isClickable = true; isFocusable = true
@@ -4942,7 +4942,8 @@ class MainActivity : Activity() {
                     .setTitle("عدد المشاركين")
                     .setItems(labels) { _, which ->
                         selectedCap = values[which]
-                        capButton.text = "العدد: ${labels[which]}"
+                        capButton.text = "✓ العدد: ${labels[which]}"
+                        styleChoice(capButton, true)
                     }.create()
                 dialog.setOnShowListener { dialog.window?.setBackgroundDrawable(shape(C.panel, 0xFF547D91.toInt(), 2)) }
                 dialog.show()
@@ -4955,13 +4956,22 @@ class MainActivity : Activity() {
             isClickable = true; isFocusable = true
             setOnClickListener {
                 isPrivateRoom = !isPrivateRoom
-                text = "غرفة خاصة"
+                text = if (isPrivateRoom) "✓ غرفة خاصة" else "غرفة خاصة"
                 styleChoice(this, isPrivateRoom)
             }
         }
         settingsRow.addView(capButton, LinearLayout.LayoutParams(-2, dp(30)).apply { marginEnd = dp(6) })
         settingsRow.addView(privateButton, LinearLayout.LayoutParams(-2, dp(30)))
         createPanel.addView(settingsRow, LinearLayout.LayoutParams(-1, dp(30)))
+        val startMutedCheck = android.widget.CheckBox(this).apply {
+            text = "ابدأ الغرفة والميكروفون مكتومًا"
+            isChecked = true
+            textSize = 12f
+            setTextColor(C.white)
+            buttonTintList = android.content.res.ColorStateList.valueOf(C.silver)
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+        }
+        createPanel.addView(startMutedCheck, LinearLayout.LayoutParams(-1, dp(38)))
         val entryRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -4977,16 +4987,17 @@ class MainActivity : Activity() {
             if (roomName.length < 2) { toast("اكتب اسم الروم"); return@action }
             val cap = selectedCap
             val code = if (isPrivateRoom) (100000..999999).random().toString() else ""
+            val startMuted = startMutedCheck.isChecked
             val data = hashMapOf<String, Any>(
                 "schemaVersion" to 1, "ownerUid" to user.uid, "name" to roomName,
                 "visibility" to if (isPrivateRoom) "private" else "public",
                 "status" to "open", "invitedUids" to listOf(user.uid), "maxParticipants" to cap,
-                "inviteCode" to code,
+                "inviteCode" to code, "startMuted" to startMuted,
                 "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
                 "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
             )
             db.collection(StudyRoomProtocol.ROOMS).add(data)
-                .addOnSuccessListener { ref -> enterVoiceRoom(ref.id, roomName, cap, root) }
+                .addOnSuccessListener { ref -> enterVoiceRoom(ref.id, roomName, cap, root, startMuted) }
                 .addOnFailureListener { toast("تعذر إنشاء الغرفة. افحص الإنترنت وحاول مرة أخرى.") }
         }, LinearLayout.LayoutParams(dp(88), dp(42)).apply { marginStart = dp(6) })
         createPanel.addView(entryRow, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(5) })
@@ -5136,7 +5147,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun enterVoiceRoom(roomId: String, roomName: String, cap: Int, host: LinearLayout) {
+    private fun enterVoiceRoom(roomId: String, roomName: String, cap: Int, host: LinearLayout, startMuted: Boolean = true) {
         val user = auth.currentUser ?: return
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 4170)
@@ -5225,7 +5236,7 @@ class MainActivity : Activity() {
             val v = TextView(this).apply {
                 text = label; gravity = Gravity.CENTER; textSize = 11f
                 setTextColor(C.white); typeface = Typeface.DEFAULT_BOLD
-                background = shape(0xFF24394A.toInt(), 0xFF45647A.toInt(), 1)
+                background = shape(C.bg, 0xFF8293A3.toInt(), 1)
                 isClickable = true; isFocusable = true
                 setPadding(dp(3), dp(8), dp(3), dp(8))
             }
@@ -5233,11 +5244,11 @@ class MainActivity : Activity() {
             controls.addView(v, LinearLayout.LayoutParams(0, dp(54), 1f).apply { marginStart = dp(2); marginEnd = dp(2) })
             return v
         }
-        val mic = control("🎙\nمكتوم") {}
-        val speaker = control("🔊\nالسماعة") {}
-        val camera = control("📹\nفيديو") { toast("تشغيل كاميرا الفيديو غير مفعّل في إصدار الغرف الحالي") }
-        val screen = control("▣\nالشاشة") { toast("مشاركة الشاشة غير مفعّلة في إصدار الغرف الحالي") }
-        val leave = control("✕\nخروج") {
+        val mic = control("◉\nمكتوم") {}
+        val speaker = control("◖\nالسماعة") {}
+        val camera = control("▣\nفيديو") { toast("تشغيل كاميرا الفيديو غير مفعّل حاليًا") }
+        val screen = control("▤\nالشاشة") { toast("مشاركة الشاشة غير مفعّلة حاليًا") }
+        val leave = control("×\nخروج") {
             activeAudioRoomManager?.release(); activeAudioRoomManager = null
             activeRoomRosterListener?.remove(); activeRoomRosterListener = null
             activeAudioRoomId = null
@@ -5299,17 +5310,21 @@ class MainActivity : Activity() {
                             grid.addView(tile, lp)
                         }
                     }
-                var muted = true
+                var muted = startMuted
+                manager.setMuted(muted)
+                mic.text = if (muted) "◉\nمكتوم" else "◉\nمفتوح"
                 mic.setOnClickListener {
                     muted = !muted; manager.setMuted(muted)
-                    mic.text = if (muted) "🎙\nمكتوم" else "🎙\nمفتوح"
+                    mic.text = if (muted) "◉\nمكتوم" else "◉\nمفتوح"
+                    mic.background = shape(C.bg, 0xFF8293A3.toInt(), if (muted) 1 else 2)
                     db.collection(StudyRoomProtocol.ROOMS).document(roomId).collection(StudyRoomProtocol.PARTICIPANTS)
                         .document(user.uid).update(mapOf("micEnabled" to !muted, "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
                 }
                 var speakerOn = true
                 speaker.setOnClickListener {
                     speakerOn = !speakerOn; manager.setSpeakerEnabled(speakerOn)
-                    speaker.text = if (speakerOn) "🔊\nالسماعة" else "🔈\nالهاتف"
+                    speaker.text = if (speakerOn) "◖\nالسماعة" else "◖\nالهاتف"
+                    speaker.background = shape(C.bg, 0xFF8293A3.toInt(), if (speakerOn) 2 else 1)
                 }
                 db.collection(StudyRoomProtocol.ROOMS).document(roomId).collection(StudyRoomProtocol.PARTICIPANTS)
                     .document(user.uid).update(mapOf("state" to StudyRoomProtocol.STATE_CONNECTED, "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
