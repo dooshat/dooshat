@@ -1,0 +1,1 @@
+// Local development fallback. GitHub Pages deployment replaces this file with the repository secret.\nexport const METERED_API_KEY = "";\n
