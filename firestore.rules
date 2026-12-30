@@ -965,18 +965,29 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time;
 
-      allow update: if isActiveMember()
-        && resource.data.ownerUid == request.auth.uid
-        && request.resource.data.ownerUid == resource.data.ownerUid
-        && request.resource.data.createdAt == resource.data.createdAt
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'name','status','invitedUids','updatedAt'
-        ])
-        && request.resource.data.name is string
-        && request.resource.data.name.size() >= 3
-        && request.resource.data.name.size() <= 60
-        && request.resource.data.status in ['open','closed']
-        && request.resource.data.updatedAt == request.time;
+      allow update: if isActiveMember() && (
+        (resource.data.ownerUid == request.auth.uid
+          && request.resource.data.ownerUid == resource.data.ownerUid
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'name','status','invitedUids','updatedAt'
+          ])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() >= 3
+          && request.resource.data.name.size() <= 60
+          && request.resource.data.status in ['open','closed']
+          && request.resource.data.updatedAt == request.time)
+        || (roomId in ['default_five_1','default_five_2','default_five_3','default_ten_1','default_ten_2','default_ten_3','default_two_1','default_two_2','default_everyone']
+          && request.resource.data.ownerUid == resource.data.ownerUid
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','visibility','status','maxParticipants','startMuted','updatedAt'])
+          && request.resource.data.name in ['Room 1 Five Max','Room 2 Five Max','Room 3 Five Max','Room 1 Ten Max','Room 2 Ten Max','Room 3 Ten Max','Room 1 Two Max','Room 2 Two Max','Everyone']
+          && request.resource.data.visibility == 'public'
+          && request.resource.data.status == 'open'
+          && request.resource.data.maxParticipants in [2,5,10]
+          && request.resource.data.startMuted == true
+          && request.resource.data.updatedAt == request.time)
+      );
 
       allow delete: if isActiveMember() && resource.data.ownerUid == request.auth.uid;
 
