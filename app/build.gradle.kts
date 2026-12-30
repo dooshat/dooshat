@@ -15,8 +15,8 @@ android {
         applicationId = "com.dooshat.social"
         minSdk = 23
         targetSdk = 35
-        versionCode = 237
-        versionName = "1.2.27"
+        versionCode = 238
+        versionName = "1.2.28"
         val meteredKey = System.getenv("METERED_TURN_API_KEY") ?: ""
         buildConfigField("String", "METERED_TURN_API_KEY", "\"$meteredKey\"")
     }
