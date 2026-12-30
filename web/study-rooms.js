@@ -238,16 +238,17 @@ export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) 
       ["default_ten_1","Room 1 Ten Max",10],["default_ten_2","Room 2 Ten Max",10],["default_ten_3","Room 3 Ten Max",10],
       ["default_two_1","Room 1 Two Max",2],["default_two_2","Room 2 Two Max",2],["default_everyone","Everyone",10]
     ];
+    // Create the shared default rooms directly. A transaction first reads a
+    // missing document, which Firestore rules correctly reject for non-members.
     await Promise.all(defaults.map(async([id,name,capacity])=>{
-      const ref=doc(db,STUDY_ROOMS,id);
       try{
-        await runTransaction(db,async tx=>{
-          const snap=await tx.get(ref);
-          if(!snap.exists())tx.set(ref,{schemaVersion:1,ownerUid:uid,name,visibility:ROOM_VISIBILITY.PUBLIC,
-            status:ROOM_STATUS.OPEN,invitedUids:[uid],maxParticipants:capacity,startMuted:true,inviteCode:"",
-            createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
-        });
-      }catch(error){console.warn("Default room seed",id,error);}
+        await setDoc(doc(db,STUDY_ROOMS,id),{schemaVersion:1,ownerUid:uid,name,visibility:ROOM_VISIBILITY.PUBLIC,
+          status:ROOM_STATUS.OPEN,invitedUids:[uid],maxParticipants:capacity,startMuted:true,inviteCode:"",
+          createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+      }catch(error){
+        // Existing shared defaults are intentionally immutable to ordinary users.
+        if(error?.code!=="permission-denied"&&error?.code!=="already-exists")console.warn("Default room seed",id,error);
+      }
     }));
   }
 
