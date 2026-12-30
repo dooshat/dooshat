@@ -9054,6 +9054,40 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(dp(size), dp(size))
         }
 
+    private fun voiceRoomNavIcon(sizeDp: Int, tint: Int): View = object : View(this) {
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val side = minOf(width, height).toFloat()
+            val cx = width / 2f; val cy = height / 2f
+            val scale = side / 32f
+            canvas.save(); canvas.translate(cx, cy); canvas.scale(scale, scale)
+            p.color = tint; p.style = Paint.Style.STROKE; p.strokeWidth = 2.5f; p.strokeCap = Paint.Cap.ROUND
+            canvas.save(); canvas.rotate(-24f, -5f, 2f)
+            p.style = Paint.Style.FILL
+            val body = android.graphics.Path().apply {
+                moveTo(-13f, -5f); lineTo(-6f, -5f); lineTo(2f, -12f)
+                quadTo(4f, -13f, 4f, -10f); lineTo(4f, 10f)
+                quadTo(4f, 13f, 2f, 12f); lineTo(-6f, 5f); lineTo(-13f, 5f); close()
+            }
+            canvas.drawPath(body, p)
+            p.style = Paint.Style.STROKE
+            canvas.drawLine(-10f, -3f, -10f, 3f, p)
+            canvas.restore()
+            p.style = Paint.Style.STROKE
+            canvas.drawArc(1f, -12f, 22f, 12f, -58f, 116f, false, p)
+            canvas.drawArc(5f, -8f, 17f, 8f, -58f, 116f, false, p)
+            p.style = Paint.Style.FILL
+            val spark = android.graphics.Path().apply {
+                moveTo(13f, -13f); lineTo(16f, -7f); lineTo(22f, -5f)
+                lineTo(16f, -2f); lineTo(13f, 4f); lineTo(11f, -2f)
+                lineTo(5f, -5f); lineTo(11f, -7f); close()
+            }
+            canvas.drawPath(spark, p)
+            canvas.restore()
+        }
+    }.apply { contentDescription = "غرف صوتية" }
+
     private fun bottomBar(activeIndex: Int = 0): View {
         val bar = LinearLayout(this).apply {
             tag = "dooshat_bottom_navigation"
@@ -9107,7 +9141,7 @@ class MainActivity : Activity() {
             }
             val selected = index == activeIndex
             val tint = if (selected) 0xFF2796FF.toInt() else if (C.darkMode) Color.WHITE else 0xFF111820.toInt()
-            item.addView(iconImage(iconName, 25, tint), LinearLayout.LayoutParams(dp(27), dp(27)))
+            item.addView(if (index == 3) voiceRoomNavIcon(27, tint) else iconImage(iconName, 25, tint), LinearLayout.LayoutParams(dp(27), dp(27)))
             item.addView(TextView(this).apply {
                 text = label
                 gravity = Gravity.CENTER
