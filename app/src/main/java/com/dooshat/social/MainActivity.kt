@@ -5019,7 +5019,6 @@ class MainActivity : Activity() {
         }
         activeAudioRoomManager?.release()
         val sessionId = user.uid
-        val profile = db.collection("users").document(user.uid).get()
         val room = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12)); setBackgroundColor(C.bg) }
         room.addView(txt(roomName, 21f, C.white, true))
         room.addView(txt("قناة صوتية مباشرة • الحد الأقصى $cap", 12f, C.muted))
@@ -5079,7 +5078,7 @@ class MainActivity : Activity() {
                     speaker.text = if (speakerOn) "🔊 السماعة" else "🔈 سماعة الهاتف"
                 }
                 db.collection(StudyRoomProtocol.ROOMS).document(roomId).collection(StudyRoomProtocol.PARTICIPANTS)
-                    .document(sessionId).update("state", StudyRoomProtocol.STATE_CONNECTED)
+                    .document(sessionId).update(mapOf("state" to StudyRoomProtocol.STATE_CONNECTED, "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
             }.addOnFailureListener { error ->
                 status.text = "تعذر دخول الغرفة: ${error.localizedMessage}"
             }
@@ -9402,6 +9401,16 @@ class MainActivity : Activity() {
         stopCallTone()
         activeCallManager?.endCall()
         activeCallManager = null
+        activeAudioRoomManager?.release()
+        activeAudioRoomManager = null
+        activeAudioRoomId?.let { roomId ->
+            auth.currentUser?.uid?.let { uid ->
+                db.collection(StudyRoomProtocol.ROOMS).document(roomId)
+                    .collection(StudyRoomProtocol.PARTICIPANTS).document(uid)
+                    .update(mapOf("state" to StudyRoomProtocol.STATE_LEFT, "micEnabled" to false,
+                        "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+            }
+        }
         updateExecutor.shutdownNow()
         super.onDestroy()
     }
