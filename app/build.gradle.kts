@@ -5,6 +5,9 @@ plugins {
 }
 
 android {
+    buildFeatures {
+        buildConfig = true
+    }
     namespace = "com.dooshat.social"
     compileSdk = 35
 
@@ -14,6 +17,8 @@ android {
         targetSdk = 35
         versionCode = 236
         versionName = "1.2.26"
+        val meteredKey = System.getenv("METERED_TURN_API_KEY") ?: ""
+        buildConfigField("String", "METERED_TURN_API_KEY", "\"$meteredKey\"")
     }
 
     signingConfigs {
