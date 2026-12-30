@@ -61,9 +61,9 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.24
-          name: DOOSHAT 1.2.24
-          body: "DOOSHAT_VERSION_CODE=234"
+          tag_name: v1.2.25
+          name: DOOSHAT 1.2.25
+          body: "DOOSHAT_VERSION_CODE=235"
           make_latest: true
           files: app/build/outputs/apk/release/app-release.apk
 
