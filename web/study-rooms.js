@@ -155,24 +155,30 @@ export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) 
     const meterData=meter?new Uint8Array(meter.fftSize):null;
     const controls=el("div");controls.className="room-controls";
     let micOn=!startMuted,speakerMuted=false;
-    const mic=btn(micOn?"◉  كتم الميكروفون":"◉  فتح الميكروفون",async()=>{
+    const control=(icon,label,fn,extra="")=>{
+      const b=el("button");b.type="button";b.className="room-control "+extra;
+      const img=el("img");img.src="./room-icons/"+icon+".svg";img.alt="";
+      const caption=el("span",label);b.append(img,caption);b.onclick=()=>Promise.resolve().then(fn).catch(report);return b;
+    };
+    const mic=control(micOn?"mic-on":"mic-off",micOn?"كتم الميكروفون":"فتح الميكروفون",async()=>{
       micOn=!micOn;localStream.getAudioTracks().forEach(t=>t.enabled=micOn);
-      mic.textContent=micOn?"◉  كتم الميكروفون":"◉  فتح الميكروفون";
+      mic.querySelector("img").src="./room-icons/"+(micOn?"mic-on":"mic-off")+".svg";
+      mic.querySelector("span").textContent=micOn?"كتم الميكروفون":"فتح الميكروفون";
       mic.classList.toggle("is-active",micOn);
       await updateDoc(ref,{micEnabled:micOn,lastSeenAt:serverTimestamp()});
       setStatus(micOn?"الميكروفون مفتوح.":"الميكروفون مكتوم.");
     });
     mic.classList.toggle("is-active",micOn);
-    const speaker=btn("◖  كتم السماعة",()=>{
+    const speaker=control("speaker","كتم السماعة",()=>{
       speakerMuted=!speakerMuted;active.speakerMuted=speakerMuted;
       active.peers.forEach(peer=>{if(peer.audio)peer.audio.muted=speakerMuted;});
-      speaker.textContent=speakerMuted?"◖  تشغيل السماعة":"◖  كتم السماعة";
+      speaker.querySelector("span").textContent=speakerMuted?"تشغيل السماعة":"كتم السماعة";
       speaker.classList.toggle("is-active",!speakerMuted);
-    });
-    speaker.classList.add("is-active");
-    const leave=btn("×  مغادرة الغرفة",async()=>{await stopSession();await render(root);});
-    leave.classList.add("room-leave");
-    controls.append(mic,speaker,leave);
+    },"is-active");
+    const video=control("video","الفيديو",()=>setStatus("الفيديو غير مفعّل في الغرف الصوتية حاليًا."));
+    const screen=control("screen","مشاركة الشاشة",()=>setStatus("مشاركة الشاشة غير مفعّلة حاليًا."));
+    const leave=control("leave","مغادرة الغرفة",async()=>{await stopSession();await render(root);},"room-leave");
+    controls.append(mic,speaker,video,screen,leave);
     root.className="room-live-view";
     root.replaceChildren(el("h2",roomData.name||"غرفة DOOSHAT"),status,roster,audioBox,controls);
     active={uid:u.uid,roomId,sessionId,localStream,peers:new Map(),stops:[],heartbeat:null,status,audioBox,speakerMuted:false,meterContext,speakingTimer};
