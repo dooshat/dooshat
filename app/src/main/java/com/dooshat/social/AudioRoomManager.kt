@@ -37,19 +37,20 @@ internal class AudioRoomManager(
                 peer.pc.getStats { report ->
                     if (released || muted) return@getStats
                     val level = report.statsMap.values
-                        .filter { it.type == "media-source" && it.members["kind"] == "audio" }
+                        .filter { stat ->
+                            stat.members["kind"] == "audio" &&
+                                (stat.type == "media-source" || stat.type == "outbound-rtp")
+                        }
                         .mapNotNull { (it.members["audioLevel"] as? Number)?.toDouble() }
                         .maxOfOrNull { it } ?: 0.0
-                    if (level > 0.035 && !lastSpeaking) {
-                        lastSpeaking = true
-                        speakingHandler.post { if (!released) onSpeaking(true) }
-                    } else if (level < 0.018 && lastSpeaking) {
-                        lastSpeaking = false
-                        speakingHandler.post { if (!released) onSpeaking(false) }
+                    val speakingNow = level > 0.025
+                    if (speakingNow != lastSpeaking) {
+                        lastSpeaking = speakingNow
+                        speakingHandler.post { if (!released) onSpeaking(speakingNow) }
                     }
                 }
             }
-            speakingHandler.postDelayed(this, 350)
+            speakingHandler.postDelayed(this, 220)
         }
     }
 
