@@ -36,6 +36,8 @@ internal class AudioRoomManager(
         var offerApplied: Boolean = false,
         var answerApplied: Boolean = false,
         val pendingRemote: MutableList<IceCandidate> = mutableListOf(),
+        val pendingLocal: MutableList<IceCandidate> = mutableListOf(),
+        var docReady: Boolean = false,
         val seenCandidates: MutableSet<String> = mutableSetOf(),
         var docListener: ListenerRegistration? = null,
         var candidateListener: ListenerRegistration? = null
@@ -94,6 +96,8 @@ internal class AudioRoomManager(
         state.docListener = ref.addSnapshotListener { snap, error ->
             if (error != null || snap == null) return@addSnapshotListener
             val data = snap.data ?: return@addSnapshotListener
+            state.docReady = true
+            attachCandidateListener(state)
             val offer = data["offerSdp"] as? String
             val answer = data["answerSdp"] as? String
             if (!state.isOfferer && !offer.isNullOrBlank() && !state.offerApplied) {
@@ -114,8 +118,12 @@ internal class AudioRoomManager(
                 ), SessionDescription(SessionDescription.Type.ANSWER, answer))
             }
         }
-        val remoteCandidates = if (isOfferer) "calleeCandidates" else "callerCandidates"
-        state.candidateListener = ref.collection(remoteCandidates).addSnapshotListener { snap, error ->
+    }
+
+    private fun attachCandidateListener(state: PeerState) {
+        if (state.candidateListener != null) return
+        val collection = if (state.isOfferer) "calleeCandidates" else "callerCandidates"
+        state.candidateListener = state.ref.collection(collection).addSnapshotListener { snap, error ->
             if (error != null || snap == null) return@addSnapshotListener
             snap.documentChanges.forEach { change ->
                 if (change.type != com.google.firebase.firestore.DocumentChange.Type.ADDED ||
@@ -123,9 +131,11 @@ internal class AudioRoomManager(
                 val d = change.document
                 val candidate = IceCandidate(d.getString("sdpMid") ?: "0",
                     (d.getLong("sdpMLineIndex") ?: 0L).toInt(), d.getString("candidate") ?: return@forEach)
-                if (state.remoteDescriptionSet) pc.addIceCandidate(candidate) else state.pendingRemote.add(candidate)
+                if (state.remoteDescriptionSet) state.pc.addIceCandidate(candidate) else state.pendingRemote.add(candidate)
             }
         }
+    }
+
         if (state.isOfferer) createOffer(state)
     }
 
@@ -139,7 +149,10 @@ internal class AudioRoomManager(
                         "offerSdp" to offer.description,
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
-                    )).addOnFailureListener { onStatus("تعذر إرسال عرض الصوت: ${it.localizedMessage}") }
+                    )).addOnSuccessListener {
+                        state.docReady = true
+                        flushLocalCandidates(state)
+                    }.addOnFailureListener { onStatus("تعذر إرسال عرض الصوت: ${it.localizedMessage}") }
                 }, onFailure = { onStatus("تعذر تجهيز عرض الصوت: $it") }), offer)
             },
             onFailure = { onStatus("تعذر إنشاء عرض الصوت: $it") }
@@ -150,10 +163,12 @@ internal class AudioRoomManager(
         state.pc.createAnswer(observer(
             onCreate = { answer ->
                 state.pc.setLocalDescription(observer(onSet = {
+                    state.docReady = true
                     state.ref.update(mapOf(
                         "answerSdp" to answer.description,
                         "updatedAt" to FieldValue.serverTimestamp()
-                    )).addOnFailureListener { onStatus("تعذر إرسال رد الصوت: ${it.localizedMessage}") }
+                    )).addOnSuccessListener { flushLocalCandidates(state) }
+                        .addOnFailureListener { onStatus("تعذر إرسال رد الصوت: ${it.localizedMessage}") }
                 }, onFailure = { onStatus("تعذر تجهيز رد الصوت: $it") }), answer)
             },
             onFailure = { onStatus("تعذر إنشاء رد الصوت: $it") }
@@ -180,11 +195,22 @@ internal class AudioRoomManager(
     private fun writeLocalCandidate(remote: String, candidate: IceCandidate?) {
         if (candidate == null || released) return
         val state = peers[remote] ?: return
+        if (!state.docReady) { state.pendingLocal.add(candidate); return }
+        writeCandidate(state, candidate)
+    }
+
+    private fun flushLocalCandidates(state: PeerState) {
+        if (!state.docReady) return
+        state.pendingLocal.toList().forEach { writeCandidate(state, it) }
+        state.pendingLocal.clear()
+    }
+
+    private fun writeCandidate(state: PeerState, candidate: IceCandidate) {
         val collection = if (state.isOfferer) "callerCandidates" else "calleeCandidates"
         state.ref.collection(collection).add(mapOf(
             "uid" to uid, "sessionId" to sessionId, "candidate" to candidate.sdp,
             "sdpMid" to (candidate.sdpMid ?: "0"), "sdpMLineIndex" to candidate.sdpMLineIndex
-        ))
+        )).addOnFailureListener { onStatus("تعذر إرسال بيانات الاتصال: ${it.localizedMessage}") }
     }
 
     private inner class PeerObserver(private val remote: String) : PeerConnection.Observer {
