@@ -5103,7 +5103,7 @@ class MainActivity : Activity() {
                 minimumHeight = dp(50)
                 background = shape(C.panel, if (isMine) 0xFF2796FF.toInt() else 0xFFD6E8F5.toInt(), if (isMine) 2 else 1)
                 isClickable = true; isFocusable = true
-                setOnClickListener { enterVoiceRoom(roomId, roomName, cap, host, doc.getBoolean("startMuted") == true) }
+                setOnClickListener { enterVoiceRoom(roomId, roomName, cap, host, doc.getBoolean("startMuted") != false) }
             }
             val mark = FrameLayout(this).apply {
                 background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
@@ -5353,8 +5353,8 @@ class MainActivity : Activity() {
                             grid.addView(tile, lp)
                         }
                     }
-                var muted = startMuted
-                manager.setMuted(muted)
+                var muted = false
+                manager.setMuted(false)
                 mic.text = if (muted) "مكتوم" else "مفتوح"
                 mic.setOnClickListener {
                     muted = !muted; manager.setMuted(muted)
@@ -5372,7 +5372,7 @@ class MainActivity : Activity() {
                     speaker.background = shape(C.bg, 0xFF8293A3.toInt(), if (speakerOn) 2 else 1)
                 }
                 db.collection(StudyRoomProtocol.ROOMS).document(roomId).collection(StudyRoomProtocol.PARTICIPANTS)
-                    .document(user.uid).update(mapOf("state" to StudyRoomProtocol.STATE_CONNECTED, "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+                    .document(user.uid).update(mapOf("state" to StudyRoomProtocol.STATE_CONNECTED, "micEnabled" to true, "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
             }.addOnFailureListener { error -> status.text = "تعذر دخول الغرفة: ${error.localizedMessage ?: "راجع صلاحيات Firestore"}" }
         }
         db.collection("users").document(user.uid).get().addOnSuccessListener { profileDoc ->
