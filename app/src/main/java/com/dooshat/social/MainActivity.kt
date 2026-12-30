@@ -5466,7 +5466,7 @@ class MainActivity : Activity() {
             "photoUrl" to (user.photoUrl?.toString() ?: ""),
             "micEnabled" to !initiallyMuted, "cameraEnabled" to false, "screenSharing" to false, "speaking" to false,
             "pingMs" to 0, "joinedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
-            "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(), "state" to StudyRoomProtocol.STATE_CONNECTED
+            "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(), "state" to StudyRoomProtocol.STATE_JOINING
         )
         val participantRef = db.collection(StudyRoomProtocol.ROOMS).document(roomId)
             .collection(StudyRoomProtocol.PARTICIPANTS).document(user.uid)
