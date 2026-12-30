@@ -39,7 +39,7 @@ export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) 
     active.peers.set(remote.uid,state);
     const peerRef=doc(db,STUDY_ROOMS,active.roomId,PEERS,state.pairId);
     state.pc.onicecandidate=e=>{
-      if(!e.candidate)return;
+      if(!active||!e.candidate)return;
       const candidate=e.candidate.toJSON();
       const item={uid:active.uid,sessionId:active.sessionId,candidate:candidate.candidate||"",
         sdpMid:candidate.sdpMid||"0",sdpMLineIndex:Number(candidate.sdpMLineIndex??0)};
