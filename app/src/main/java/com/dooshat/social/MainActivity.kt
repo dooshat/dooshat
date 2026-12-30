@@ -5458,6 +5458,8 @@ class MainActivity : Activity() {
                 activeAudioRoomManager = manager
                 manager.start()
                 manager.setMuted(initiallyMuted)
+                var muted = initiallyMuted
+                var speakerOn = true
                 activeRoomRosterListener = db.collection(StudyRoomProtocol.ROOMS).document(roomId)
                     .collection(StudyRoomProtocol.PARTICIPANTS).addSnapshotListener(this) { snap, error ->
                         if (error != null) { status.text = "تعذر تحديث المشاركين: ${error.localizedMessage}"; return@addSnapshotListener }
@@ -5465,7 +5467,7 @@ class MainActivity : Activity() {
                         val activeMembers = snap?.documents.orEmpty()
                             .filter { it.getString("state") != StudyRoomProtocol.STATE_LEFT }
                         activeRoomParticipantCount = activeMembers.size
-                        VoiceRoomNotificationService.update(this, roomName, activeRoomParticipantCount, muted = false, speakerOn = true)
+                        VoiceRoomNotificationService.update(this, roomName, activeRoomParticipantCount, muted, speakerOn)
                         updateActiveRoomBanners()
                         activeMembers.forEach { doc ->
                             val memberName = doc.getString("displayName") ?: "عضو DOOSHAT"
@@ -5573,8 +5575,7 @@ class MainActivity : Activity() {
                             grid.addView(tile, lp)
                         }
                     }
-                var muted = initiallyMuted
-                manager.setMuted(startMuted)
+                manager.setMuted(initiallyMuted)
                 mic.text = if (muted) "مكتوم" else "مفتوح"
                 mic.setCompoundDrawablesWithIntrinsicBounds(null, getDrawable(resources.getIdentifier(if (muted) "ic_room_mic_off" else "ic_room_mic", "drawable", packageName))?.mutate()?.apply { setTint(C.white) }, null, null)
                 mic.setOnClickListener {
@@ -5586,7 +5587,6 @@ class MainActivity : Activity() {
                         .document(user.uid).update(mapOf("micEnabled" to !muted, "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
                     VoiceRoomNotificationService.update(this, roomName, activeRoomParticipantCount, muted, speakerOn)
                 }
-                var speakerOn = true
                 VoiceRoomNotificationService.setActionHandler { action ->
                     runOnUiThread {
                         when (action) {
