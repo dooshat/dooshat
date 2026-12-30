@@ -6,8 +6,7 @@ import {
   createRoomSessionId, peerPairId, STUDY_ROOMS, PARTICIPANTS, PEERS,
   ROOM_VISIBILITY, ROOM_STATUS, PARTICIPANT_STATE, PLATFORM, DEFAULT_ROOM_SESSION_CAP
 } from "./study-room-protocol.js";
-
-const ICE_SERVERS = [{ urls: "stun:stun.l.google.com:19302" }];
+import { getIceServers } from "./ice-config.js";
 
 export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) {
   let active = null;
@@ -34,7 +33,7 @@ export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) 
     if(!active || active.peers.has(remote.uid) || remote.uid===active.uid)return;
     const state={
       uid:remote.uid,sessionId:remote.sessionId,pairId:peerPairId(active.sessionId,remote.sessionId),
-      pc:new RTCPeerConnection({iceServers:ICE_SERVERS}),docReady:false,remoteSet:false,offerStarting:false,
+      pc:new RTCPeerConnection({iceServers:active.iceServers}),docReady:false,remoteSet:false,offerStarting:false,
       pendingLocal:[],pendingRemote:[],seen:new Set(),stops:[],audio:null,offerer:active.sessionId<remote.sessionId,
       offerApplied:false,answerApplied:false,candidateAttached:false
     };
@@ -134,6 +133,7 @@ export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) 
     if(!u)throw Error("سجّل الدخول أولًا.");
     if(!navigator.mediaDevices?.getUserMedia)throw Error("المتصفح لا يدعم الميكروفون أو يحتاج اتصالًا آمنًا.");
     const startMuted=roomData.startMuted!==false;
+    const iceServers=await getIceServers();
     const localStream=await navigator.mediaDevices.getUserMedia({audio:true,video:false});
     localStream.getAudioTracks().forEach(t=>t.enabled=!startMuted);
     const sessionId=createRoomSessionId();
@@ -181,7 +181,7 @@ export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) 
     controls.append(mic,speaker,video,screen,leave);
     root.className="room-live-view";
     root.replaceChildren(el("h2",roomData.name||"غرفة DOOSHAT"),status,roster,audioBox,controls);
-    active={uid:u.uid,roomId,sessionId,localStream,peers:new Map(),stops:[],heartbeat:null,status,audioBox,speakerMuted:false,meterContext,speakingTimer};
+    active={uid:u.uid,roomId,sessionId,localStream,iceServers,peers:new Map(),stops:[],heartbeat:null,status,audioBox,speakerMuted:false,meterContext,speakingTimer};
     if(meter&&meterData){speakingTimer=setInterval(()=>{
       if(!active||active.roomId!==roomId||micOn===false)return;
       meter.getByteTimeDomainData(meterData);
