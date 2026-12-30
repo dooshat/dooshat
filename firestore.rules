@@ -947,7 +947,7 @@ service cloud.firestore {
       allow create: if isActiveMember()
         && request.resource.data.keys().hasOnly([
           'schemaVersion','ownerUid','name','visibility','status','invitedUids',
-          'maxParticipants','inviteCode','createdAt','updatedAt'
+          'maxParticipants','startMuted','inviteCode','createdAt','updatedAt'
         ])
         && request.resource.data.schemaVersion == 1
         && request.resource.data.ownerUid == request.auth.uid
@@ -1000,7 +1000,7 @@ service cloud.firestore {
           && request.resource.data.displayName.size() <= 80
           && request.resource.data.photoUrl is string
           && request.resource.data.photoUrl.size() <= 2048
-          && request.resource.data.micEnabled == false
+          && request.resource.data.micEnabled == (get(/databases/$(database)/documents/studyRooms/$(roomId)).data.startMuted != false)
           && request.resource.data.cameraEnabled == false
           && request.resource.data.screenSharing == false
           && request.resource.data.speaking == false
