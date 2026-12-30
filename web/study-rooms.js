@@ -222,8 +222,36 @@ export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) 
     const head=el("section");head.className="panel room-create-panel";
     head.append(el("h2","غرف DOOSHAT الصوتية"));
     const name=el("input");name.placeholder="اسم الغرفة";name.maxLength=60;
-    const visibility=el("select");visibility.append(new Option("غرفة عامة","public"),new Option("غرفة خاصة","private"));
-    head.append(name,visibility,btn("إنشاء غرفة",()=>create(root,name.value,visibility.value)));
+    const settings=el("div");settings.className="room-create-settings";
+    const capLabel=el("strong","الحد الأقصى للمشاركين");
+    const capOptions=el("div");capOptions.className="room-choice-row";
+    let capacity=5;
+    const capButtons=[2,5,10].map(value=>{
+      const option=btn((value===5?"✓ ":"")+value,()=>{
+        capacity=value;
+        capButtons.forEach(b=>{const selected=Number(b.dataset.value)===capacity;b.classList.toggle("selected",selected);b.textContent=(selected?"✓ ":"")+b.dataset.value;});
+      });
+      option.dataset.value=String(value);option.className="room-choice"+(value===5?" selected":"");return option;
+    });
+    capButtons.forEach(b=>capOptions.append(b));
+    const visibilityLabel=el("strong","خصوصية الغرفة");
+    const visibilityRow=el("div");visibilityRow.className="room-choice-row";
+    let visibility="public";
+    const publicButton=btn("✓ عامة",()=>{visibility="public";syncVisibility();});
+    const privateButton=btn("خاصة",()=>{visibility="private";syncVisibility();});
+    [publicButton,privateButton].forEach(b=>{b.className="room-choice";visibilityRow.append(b);});
+    function syncVisibility(){
+      publicButton.textContent=(visibility==="public"?"✓ ":"")+"عامة";
+      privateButton.textContent=(visibility==="private"?"✓ ":"")+"خاصة";
+      publicButton.classList.toggle("selected",visibility==="public");
+      privateButton.classList.toggle("selected",visibility==="private");
+    }
+    syncVisibility();
+    const muteLabel=el("label");muteLabel.className="room-setting-check";
+    const mute=el("input");mute.type="checkbox";mute.checked=true;
+    muteLabel.append(mute,el("span","ابدأ الغرفة والميكروفون مكتومًا"));
+    settings.append(capLabel,capOptions,visibilityLabel,visibilityRow,muteLabel);
+    head.append(name,settings,btn("إنشاء غرفة",()=>create(root,name.value,visibility,capacity,mute.checked)));
     const invite=el("input");invite.placeholder="كود الغرفة الخاصة";
     head.append(invite,btn("دخول بالكود",async()=>{
       const code=invite.value.trim();if(!/^\\d{6}$/.test(code))throw Error("اكتب كود دعوة مكوّنًا من 6 أرقام.");
