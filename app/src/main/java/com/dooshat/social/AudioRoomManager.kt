@@ -396,12 +396,14 @@ internal class AudioRoomManager(
         override fun onDataChannel(channel: DataChannel?) {}
         override fun onRenegotiationNeeded() {}
         override fun onAddTrack(receiver: RtpReceiver?, streams: Array<out MediaStream>?) {
-            (receiver?.track() as? AudioTrack)?.setEnabled(true)
-            onStatus("تم استقبال صوت أحد المشاركين")
+            val track = receiver?.track() as? AudioTrack
+            track?.setEnabled(true)
+            if (track != null) onStatus("تم استقبال مسار صوت من مشارك")
         }
         override fun onTrack(transceiver: RtpTransceiver?) {
-            (transceiver?.receiver?.track() as? AudioTrack)?.setEnabled(true)
-            onStatus("تم استقبال صوت أحد المشاركين")
+            val track = transceiver?.receiver?.track() as? AudioTrack
+            track?.setEnabled(true)
+            if (track != null) onStatus("تم استقبال مسار صوت من مشارك")
         }
     }
 
