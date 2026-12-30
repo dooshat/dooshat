@@ -441,3 +441,21 @@ html[data-theme="dark"] .header-brand .brand-logo-dark{display:block}
 .room-card b{font-size:.92rem;margin:0}
 .room-card p{font-size:.78rem;margin:2px 0 0}
 .room-card button{padding:7px 11px;font-size:.84rem;white-space:nowrap}
+
+/* Live room dock: keep monochrome controls at the bottom of the room view */
+.room-live-view{display:flex;flex-direction:column;min-height:calc(100dvh - 190px);gap:10px;padding-bottom:0}
+.room-live-view>h2{margin:0 0 2px}
+.room-live-status{margin:0;color:var(--muted);font-size:.88rem}
+.room-live-view .room-roster{flex:1;min-height:110px;overflow:auto}
+.room-live-view .room-controls{position:sticky;bottom:0;z-index:20;display:flex;gap:8px;margin:12px 0 0;padding:10px;background:var(--paper);border:1px solid var(--line);border-radius:18px;box-shadow:0 -5px 18px #00000012}
+.room-live-view .room-controls button{flex:1;min-height:46px;margin:0;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-weight:750;font-size:.88rem;letter-spacing:.1px}
+.room-live-view .room-controls button.is-active{background:var(--paper);border-color:var(--muted);box-shadow:inset 0 0 0 1px var(--muted)}
+.room-live-view .room-controls button.room-leave{flex:0 0 auto;padding-inline:18px}
+.room-create-settings{display:grid;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--bg)}
+.room-create-settings>strong{font-size:.86rem;color:var(--ink);margin-top:2px}
+.room-choice-row{display:flex;flex-wrap:wrap;gap:7px}
+.room-create-panel .room-choice{min-width:64px;padding:8px 15px;border:1px solid var(--line);border-radius:999px;background:var(--paper);color:var(--ink);font-weight:700}
+.room-create-panel .room-choice.selected{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink);background:var(--paper);color:var(--ink)}
+.room-setting-check{display:flex;align-items:center;gap:9px;margin-top:4px;padding:9px 2px;color:var(--ink);font-size:.88rem}
+.room-setting-check input{width:18px;height:18px;accent-color:var(--ink)}
+@media(max-width:600px){.room-live-view{min-height:calc(100dvh - 150px)}.room-live-view .room-controls{gap:5px;padding:7px}.room-live-view .room-controls button{min-height:44px;padding:8px 9px;font-size:.78rem}}
