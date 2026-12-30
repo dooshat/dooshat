@@ -118,6 +118,7 @@ internal class AudioRoomManager(
                 ), SessionDescription(SessionDescription.Type.ANSWER, answer))
             }
         }
+        if (state.isOfferer) createOffer(state)
     }
 
     private fun attachCandidateListener(state: PeerState) {
@@ -135,10 +136,7 @@ internal class AudioRoomManager(
             }
         }
     }
-
-        if (state.isOfferer) createOffer(state)
-    }
-
+ 
     private fun createOffer(state: PeerState) {
         state.pc.createOffer(observer(
             onCreate = { offer ->
