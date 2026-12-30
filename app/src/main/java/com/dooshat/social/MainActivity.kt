@@ -5176,7 +5176,7 @@ class MainActivity : Activity() {
                 minimumHeight = dp(50)
                 background = shape(C.panel, if (isMine) 0xFF2796FF.toInt() else 0xFFD6E8F5.toInt(), if (isMine) 2 else 1)
                 isClickable = true; isFocusable = true
-                setOnClickListener { enterVoiceRoom(roomId, roomName, cap, host, doc.getBoolean("startMuted") != false) }
+                setOnClickListener { enterVoiceRoom(roomId, roomName, cap, host, false) }
             }
             val mark = FrameLayout(this).apply {
                 background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
@@ -5226,6 +5226,8 @@ class MainActivity : Activity() {
     }
 
     private fun enterVoiceRoom(roomId: String, roomName: String, cap: Int, host: LinearLayout, startMuted: Boolean = false) {
+        // Voice rooms always start with the microphone enabled.
+        val initiallyMuted = false
         val user = auth.currentUser ?: return
         var ownPhotoBitmap: Bitmap? = null
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -5364,6 +5366,8 @@ class MainActivity : Activity() {
         val camera = control("فيديو", "ic_room_video") { toast("تشغيل كاميرا الفيديو غير مفعّل حاليًا") }
         val screen = control("الشاشة", "ic_room_screen") { toast("مشاركة الشاشة غير مفعّلة حاليًا") }
         val leave = control("خروج", "ic_room_exit") {
+            VoiceRoomNotificationService.stop(this)
+            VoiceRoomNotificationService.setActionHandler(null)
             activeAudioRoomManager?.release(); activeAudioRoomManager = null
             activeRoomRosterListener?.remove(); activeRoomRosterListener = null
             activeRoomTimerRunnable?.let { handler.removeCallbacks(it) }; activeRoomTimerRunnable = null
@@ -5382,7 +5386,7 @@ class MainActivity : Activity() {
             "uid" to user.uid, "sessionId" to sessionId, "platform" to StudyRoomProtocol.PLATFORM_ANDROID,
             "displayName" to "عضو DOOSHAT",
             "photoUrl" to (user.photoUrl?.toString() ?: ""),
-            "micEnabled" to !startMuted, "cameraEnabled" to false, "screenSharing" to false, "speaking" to false,
+            "micEnabled" to !initiallyMuted, "cameraEnabled" to false, "screenSharing" to false, "speaking" to false,
             "pingMs" to 0, "joinedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
             "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(), "state" to StudyRoomProtocol.STATE_JOINING
         )
@@ -5436,7 +5440,7 @@ class MainActivity : Activity() {
                 }, { connected ->
                     participantRef.update(mapOf(
                         "state" to if (connected) StudyRoomProtocol.STATE_CONNECTED else StudyRoomProtocol.STATE_JOINING,
-                        "micEnabled" to !startMuted,
+                        "micEnabled" to !initiallyMuted,
                         "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
                     )).addOnFailureListener { error ->
                         android.util.Log.w("DOOSHAT-ROOM", "Could not update real connection state", error)
@@ -5453,7 +5457,7 @@ class MainActivity : Activity() {
                 })
                 activeAudioRoomManager = manager
                 manager.start()
-                manager.setMuted(startMuted)
+                manager.setMuted(initiallyMuted)
                 activeRoomRosterListener = db.collection(StudyRoomProtocol.ROOMS).document(roomId)
                     .collection(StudyRoomProtocol.PARTICIPANTS).addSnapshotListener(this) { snap, error ->
                         if (error != null) { status.text = "تعذر تحديث المشاركين: ${error.localizedMessage}"; return@addSnapshotListener }
@@ -5461,6 +5465,7 @@ class MainActivity : Activity() {
                         val activeMembers = snap?.documents.orEmpty()
                             .filter { it.getString("state") != StudyRoomProtocol.STATE_LEFT }
                         activeRoomParticipantCount = activeMembers.size
+                        VoiceRoomNotificationService.update(this, roomName, activeRoomParticipantCount, muted = false, speakerOn = true)
                         updateActiveRoomBanners()
                         activeMembers.forEach { doc ->
                             val memberName = doc.getString("displayName") ?: "عضو DOOSHAT"
@@ -5568,7 +5573,7 @@ class MainActivity : Activity() {
                             grid.addView(tile, lp)
                         }
                     }
-                var muted = startMuted
+                var muted = initiallyMuted
                 manager.setMuted(startMuted)
                 mic.text = if (muted) "مكتوم" else "مفتوح"
                 mic.setCompoundDrawablesWithIntrinsicBounds(null, getDrawable(resources.getIdentifier(if (muted) "ic_room_mic_off" else "ic_room_mic", "drawable", packageName))?.mutate()?.apply { setTint(C.white) }, null, null)
@@ -5579,13 +5584,25 @@ class MainActivity : Activity() {
                     mic.background = shape(C.bg, 0xFF8293A3.toInt(), if (muted) 1 else 2)
                     db.collection(StudyRoomProtocol.ROOMS).document(roomId).collection(StudyRoomProtocol.PARTICIPANTS)
                         .document(user.uid).update(mapOf("micEnabled" to !muted, "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
+                    VoiceRoomNotificationService.update(this, roomName, activeRoomParticipantCount, muted, speakerOn)
                 }
                 var speakerOn = true
+                VoiceRoomNotificationService.setActionHandler { action ->
+                    runOnUiThread {
+                        when (action) {
+                            VoiceRoomNotificationService.ACTION_MIC -> mic.performClick()
+                            VoiceRoomNotificationService.ACTION_SPEAKER -> speaker.performClick()
+                            VoiceRoomNotificationService.ACTION_LEAVE -> leave.performClick()
+                        }
+                    }
+                }
+                VoiceRoomNotificationService.show(this, roomName, activeRoomParticipantCount, muted, speakerOn)
                 speaker.setOnClickListener {
                     speakerOn = !speakerOn; manager.setSpeakerEnabled(speakerOn)
                     speaker.setCompoundDrawablesWithIntrinsicBounds(null, getDrawable(resources.getIdentifier(if (speakerOn) "ic_room_volume" else "ic_room_phone", "drawable", packageName))?.mutate()?.apply { setTint(C.white) }, null, null)
                     speaker.text = if (speakerOn) "السماعة" else "الهاتف"
                     speaker.background = shape(C.bg, 0xFF8293A3.toInt(), if (speakerOn) 2 else 1)
+                    VoiceRoomNotificationService.update(this, roomName, activeRoomParticipantCount, muted, speakerOn)
                 }
                 // The participant remains JOINING until WebRTC confirms a real ICE connection.
                 // Firestore membership alone is not evidence that audio transport is active.
