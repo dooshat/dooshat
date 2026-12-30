@@ -1023,6 +1023,78 @@ service cloud.firestore {
 
         allow delete: if isActiveMember() && resource.data.uid == request.auth.uid;
       }
+
+      // One deterministic WebRTC peer document for each pair of room sessions.
+      match /peers/{pairId} {
+        function offerUid() {
+          return get(/databases/$(database)/documents/studyRooms/$(roomId)/participants/$(resource.data.offerSessionId)).data.uid;
+        }
+        function answerUid() {
+          return get(/databases/$(database)/documents/studyRooms/$(roomId)/participants/$(resource.data.answerSessionId)).data.uid;
+        }
+        function canReadPeer() {
+          return isActiveMember()
+            && exists(/databases/$(database)/documents/studyRooms/$(roomId)/participants/$(resource.data.offerSessionId))
+            && exists(/databases/$(database)/documents/studyRooms/$(roomId)/participants/$(resource.data.answerSessionId))
+            && request.auth.uid in [offerUid(), answerUid()];
+        }
+        allow get, list: if canReadPeer();
+
+        allow create: if isActiveMember()
+          && request.resource.data.keys().hasOnly([
+            'offerSessionId','answerSessionId','offerSdp','createdAt','updatedAt'
+          ])
+          && request.resource.data.offerSessionId is string
+          && request.resource.data.answerSessionId is string
+          && request.resource.data.offerSessionId < request.resource.data.answerSessionId
+          && request.resource.data.offerSessionId != request.resource.data.answerSessionId
+          && exists(/databases/$(database)/documents/studyRooms/$(roomId)/participants/$(request.resource.data.offerSessionId))
+          && exists(/databases/$(database)/documents/studyRooms/$(roomId)/participants/$(request.resource.data.answerSessionId))
+          && get(/databases/$(database)/documents/studyRooms/$(roomId)/participants/$(request.resource.data.offerSessionId)).data.uid == request.auth.uid
+          && get(/databases/$(database)/documents/studyRooms/$(roomId)/participants/$(request.resource.data.offerSessionId)).data.state != 'left'
+          && get(/databases/$(database)/documents/studyRooms/$(roomId)/participants/$(request.resource.data.answerSessionId)).data.state != 'left'
+          && request.resource.data.offerSdp is string
+          && request.resource.data.offerSdp.size() <= 20000
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+
+        allow update: if canReadPeer()
+          && request.auth.uid == answerUid()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answerSdp','updatedAt'])
+          && request.resource.data.answerSdp is string
+          && request.resource.data.answerSdp.size() <= 20000
+          && request.resource.data.updatedAt == request.time;
+
+        allow delete: if false;
+
+        match /callerCandidates/{candidateId} {
+          allow read: if canReadPeer();
+          allow create: if canReadPeer()
+            && request.resource.data.keys().hasOnly(['uid','sessionId','candidate','sdpMid','sdpMLineIndex'])
+            && request.resource.data.sessionId == resource.data.offerSessionId
+            && request.resource.data.uid == offerUid()
+            && request.auth.uid == offerUid()
+            && request.resource.data.candidate is string
+            && request.resource.data.candidate.size() <= 4000
+            && request.resource.data.sdpMid is string
+            && request.resource.data.sdpMLineIndex is int;
+          allow update, delete: if false;
+        }
+
+        match /calleeCandidates/{candidateId} {
+          allow read: if canReadPeer();
+          allow create: if canReadPeer()
+            && request.resource.data.keys().hasOnly(['uid','sessionId','candidate','sdpMid','sdpMLineIndex'])
+            && request.resource.data.sessionId == resource.data.answerSessionId
+            && request.resource.data.uid == answerUid()
+            && request.auth.uid == answerUid()
+            && request.resource.data.candidate is string
+            && request.resource.data.candidate.size() <= 4000
+            && request.resource.data.sdpMid is string
+            && request.resource.data.sdpMLineIndex is int;
+          allow update, delete: if false;
+        }
+      }
     }
 
     // منع الوصول لأي بيانات أخرى
