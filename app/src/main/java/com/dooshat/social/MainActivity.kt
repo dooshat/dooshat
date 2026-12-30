@@ -5355,9 +5355,10 @@ class MainActivity : Activity() {
                     .document(user.uid).update(mapOf("state" to StudyRoomProtocol.STATE_CONNECTED, "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
             }.addOnFailureListener { error -> status.text = "تعذر دخول الغرفة: ${error.localizedMessage ?: "راجع صلاحيات Firestore"}" }
         }
+        var ownPhotoBitmap: Bitmap? = null
         db.collection("users").document(user.uid).get().addOnSuccessListener { profileDoc ->
             participant["photoUrl"] = profileDoc.getString("photoUrl") ?: user.photoUrl?.toString().orEmpty()
-            val ownPhotoBitmap = decodeProfileImage(profileDoc.getString("photoData"))
+            ownPhotoBitmap = decodeProfileImage(profileDoc.getString("photoData"))
             participantRef.get().addOnSuccessListener { previous ->
                 if (previous.exists()) {
                     participantRef.delete().addOnSuccessListener { createFreshParticipant() }
