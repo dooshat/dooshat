@@ -5209,10 +5209,10 @@ class MainActivity : Activity() {
             }
             db.collection(StudyRoomProtocol.ROOMS).document(roomId)
                 .collection(StudyRoomProtocol.PARTICIPANTS).addSnapshotListener(this) { members, _ ->
-                    val activeMembers = members?.documents.orEmpty()
+                    val allActiveMembers = members?.documents.orEmpty()
                         .filter { it.getString("state") != StudyRoomProtocol.STATE_LEFT }
-                        .take(4)
-                    countLabel.text = if (roomName == "Everyone") "${activeMembers.size} / ∞" else "${activeMembers.size} / $cap"
+                    val activeMembers = allActiveMembers.take(4)
+                    countLabel.text = if (roomName == "Everyone") "${allActiveMembers.size} / ∞" else "${allActiveMembers.size} / $cap"
                     memberAvatars.removeAllViews()
                     memberAvatars.visibility = if (activeMembers.isEmpty()) View.GONE else View.VISIBLE
                     activeMembers.forEach { member ->
@@ -5465,9 +5465,9 @@ class MainActivity : Activity() {
             participantRef.set(participant).addOnSuccessListener {
                 activeAudioRoomId = roomId
                 status.text = "🎙️ المكالمة شغالة والميكروفون مفتوح — أنت أول شخص في الغرفة"
-                connectionBadge.text = "● المايك نشط"
-                connectionBadge.setTextColor(0xFFB9C0C9.toInt())
-                connectionBadge.background = shape(0xFF313338.toInt(), 0xFF4A4D55.toInt(), 1)
+                connectionBadge.text = "● الغرفة متصلة"
+                connectionBadge.setTextColor(0xFF31D878.toInt())
+                connectionBadge.background = shape(0xFF313338.toInt(), 0xFF31D878.toInt(), 1)
                 activeRoomTimerRunnable?.let { handler.removeCallbacks(it) }
                 activeRoomTimerRunnable = null
                 timer.text = "00:00:00"
