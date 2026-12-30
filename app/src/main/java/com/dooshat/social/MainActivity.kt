@@ -5113,7 +5113,7 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(8), dp(5), dp(8), dp(5))
-                minimumHeight = dp(58)
+                minimumHeight = dp(50)
                 background = shape(C.panel, if (isMine) 0xFF2796FF.toInt() else 0xFFD6E8F5.toInt(), if (isMine) 2 else 1)
                 isClickable = true; isFocusable = true
                 setOnClickListener { enterVoiceRoom(roomId, roomName, cap, host, doc.getBoolean("startMuted") != false) }
@@ -5132,8 +5132,8 @@ class MainActivity : Activity() {
             }
             card.addView(mark, LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginEnd = dp(8) })
             val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
-            details.addView(txt(roomName, 13f, if (C.darkMode) Color.WHITE else 0xFF172B42.toInt(), true).apply { maxLines = 1 })
-            details.addView(txt(if (roomName == "Everyone") "غرفة عامة • مفتوحة للجميع" else "غرفة عامة • الحد الأقصى $cap أشخاص", 10f, C.muted).apply { maxLines = 1 })
+            details.addView(txt(roomName, 13f, if (C.darkMode) Color.WHITE else 0xFF172B42.toInt(), true).apply { maxLines = 1; visibility = View.VISIBLE })
+            details.addView(txt(if (roomName == "Everyone") "غرفة عامة • مفتوحة للجميع" else "غرفة عامة • الحد الأقصى $cap أشخاص", 10f, if (C.darkMode) C.muted else 0xFF647789.toInt()).apply { maxLines = 1; visibility = View.VISIBLE })
             val countLabel = txt(if (roomName == "Everyone") "0 / ∞" else "0 / $cap", 10f, 0xFFB87916.toInt(), true).apply {
                 maxLines = 1
                 gravity = Gravity.CENTER
@@ -5144,7 +5144,7 @@ class MainActivity : Activity() {
                     val count = members?.documents?.count { it.getString("state") != StudyRoomProtocol.STATE_LEFT } ?: 0
                     countLabel.text = if (roomName == "Everyone") "$count / ∞" else "$count / $cap"
                 }
-            card.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+            card.addView(details, LinearLayout.LayoutParams(0, -2, 1f).apply { minimumWidth = dp(110) })
             card.addView(countLabel, LinearLayout.LayoutParams(dp(42), -2).apply { marginStart = dp(5) })
             list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
         }
@@ -5238,12 +5238,12 @@ class MainActivity : Activity() {
         fun control(label: String, iconName: String, onClick: (TextView) -> Unit): TextView {
             val v = TextView(this).apply {
                 text = label; gravity = Gravity.CENTER; textSize = 10f
-                setTextColor(C.white); typeface = Typeface.DEFAULT_BOLD
-                background = shape(C.bg, 0xFF8293A3.toInt(), 1)
+                setTextColor(if (C.darkMode) Color.WHITE else 0xFF172B42.toInt()); typeface = Typeface.DEFAULT_BOLD
+                background = shape(if (C.darkMode) C.bg else Color.WHITE, 0xFF8293A3.toInt(), 1)
                 isClickable = true; isFocusable = true
                 setPadding(dp(3), dp(5), dp(3), dp(5))
                 val drawableId = resources.getIdentifier(iconName, "drawable", packageName)
-                if (drawableId != 0) setCompoundDrawablesWithIntrinsicBounds(null, getDrawable(drawableId)?.mutate()?.apply { setTint(C.white) }, null, null)
+                if (drawableId != 0) setCompoundDrawablesWithIntrinsicBounds(null, getDrawable(drawableId)?.mutate()?.apply { setTint(if (C.darkMode) Color.WHITE else 0xFF172B42.toInt()) }, null, null)
                 compoundDrawablePadding = dp(3)
             }
             v.setOnClickListener { onClick(v) }
@@ -5264,7 +5264,7 @@ class MainActivity : Activity() {
             voiceRoomsScreen()
         }
         room.addView(controls, LinearLayout.LayoutParams(-1, -2))
-        host.removeAllViews(); host.addView(room)
+        host.removeAllViews(); host.addView(room, LinearLayout.LayoutParams(-1, -1))
         val participant = hashMapOf<String, Any>(
             "uid" to user.uid, "sessionId" to sessionId, "platform" to StudyRoomProtocol.PLATFORM_ANDROID,
             "displayName" to (user.displayName ?: user.email?.substringBefore("@") ?: "عضو DOOSHAT"),
@@ -9336,7 +9336,7 @@ class MainActivity : Activity() {
             }
             val selected = index == activeIndex
             val tint = if (selected) 0xFF2796FF.toInt() else if (C.darkMode) Color.WHITE else 0xFF111820.toInt()
-            item.addView(if (index == 3) iconImage("ic_voice_room", 27, tint) else iconImage(iconName, 25, tint), LinearLayout.LayoutParams(dp(27), dp(27)))
+            item.addView(iconImage(iconName, if (index == 3) 27 else 25, tint), LinearLayout.LayoutParams(dp(27), dp(27)))
             item.addView(TextView(this).apply {
                 text = label
                 gravity = Gravity.CENTER
