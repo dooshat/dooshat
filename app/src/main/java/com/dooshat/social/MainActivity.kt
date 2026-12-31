@@ -5511,8 +5511,26 @@ class MainActivity : Activity() {
                     }
                 })
                 activeAudioRoomManager = manager
-                manager.start()
+                val localAudioReady = manager.start()
                 manager.setMuted(initiallyMuted)
+                if (localAudioReady) {
+                    // Local microphone readiness is the room's connected state.
+                    // Remote peer ICE connectivity remains a separate indicator.
+                    participantRef.update(mapOf(
+                        "state" to StudyRoomProtocol.STATE_CONNECTED,
+                        "micEnabled" to !initiallyMuted,
+                        "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                    )).addOnFailureListener { error ->
+                        android.util.Log.e("DOOSHAT-ROOM", "Could not mark local room audio ready", error)
+                        runOnUiThread {
+                            if (activeAudioRoomId == roomId) status.text = "الميكروفون جاهز، لكن تعذر تحديث حالة الغرفة: ${error.localizedMessage}"
+                        }
+                    }
+                } else {
+                    status.text = "تعذر تشغيل الميكروفون. راجع إذن الميكروفون وحاول مرة أخرى."
+                    connectionBadge.text = "● تعذر تشغيل الصوت"
+                    connectionBadge.setTextColor(0xFFFF6262.toInt())
+                }
                 var muted = initiallyMuted
                 var speakerOn = true
                 var previousRosterCount = 0
