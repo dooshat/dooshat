@@ -1350,7 +1350,19 @@ class MainActivity : Activity() {
             try { androidx.core.app.NotificationManagerCompat.from(this).cancel(91089) } catch (_: Exception) {}
             showUpdateReadyNotification(version)
         } catch (e: Exception) {
-            updateProgressLabel?.text = "الملف لم يجتز الفحص: ${e.message} — أعد المحاولة"
+            // A complete but invalid APK must not be verified forever on every retry.
+            // Remove the rejected bytes so the next retry fetches a clean copy of the same release.
+            try { file.delete() } catch (_: Exception) {}
+            val ready = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "dooshat-update.apk")
+            try { ready.delete() } catch (_: Exception) {}
+            pendingUpdateFile = null
+            prefs.edit()
+                .putString("download_state", "failed")
+                .putBoolean("verified_ready", false)
+                .putLong("downloaded_bytes", 0L)
+                .commit()
+            updateProgressLabel?.text = "فشل فحص ملف التحديث: ${e.message} — اضغط إعادة المحاولة لتنزيل نسخة سليمة"
+            updateProgressBar?.progress = 0
             updateInstallButton?.visibility = View.GONE
             updateRetryButton?.visibility = View.VISIBLE
         }
@@ -3183,8 +3195,6 @@ class MainActivity : Activity() {
             addView(switch)
         }
         items.addView(themeItem, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(10) })
-        scroll.addView(items)
-        panel.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         updateProgressHost = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
@@ -3194,9 +3204,12 @@ class MainActivity : Activity() {
             updateProgressHost?.addView(existing, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
             updateProgressHost?.visibility = View.VISIBLE
         }
-        panel.addView(updateProgressHost, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+        // Keep the update panel inside the drawer's scroll area so it cannot cover settings rows.
+        items.addView(updateProgressHost, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(8)
         })
+        scroll.addView(items)
+        panel.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         val versionName = try {
             packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0.1"
         } catch (_: Exception) { "1.0.1" }
