@@ -4908,7 +4908,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private var activeAudioRoomManager: AudioRoomManager? = null
+    private var activeLiveKitAudioRoomManager: LiveKitAudioRoomManager? = null
     private var activeAudioRoomId: String? = null
     // One shared lifecycle owner for the currently open audio room.
     private var activeAudioRoomStatus: TextView? = null
@@ -5298,7 +5298,7 @@ class MainActivity : Activity() {
             toast("اسمح بالميكروفون ثم اضغط على الروم مرة أخرى")
             return
         }
-        activeAudioRoomManager?.release()
+        activeLiveKitAudioRoomManager?.release()
         activeRoomRosterListener?.remove()
         val sessionId = java.util.UUID.randomUUID().toString()
         val room = LinearLayout(this).apply {
@@ -5437,7 +5437,7 @@ class MainActivity : Activity() {
         val leave = control("خروج", "ic_room_exit") {
             VoiceRoomNotificationService.stop(this)
             VoiceRoomNotificationService.setActionHandler(null)
-            activeAudioRoomManager?.release(); activeAudioRoomManager = null
+            activeLiveKitAudioRoomManager?.release(); activeLiveKitAudioRoomManager = null
             activeRoomRosterListener?.remove(); activeRoomRosterListener = null
             activeRoomTimerRunnable?.let { handler.removeCallbacks(it) }; activeRoomTimerRunnable = null
             activeAudioRoomId = null
@@ -5481,7 +5481,7 @@ class MainActivity : Activity() {
                 activeRoomTimerRunnable = null
                 timer.text = "00:00:00"
                 updateActiveRoomBanners()
-                val manager = AudioRoomManager(this, db, roomId, sessionId, user.uid, { message ->
+                val manager = LiveKitAudioRoomManager(this, db, roomId, sessionId, user.uid, { message ->
                     runOnUiThread { activeAudioRoomStatus?.text = message }
                 }, { speakingNow ->
                     participantRef.update("speaking", speakingNow)
@@ -5510,7 +5510,7 @@ class MainActivity : Activity() {
                         }
                     }
                 })
-                activeAudioRoomManager = manager
+                activeLiveKitAudioRoomManager = manager
                 val localAudioReady = manager.start()
                 manager.setMuted(initiallyMuted)
                 if (localAudioReady) {
@@ -10102,8 +10102,8 @@ class MainActivity : Activity() {
         stopCallTone()
         activeCallManager?.endCall()
         activeCallManager = null
-        activeAudioRoomManager?.release()
-        activeAudioRoomManager = null
+        activeLiveKitAudioRoomManager?.release()
+        activeLiveKitAudioRoomManager = null
         activeAudioRoomId?.let { roomId ->
             auth.currentUser?.uid?.let { uid ->
                 db.collection(StudyRoomProtocol.ROOMS).document(roomId)

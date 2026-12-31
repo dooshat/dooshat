@@ -15,8 +15,8 @@ android {
         applicationId = "com.dooshat.social"
         minSdk = 23
         targetSdk = 35
-        versionCode = 244
-        versionName = "1.2.34"
+        versionCode = 245
+        versionName = "1.2.35"
         val meteredKey = System.getenv("METERED_TURN_API_KEY") ?: ""
         buildConfigField("String", "METERED_TURN_API_KEY", "\"$meteredKey\"")
     }
@@ -63,4 +63,7 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.9.0")
     implementation("androidx.media3:media3-ui:1.9.0")
     implementation("io.github.webrtc-sdk:android:150.7871.10")
+    implementation("io.livekit:livekit-android:2.32.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
 }
