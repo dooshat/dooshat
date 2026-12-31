@@ -543,3 +543,25 @@ body>header{display:block;height:auto;min-height:68px;padding:7px clamp(10px,2vw
 #workspace #view .room-card-info p{display:block;color:var(--muted)!important;font-size:10px!important;line-height:1.25}
 #workspace #view .room-card button{padding:5px 8px;font-size:11px}
 @media(max-width:600px){#workspace #view .room-live-view{height:calc(100dvh - 138px)!important;min-height:380px!important}#workspace #view .room-live-view .room-controls{margin-bottom:4px!important}#workspace #view .room-group-cards{grid-template-columns:1fr}}
+
+
+/* Voice room stays light independently of the app theme. */
+#workspace #view .room-live-view{
+  background:rgb(calc(255 * var(--room-light,1)) calc(255 * var(--room-light,1)) calc(255 * var(--room-light,1)))!important;
+  color:#1c1e21!important;border:1px solid #e4e6eb!important;border-radius:20px!important;
+  padding:12px!important;box-shadow:0 2px 12px rgba(28,39,51,.10)!important;
+}
+#workspace #view .room-live-view .room-live-status{color:#65676b!important}
+#workspace #view .room-live-view .room-roster{background:transparent!important;color:#1c1e21!important;border:1px solid #e4e6eb!important}
+#workspace #view .room-live-view .room-member-tile{background:#fff!important;color:#1c1e21!important;border-color:#e4e6eb!important}
+#workspace #view .room-live-view .room-member-tile small{color:#65676b!important}
+#workspace #view .room-live-view .room-controls{background:#fff!important;border-color:#e4e6eb!important}
+#workspace #view .room-live-view .room-controls .room-control{background:#fff!important;color:#1c1e21!important;border-color:#dce2e8!important}
+.room-live-header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.room-live-header h2{margin:0!important;min-width:0}
+.room-light-toggle{width:42px;height:42px;flex:0 0 42px;display:grid;place-items:center;border-radius:50%!important;background:#fff!important;border:1px solid #e4e6eb!important;color:#e6a400!important;font-size:25px;padding:0!important;box-shadow:0 2px 8px #14233d12}
+.room-light-panel{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 13px;background:#fff;border:1px solid #e4e6eb;border-radius:15px;color:#1c1e21}
+.room-light-panel[hidden]{display:none!important}
+.room-light-panel label{margin:0!important}
+.room-light-panel input{flex:1;min-width:110px;margin:0!important;accent-color:#1877f2}
+.room-light-panel span{font-size:12px;font-weight:700;min-width:38px;text-align:end}
