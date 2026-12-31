@@ -172,7 +172,7 @@ internal class AudioRoomManager(
         }
     }
 
-    fun start() {
+    fun start(): Boolean {
         try {
             init(app)
             factory = PeerConnectionFactory.builder().createPeerConnectionFactory()
@@ -216,9 +216,11 @@ internal class AudioRoomManager(
                 speakingPollStarted = true
                 speakingHandler.post(speakingPoll)
             }
+            return true
         } catch (e: Exception) {
             onStatus("تعذر تشغيل WebRTC: ${e.localizedMessage ?: e.javaClass.simpleName}")
             release()
+            return false
         }
     }
 
