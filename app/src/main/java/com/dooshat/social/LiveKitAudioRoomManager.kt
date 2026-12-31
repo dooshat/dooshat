@@ -23,6 +23,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.InetSocketAddress
+import java.net.URI
 import java.net.Socket
 
 /**
@@ -176,7 +177,7 @@ internal class LiveKitAudioRoomManager(
     private fun startPersonalPing(serverUrl: String) {
         pingJob?.cancel()
         pingJob = scope.launch(Dispatchers.IO) {
-            val host = try { URL(serverUrl).host } catch (_: Exception) { "" }
+            val host = try { URI(serverUrl).host } catch (_: Exception) { "" }
             if (host.isBlank()) { onPing(null); return@launch }
             val samples = ArrayDeque<Int>()
             while (isActive && !released) {
