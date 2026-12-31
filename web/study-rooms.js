@@ -47,9 +47,20 @@ export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) 
     const roster=el("section");roster.className="room-roster";
     const audioBox=el("div");audioBox.className="room-audio-box";
     const controls=el("div");controls.className="room-controls";
+    const roomHeader=el("div");roomHeader.className="room-live-header";
     const roomTitle=el("h2",roomData.name||"غرفة DOOSHAT");
+    const lightButton=el("button","☀");lightButton.type="button";lightButton.className="room-light-toggle";lightButton.setAttribute("aria-label","إضاءة الروم");
+    const lightPanel=el("div");lightPanel.className="room-light-panel";lightPanel.hidden=true;
+    const lightLabel=el("label","إضاءة الروم");
+    const lightRange=el("input");lightRange.type="range";lightRange.min="65";lightRange.max="115";lightRange.value="100";lightRange.step="5";
+    const lightValue=el("span","100%");
+    lightRange.oninput=()=>{const value=Number(lightRange.value);root.style.setProperty("--room-light",String(value/100));lightValue.textContent=value+"%";};
+    lightPanel.append(lightLabel,lightRange,lightValue);
+    lightButton.onclick=()=>{lightPanel.hidden=!lightPanel.hidden;};
+    roomHeader.append(roomTitle,lightButton);
     root.className="room-live-view";
-    root.replaceChildren(roomTitle,status,roster,audioBox,controls);
+    root.style.setProperty("--room-light","1");
+    root.replaceChildren(roomHeader,lightPanel,status,roster,audioBox,controls);
 
     const {Room,RoomEvent}=await import("https://cdn.jsdelivr.net/npm/livekit-client@2.26.3/dist/livekit-client.esm.mjs");
     const livekit=new Room({adaptiveStream:false,dynacast:false});
