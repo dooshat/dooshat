@@ -22,6 +22,8 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.InetSocketAddress
+import java.net.Socket
 
 /**
  * LiveKit SFU audio transport for DOOSHAT study rooms.
@@ -47,6 +49,7 @@ internal class LiveKitAudioRoomManager(
     private var room: Room? = null
     private var eventJob: Job? = null
     private var pingJob: Job? = null
+    @Volatile private var lastPingMs: Int? = null
 
     private data class Credentials(val serverUrl: String, val token: String)
 
@@ -129,7 +132,7 @@ internal class LiveKitAudioRoomManager(
             if (!micEnabled) throw IllegalStateException("تعذر تشغيل الميكروفون داخل غرفة الصوت.")
             onStatus("الميكروفون ${if (muted) "مكتوم" else "مفتوح"} — اتصال الصوت الآمن جاهز.")
             onConnectionChanged(liveRoom.remoteParticipants.isNotEmpty())
-            startPersonalPing()
+            startPersonalPing(credentials.serverUrl)
         } catch (error: Exception) {
             if (!released) {
                 onSpeaking(false)
@@ -170,18 +173,25 @@ internal class LiveKitAudioRoomManager(
         }
     }
 
-    private fun startPersonalPing() {
+    private fun startPersonalPing(serverUrl: String) {
         pingJob?.cancel()
-        pingJob = scope.launch {
+        pingJob = scope.launch(Dispatchers.IO) {
+            val host = try { URL(serverUrl).host } catch (_: Exception) { "" }
+            if (host.isBlank()) { onPing(null); return@launch }
+            val samples = ArrayDeque<Int>()
             while (isActive && !released) {
-                val started = android.os.SystemClock.elapsedRealtime()
-                try {
-                    db.collection("studyRooms").document(roomId)
-                        .get(Source.SERVER).await()
-                    onPing((android.os.SystemClock.elapsedRealtime() - started).toInt().coerceAtLeast(1))
-                } catch (_: Exception) {
-                    onPing(null)
-                }
+                val sample = try {
+                    val started = android.os.SystemClock.elapsedRealtime()
+                    Socket().use { socket -> socket.tcpNoDelay = true; socket.connect(InetSocketAddress(host, 443), 2500) }
+                    (android.os.SystemClock.elapsedRealtime() - started).toInt().coerceAtLeast(1)
+                } catch (_: Exception) { null }
+                if (sample != null) {
+                    samples.addLast(sample); while (samples.size > 5) samples.removeFirst()
+                    val sorted = samples.sorted(); val median = sorted[sorted.size / 2]
+                    val previous = lastPingMs
+                    lastPingMs = (if (previous == null) median else ((previous * 0.65) + (median * 0.35)).toInt()).coerceAtLeast(1)
+                    withContext(Dispatchers.Main) { if (!released) onPing(lastPingMs) }
+                } else withContext(Dispatchers.Main) { if (!released) onPing(null) }
                 delay(2500L)
             }
         }
@@ -190,15 +200,17 @@ internal class LiveKitAudioRoomManager(
     fun setMuted(value: Boolean) {
         muted = value
         scope.launch {
+            val current = room ?: return@launch
             try {
-                room?.localParticipant?.setMicrophoneEnabled(!value)
-                if (value) onSpeaking(false)
+                val enabled = current.localParticipant.setMicrophoneEnabled(!value)
+                if (!enabled) { muted = !value; onStatus("تعذر تغيير حالة الميكروفون. حاول مرة أخرى.") }
+                else { if (value) onSpeaking(false); onStatus(if (value) "الميكروفون مكتوم." else "الميكروفون مفتوح.") }
             } catch (error: Exception) {
+                muted = !value
                 if (!released) onStatus("تعذر تغيير حالة الميكروفون: ${error.localizedMessage ?: "خطأ"}")
             }
         }
     }
-
     fun isMuted() = muted
 
     fun setSpeakerEnabled(value: Boolean) {
