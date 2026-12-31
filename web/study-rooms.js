@@ -86,6 +86,7 @@ export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) 
 
     livekit.on(RoomEvent.TrackSubscribed,(track)=>{
       if(track.kind!=="audio")return;
+      setStatus("🟢 تم استقبال مسار صوت مشارك — الاتصال الصوتي نشط.");
       const element=track.attach();
       element.autoplay=true;element.playsInline=true;element.muted=speakerMuted;
       element.className="room-remote-audio";
@@ -94,9 +95,10 @@ export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) 
     });
     livekit.on(RoomEvent.TrackUnsubscribed,(track)=>{
       track.detach().forEach(element=>{audioElements.delete(element);element.remove();});
+      if(!audioElements.size)setStatus("في انتظار وصول صوت المشاركين…");
     });
     livekit.on(RoomEvent.ParticipantConnected,(participant)=>{
-      setStatus("انضم "+(participant.name||participant.identity)+" — الصوت متصل.");
+      setStatus("انضم "+(participant.name||participant.identity)+" — جاري تهيئة الصوت…");
     });
     livekit.on(RoomEvent.ParticipantDisconnected,()=>{
       setStatus("أحد المشاركين غادر الغرفة.");

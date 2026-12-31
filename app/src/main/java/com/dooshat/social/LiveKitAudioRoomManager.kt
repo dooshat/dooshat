@@ -14,6 +14,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
@@ -63,6 +64,9 @@ internal class LiveKitAudioRoomManager(
             val credentials = withContext(Dispatchers.IO) { requestCredentials(idToken) }
             if (released) return
 
+            audio.mode = AudioManager.MODE_IN_COMMUNICATION
+            @Suppress("DEPRECATION")
+            audio.isSpeakerphoneOn = speakerEnabled
             val liveRoom = LiveKit.create(app)
             room = liveRoom
             eventJob = scope.launch {
@@ -73,8 +77,18 @@ internal class LiveKitAudioRoomManager(
                             onStatus("اتصال LiveKit جاهز — الميكروفون مفتوح.")
                         }
                         is RoomEvent.ParticipantConnected -> {
+                            onStatus("انضم مشارك — جاري تهيئة مسار الصوت…")
+                        }
+                        is RoomEvent.TrackSubscribed -> {
                             onConnectionChanged(true)
-                            onStatus("🟢 اتصال صوتي نشط مع مشارك.")
+                            onStatus("🟢 تم استقبال مسار صوت مشارك — الاتصال الصوتي نشط.")
+                        }
+                        is RoomEvent.TrackUnsubscribed -> {
+                            val hasRemoteAudio = liveRoom.remoteParticipants.values.any { participant ->
+                                participant.audioTrackPublications.any { pair -> pair.second != null }
+                            }
+                            onConnectionChanged(hasRemoteAudio)
+                            if (!hasRemoteAudio) onStatus("في انتظار وصول صوت المشاركين…")
                         }
                         is RoomEvent.ParticipantDisconnected -> {
                             val hasRemote = liveRoom.remoteParticipants.isNotEmpty()
@@ -82,7 +96,7 @@ internal class LiveKitAudioRoomManager(
                             onStatus(if (hasRemote) "الصوت متصل بالمشاركين." else "أنت وحدك في الغرفة — الاتصال جاهز.");
                         }
                         is RoomEvent.ActiveSpeakersChanged -> {
-                            onSpeaking(event.speakers.any { it.identity == uid })
+                            onSpeaking(event.speakers.any { it.identity?.value == uid })
                         }
                         is RoomEvent.Reconnecting -> {
                             onConnectionChanged(false)
