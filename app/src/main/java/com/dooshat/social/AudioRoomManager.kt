@@ -40,6 +40,7 @@ internal class AudioRoomManager(
     private var smoothedSpeechLevel = 0.0
     private var lastPingMs: Int? = null
     private var lastPingUpdateAt = 0L
+    private var serverPingInFlight = false
     private var iceServers: List<PeerConnection.IceServer> = listOf(
         PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer()
     )
@@ -104,9 +105,30 @@ internal class AudioRoomManager(
             val connected = peers.values.firstOrNull { it.remoteSession in connectedPeers }
             val now = android.os.SystemClock.elapsedRealtime()
             if (connected == null) {
-                if (lastPingMs != null) {
-                    lastPingMs = null
-                    onPing(null)
+                // A solo participant still gets a personal network-latency reading:
+                // measure a server-only Firestore round trip instead of waiting for a peer.
+                if (!serverPingInFlight && now - lastPingUpdateAt >= 2500L) {
+                    serverPingInFlight = true
+                    val startedAt = android.os.SystemClock.elapsedRealtime()
+                    db.collection(StudyRoomProtocol.ROOMS).document(roomId)
+                        .get(com.google.firebase.firestore.Source.SERVER)
+                        .addOnSuccessListener {
+                            serverPingInFlight = false
+                            if (!released) {
+                                val measured = (android.os.SystemClock.elapsedRealtime() - startedAt).toInt().coerceAtLeast(1)
+                                lastPingMs = measured
+                                lastPingUpdateAt = android.os.SystemClock.elapsedRealtime()
+                                onPing(measured)
+                            }
+                        }
+                        .addOnFailureListener {
+                            serverPingInFlight = false
+                            if (!released) {
+                                lastPingMs = null
+                                lastPingUpdateAt = android.os.SystemClock.elapsedRealtime()
+                                onPing(null)
+                            }
+                        }
                 }
             } else if (now - lastPingUpdateAt >= 900L) {
                 connected.pc.getStats { report ->
