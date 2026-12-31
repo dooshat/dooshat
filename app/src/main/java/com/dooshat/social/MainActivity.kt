@@ -5318,7 +5318,7 @@ class MainActivity : Activity() {
         val room = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(10), dp(12), dp(8))
-            setBackgroundColor(0xFF1E1F22.toInt())
+            setBackgroundColor(if (C.darkMode) 0xFF202127.toInt() else Color.WHITE)
         }
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         top.setPadding(dp(10), dp(5), dp(6), dp(5))
@@ -5564,26 +5564,6 @@ class MainActivity : Activity() {
                             timer.text = "00:00:00"
                             timerWritePending = false
                             roomRef.update("voiceStartedAt", null)
-                        } else if (activeMembers.size < previousRosterCount && !timerWritePending) {
-                            // A departure starts a fresh shared timer for the members who remain.
-                            activeRoomTimerRunnable?.let { handler.removeCallbacks(it) }
-                            activeRoomTimerRunnable = null
-                            timerWritePending = true
-                            roomRef.update("voiceStartedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
-                                .addOnSuccessListener {
-                                    roomRef.get().addOnSuccessListener { fresh ->
-                                        timerWritePending = false
-                                        if (activeAudioRoomId == roomId && activeRoomTimerRunnable == null) {
-                                            startSharedRoomTimer(roomId, fresh.getTimestamp("voiceStartedAt")?.toDate()?.time ?: System.currentTimeMillis())
-                                        }
-                                    }.addOnFailureListener {
-                                        timerWritePending = false
-                                        if (activeAudioRoomId == roomId) startSharedRoomTimer(roomId, System.currentTimeMillis())
-                                    }
-                                }.addOnFailureListener {
-                                    timerWritePending = false
-                                    if (activeAudioRoomId == roomId) startSharedRoomTimer(roomId, System.currentTimeMillis())
-                                }
                         } else if (!timerWritePending && activeRoomTimerRunnable == null) {
                             roomRef.get().addOnSuccessListener { roomSnapshot ->
                                 if (activeAudioRoomId != roomId || activeRoomTimerRunnable != null || timerWritePending) return@addOnSuccessListener
@@ -5617,7 +5597,7 @@ class MainActivity : Activity() {
                             val tile = LinearLayout(this).apply {
                                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
                                 setPadding(dp(7), dp(10), dp(7), dp(10))
-                                background = shape(0xFF313338.toInt(), 0xFF41444B.toInt(), 1)
+                                background = shape(if (C.darkMode) 0xFF313338.toInt() else 0xFFF1F5F9.toInt(), if (C.darkMode) 0xFF41444B.toInt() else 0xFFD6E0E9.toInt(), 1)
                                 elevation = dp(1).toFloat()
                             }
                             // The silver/green ring belongs to the circular avatar only.
