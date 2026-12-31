@@ -194,6 +194,7 @@ private class DooshatSkeletonView(context: android.content.Context, private val 
     }
 }
 
+// Update retry and settings drawer layout fixes
 class MainActivity : Activity() {
     companion object { @Volatile var isAppVisible: Boolean = false }
     private val logoStyledInputs = java.util.WeakHashMap<EditText, Boolean>()
