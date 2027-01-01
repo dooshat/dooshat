@@ -85,7 +85,7 @@ internal class LiveKitAudioRoomManager(
                 app,
                 io.livekit.android.RoomOptions(
                     audioTrackCaptureDefaults = io.livekit.android.room.track.LocalAudioTrackOptions(
-                        noiseSuppression = true,
+                        noiseSuppression = false,
                         echoCancellation = true,
                         autoGainControl = true,
                         highPassFilter = false,
@@ -122,14 +122,21 @@ internal class LiveKitAudioRoomManager(
                             onStatus(if (hasRemote) "الصوت متصل بالمشاركين." else "أنت وحدك في الغرفة — الاتصال جاهز.");
                         }
                         is RoomEvent.ActiveSpeakersChanged -> {
-                            val localIsSpeaking = event.speakers.any { it.identity?.value == uid }
-                            if (localIsSpeaking) {
+                            // Compare the SDK participant SID as well as identity. Identity can
+                            // differ from the Firebase UID depending on the token issuer.
+                            val local = liveRoom.localParticipant
+                            val localIsSpeaking = local.isSpeaking ||
+                                event.speakers.any { speaker ->
+                                    speaker.sid == local.sid ||
+                                        speaker.identity?.value == uid
+                                }
+                            if (localIsSpeaking && !muted && !micTestRunning) {
                                 speakingOffJob?.cancel()
                                 onSpeaking(true)
                             } else {
                                 speakingOffJob?.cancel()
                                 speakingOffJob = scope.launch {
-                                    delay(1100L)
+                                    delay(950L)
                                     if (!released) onSpeaking(false)
                                 }
                             }
