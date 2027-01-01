@@ -4991,8 +4991,8 @@ class MainActivity : Activity() {
         header.addView(txt("الغرف الصوتية", 19f, C.white, true), LinearLayout.LayoutParams(0, dp(38), 1f))
         header.addView(topIcon("⋮") {
             android.app.AlertDialog.Builder(this).setTitle("إعدادات الصوت")
-                .setItems(arrayOf("الميكروفون يبدأ مكتومًا", "السماعة ومكبر الصوت", "معلومات اتصال WebRTC")) { _, which ->
-                    toast(when(which) { 0 -> "افتح الميكروفون من شريط التحكم أسفل الروم"; 1 -> "تقدر تبدل السماعة من شريط التحكم"; else -> "الاتصال مباشر بين المشاركين، وقد تتأثر بعض الشبكات بغياب TURN" })
+                .setItems(arrayOf("تشغيل الميكروفون", "السماعة ومكبر الصوت", "مساعدة الاتصال")) { _, which ->
+                    toast(when(which) { 0 -> "افتح الميكروفون من شريط التحكم أسفل الروم"; 1 -> "تقدر تبدل السماعة من شريط التحكم"; else -> "لو الصوت وقف، جرّب إغلاق الميكروفون وفتحه مرة أخرى." })
                 }.show()
         })
         root.addView(header)
