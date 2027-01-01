@@ -5388,15 +5388,14 @@ class MainActivity : Activity() {
         }
         top.addView(connectionBadge, LinearLayout.LayoutParams(0, dp(30), 1f).apply { marginEnd = dp(5) })
         var micTestActive = false
-        lateinit var micTestButton: TextView
+        lateinit var micTestButton: View
         micTestButton = topIcon("◖))") {
             val manager = activeLiveKitAudioRoomManager
             if (manager == null) {
                 toast("استنى لحد ما اتصال الغرفة يجهز")
             } else if (manager.toggleMicrophoneTest()) {
                 micTestActive = !micTestActive
-                micTestButton.text = if (micTestActive) "■" else "◖))"
-                micTestButton.setTextColor(if (micTestActive) 0xFF31D878.toInt() else C.white)
+                micTestButton.alpha = if (micTestActive) 0.55f else 1f
             } else {
                 toast("تعذر بدء اختبار المايك. راجع إذن الميكروفون.")
             }
@@ -9851,6 +9850,7 @@ class MainActivity : Activity() {
             "+" -> "ic_add"
             "☰" -> "ic_menu"
             "✕" -> "ic_close"
+            "◖))" -> "ic_room_mic"
             "▶" -> "ic_watch"
             else -> "ic_more"
         }
@@ -9862,6 +9862,7 @@ class MainActivity : Activity() {
                 "⚙" -> "الإعدادات"
                 "♧" -> "الإشعارات"
                 "♟" -> "الأصدقاء"
+                "◖))" -> "اختبار الميكروفون"
                 "⌕" -> "بحث"
                 else -> symbol
             }
