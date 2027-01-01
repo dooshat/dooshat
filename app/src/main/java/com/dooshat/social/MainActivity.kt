@@ -4930,6 +4930,8 @@ class MainActivity : Activity() {
     private var activeRoomTimer: TextView? = null
     private var activeRoomStartedAt: Long = 0L
     private var activeRoomTimerRunnable: Runnable? = null
+    private var activeRoomPresenceRunnable: Runnable? = null
+    private val roomCardParticipantListeners = mutableListOf<com.google.firebase.firestore.ListenerRegistration>()
     private var activeRoomRosterListener: com.google.firebase.firestore.ListenerRegistration? = null
     private var activeRoomSpeakingRunnable: Runnable? = null
     private var activeRoomParticipantCount: Int = 0
@@ -5160,6 +5162,8 @@ class MainActivity : Activity() {
         list: LinearLayout,
         host: LinearLayout
     ) {
+        roomCardParticipantListeners.forEach { it.remove() }
+        roomCardParticipantListeners.clear()
         list.removeAllViews()
         val visible = documents.filter {
             it.getString("visibility") == StudyRoomProtocol.VISIBILITY_PUBLIC ||
@@ -5221,7 +5225,7 @@ class MainActivity : Activity() {
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
                 textDirection = View.TEXT_DIRECTION_LTR
             }
-            db.collection(StudyRoomProtocol.ROOMS).document(roomId)
+            val cardListener = db.collection(StudyRoomProtocol.ROOMS).document(roomId)
                 .collection(StudyRoomProtocol.PARTICIPANTS).addSnapshotListener(this) { members, _ ->
                     val allActiveMembers = members?.documents.orEmpty()
                         .filter { it.getString("state") != StudyRoomProtocol.STATE_LEFT }
@@ -5282,6 +5286,7 @@ class MainActivity : Activity() {
                         }
                     }
                 }
+            roomCardParticipantListeners.add(cardListener)
             card.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
             card.addView(countLabel, LinearLayout.LayoutParams(dp(42), -2).apply { marginStart = dp(5) })
             list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
@@ -5296,7 +5301,14 @@ class MainActivity : Activity() {
             override fun run() {
                 if (activeAudioRoomId != roomId) return
                 val seconds = ((System.currentTimeMillis() - activeRoomStartedAt) / 1000L).coerceAtLeast(0L)
-                activeRoomTimer?.text = String.format(java.util.Locale.US, "%02d:%02d:%02d", seconds / 3600, (seconds / 60) % 60, seconds % 60)
+                activeRoomTimer?.apply {
+                    text = if (seconds < 3600L) {
+                        String.format(java.util.Locale.US, "%02d:%02d", seconds / 60, seconds % 60)
+                    } else {
+                        String.format(java.util.Locale.US, "%02d:%02d:%02d", seconds / 3600, (seconds / 60) % 60, seconds % 60)
+                    }
+                    textSize = if (seconds < 3600L) 11f else 17f
+                }
                 handler.postDelayed(this, 1000L)
             }
         }.also { handler.post(it) }
@@ -5361,15 +5373,16 @@ class MainActivity : Activity() {
         val status = txt("🎙️ جاري تشغيل الميكروفون…", 11f, 0xFFB5BAC1.toInt(), true)
         activeAudioRoomStatus = status
         room.addView(status)
-        val timer = txt("00:00", 14f, C.white, true).apply {
+        val timer = txt("00:00", 11f, if (C.darkMode) 0xFFE8EDF2.toInt() else 0xFF18354E.toInt(), true).apply {
             gravity = Gravity.CENTER
-            setPadding(dp(10), dp(5), dp(10), dp(5))
-            setTextColor(0xFFB5BAC1.toInt())
-            background = shape(0xFF2B2D31.toInt(), 0xFF3B3D43.toInt(), 1)
+            minWidth = dp(38)
+            maxLines = 1
+            setPadding(dp(2), 0, dp(2), 0)
+            background = null
         }
-        room.addView(timer, LinearLayout.LayoutParams(-1, dp(34)).apply { topMargin = dp(5) })
+        top.addView(timer, LinearLayout.LayoutParams(-2, dp(30)).apply { marginEnd = dp(5) })
         activeRoomTimer = timer
-        timer.text = "00:00:00"
+        timer.text = "00:00"
         activeRoomTimerRunnable?.let { handler.removeCallbacks(it) }
         activeRoomTimerRunnable = null
         val inviteRow = LinearLayout(this).apply {
@@ -5454,6 +5467,7 @@ class MainActivity : Activity() {
             activeLiveKitAudioRoomManager?.release(); activeLiveKitAudioRoomManager = null
             activeRoomRosterListener?.remove(); activeRoomRosterListener = null
             activeRoomTimerRunnable?.let { handler.removeCallbacks(it) }; activeRoomTimerRunnable = null
+            activeRoomPresenceRunnable?.let { handler.removeCallbacks(it) }; activeRoomPresenceRunnable = null
             activeAudioRoomId = null
             activeRoomParticipantCount = 0
             updateActiveRoomBanners()
@@ -5487,6 +5501,14 @@ class MainActivity : Activity() {
         fun createFreshParticipant() {
             participantRef.set(participant).addOnSuccessListener {
                 activeAudioRoomId = roomId
+                activeRoomPresenceRunnable?.let { handler.removeCallbacks(it) }
+                activeRoomPresenceRunnable = object : Runnable {
+                    override fun run() {
+                        if (activeAudioRoomId != roomId) return
+                        participantRef.update("lastSeenAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
+                        handler.postDelayed(this, 20000L)
+                    }
+                }.also { handler.postDelayed(it, 20000L) }
                 status.text = "🎙️ المكالمة شغالة والميكروفون مفتوح — أنت أول شخص في الغرفة"
                 connectionBadge.text = "● الغرفة متصلة"
                 connectionBadge.setTextColor(0xFF31D878.toInt())
@@ -5561,27 +5583,27 @@ class MainActivity : Activity() {
                             activeRoomTimerRunnable?.let { handler.removeCallbacks(it) }
                             activeRoomTimerRunnable = null
                             activeRoomStartedAt = 0L
-                            timer.text = "00:00:00"
+                            timer.text = "00:00"
+                            timer.textSize = 11f
                             timerWritePending = false
                             roomRef.update("voiceStartedAt", null)
                         } else if (!timerWritePending && activeRoomTimerRunnable == null) {
-                            roomRef.get().addOnSuccessListener { roomSnapshot ->
-                                if (activeAudioRoomId != roomId || activeRoomTimerRunnable != null || timerWritePending) return@addOnSuccessListener
-                                val started = roomSnapshot.getTimestamp("voiceStartedAt")
-                                if (started != null) startSharedRoomTimer(roomId, started.toDate().time)
-                                else {
-                                    timerWritePending = true
-                                    roomRef.update("voiceStartedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
-                                        .addOnSuccessListener {
-                                            roomRef.get().addOnSuccessListener { fresh ->
-                                                timerWritePending = false
-                                                if (activeAudioRoomId == roomId && activeRoomTimerRunnable == null) {
-                                                    startSharedRoomTimer(roomId, fresh.getTimestamp("voiceStartedAt")?.toDate()?.time ?: System.currentTimeMillis())
-                                                }
-                                            }.addOnFailureListener { timerWritePending = false }
-                                        }.addOnFailureListener { timerWritePending = false }
+                            timerWritePending = true
+                            db.runTransaction { transaction ->
+                                val roomSnapshot = transaction.get(roomRef)
+                                if (roomSnapshot.getTimestamp("voiceStartedAt") == null) {
+                                    transaction.update(roomRef, "voiceStartedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
                                 }
-                            }
+                                true
+                            }.addOnSuccessListener {
+                                roomRef.get().addOnSuccessListener { fresh ->
+                                    timerWritePending = false
+                                    if (activeAudioRoomId == roomId && activeRoomTimerRunnable == null) {
+                                        val started = fresh.getTimestamp("voiceStartedAt")?.toDate()?.time ?: System.currentTimeMillis()
+                                        startSharedRoomTimer(roomId, started)
+                                    }
+                                }.addOnFailureListener { timerWritePending = false }
+                            }.addOnFailureListener { timerWritePending = false }
                         }
                         previousRosterCount = activeMembers.size
                         VoiceRoomNotificationService.update(
