@@ -4989,6 +4989,7 @@ class MainActivity : Activity() {
                 if (!profile.exists()) return@addOnSuccessListener
                 val image = ImageView(this).apply {
                     scaleType = ImageView.ScaleType.CENTER_CROP
+                    setImageResource(R.drawable.default_profile_avatar)
                     decodeProfileImage(profile.getString("photoData"))?.let { setImageBitmap(it) }
                 }
                 val full = uids.size == 1
