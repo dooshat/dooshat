@@ -66,7 +66,7 @@ class DooshatUpdateDownloadService : Service() {
             if (expectedSize > 0L && resumeOffset == expectedSize) {
                 prefs.edit().putString("download_state", "completed")
                     .putLong("downloaded_bytes", resumeOffset).commit()
-                updateNotification(version, resumeOffset, expectedSize, false, "تم التحميل")
+                finishDownload(version, resumeOffset, expectedSize)
                 stopForeground(false)
                 stopSelf(startId)
                 return
@@ -127,11 +127,11 @@ class DooshatUpdateDownloadService : Service() {
                 if (expectedSize > 0L && downloaded != expectedSize) {
                     throw IllegalStateException("حجم الملف غير مكتمل: $downloaded / $expectedSize")
                 }
-                updateNotification(version, downloaded, total, false, "اكتمل التنزيل • جارٍ فحص الملف")
                 prefs.edit().putString("download_state", "completed")
                     .putLong("downloaded_bytes", downloaded)
                     .putLong("download_completed_at", System.currentTimeMillis())
                     .commit()
+                finishDownload(version, downloaded, total)
                 stopForeground(false)
                 stopSelf(startId)
             } finally {
@@ -146,6 +146,50 @@ class DooshatUpdateDownloadService : Service() {
             stopSelf(startId)
             android.util.Log.e("DOOSHAT_UPDATE", "App-owned update download failed", error)
         }
+    }
+
+    private fun finishDownload(version: String, downloaded: Long, total: Long) {
+        val open = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra("notification_type", "app_update_ready")
+            putExtra("notification_target", version)
+        }
+        if (MainActivity.isAppVisible) {
+            try { startActivity(open) }
+            catch (error: Exception) {
+                android.util.Log.e("DOOSHAT_UPDATE", "Could not open installer page while app is visible", error)
+            }
+            return
+        }
+        val channelId = "dooshat_update_ready_service_v1"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = getSystemService(NotificationManager::class.java)
+            if (manager.getNotificationChannel(channelId) == null) {
+                manager.createNotificationChannel(NotificationChannel(
+                    channelId, "اكتمال تحديث DOOSHAT", NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = "تنبيه عند اكتمال تنزيل تحديث التطبيق"
+                    enableVibration(true)
+                })
+            }
+        }
+        val pending = PendingIntent.getActivity(
+            this, 91090, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val details = if (total > 0L) formatSize(downloaded) + " من " + formatSize(total) + " ميجابايت" else formatSize(downloaded) + " ميجابايت"
+        val body = "الإصدار " + version + " • تم التحميل (" + details + "). اضغط لفتح صفحة التثبيت."
+        val notification = NotificationCompat.Builder(this, channelId)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("تم تحميل تحديث DOOSHAT")
+            .setContentText("الإصدار " + version + " جاهز — اضغط لفتح صفحة التثبيت")
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setAutoCancel(true)
+            .setContentIntent(pending)
+            .build()
+        try { getSystemService(NotificationManager::class.java).notify(91090, notification) }
+        catch (error: Exception) { android.util.Log.e("DOOSHAT_UPDATE", "Could not show completed-download notification", error) }
     }
 
     private fun createChannel() {
