@@ -993,6 +993,12 @@ service cloud.firestore {
           && request.resource.data.maxParticipants in [2,5,10]
           && request.resource.data.startMuted == true
           && request.resource.data.updatedAt == request.time)
+        || (isStudyRoomParticipant(roomId)
+          && request.resource.data.ownerUid == resource.data.ownerUid
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['voiceStartedAt'])
+          && (request.resource.data.voiceStartedAt == request.time
+            || request.resource.data.voiceStartedAt == null))
       );
 
       allow delete: if isActiveMember() && resource.data.ownerUid == request.auth.uid;
