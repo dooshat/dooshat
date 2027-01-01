@@ -5230,11 +5230,11 @@ class MainActivity : Activity() {
                     val allActiveMembers = members?.documents.orEmpty().filter { member ->
                         val lastSeen = member.getTimestamp("lastSeenAt")?.toDate()?.time
                             ?: member.getTimestamp("joinedAt")?.toDate()?.time ?: 0L
-                        val fresh = member.getString("state") == StudyRoomProtocol.STATE_CONNECTED && now - lastSeen <= 90000L
-                        if (!fresh && member.getString("state") != StudyRoomProtocol.STATE_LEFT) {
+                        val stale = now - lastSeen > 90000L
+                        if (stale && member.getString("state") != StudyRoomProtocol.STATE_LEFT) {
                             member.reference.update("state", StudyRoomProtocol.STATE_LEFT, "micEnabled", false, "speaking", false)
                         }
-                        fresh
+                        member.getString("state") == StudyRoomProtocol.STATE_CONNECTED && !stale
                     }
                     val activeMembers = allActiveMembers.sortedBy { it.getTimestamp("joinedAt")?.seconds ?: Long.MAX_VALUE }.take(2)
                     countLabel.text = if (roomName == "Everyone") "${allActiveMembers.size} / ∞" else "${allActiveMembers.size} / $cap"
@@ -5604,11 +5604,11 @@ class MainActivity : Activity() {
                         val activeMembers = snap?.documents.orEmpty().filter { member ->
                             val lastSeen = member.getTimestamp("lastSeenAt")?.toDate()?.time
                                 ?: member.getTimestamp("joinedAt")?.toDate()?.time ?: 0L
-                            val fresh = member.getString("state") == StudyRoomProtocol.STATE_CONNECTED && now - lastSeen <= 90000L
-                            if (!fresh && member.getString("state") != StudyRoomProtocol.STATE_LEFT) {
+                            val stale = now - lastSeen > 90000L
+                            if (stale && member.getString("state") != StudyRoomProtocol.STATE_LEFT) {
                                 member.reference.update("state", StudyRoomProtocol.STATE_LEFT, "micEnabled", false, "speaking", false)
                             }
-                            fresh
+                            member.getString("state") == StudyRoomProtocol.STATE_CONNECTED && !stale
                         }
                         activeRoomParticipantCount = activeMembers.size
                         val roomRef = db.collection(StudyRoomProtocol.ROOMS).document(roomId)
