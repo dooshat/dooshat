@@ -5444,21 +5444,6 @@ class MainActivity : Activity() {
             contentDescription = "حالة الاتصال"
         }
         top.addView(connectionBadge, LinearLayout.LayoutParams(0, dp(30), 1f).apply { marginEnd = dp(5) })
-        var micTestActive = false
-        lateinit var micTestButton: View
-        micTestButton = topIcon("◖))") {
-            val manager = activeLiveKitAudioRoomManager
-            if (manager == null) {
-                toast("استنى لحد ما اتصال الغرفة يجهز")
-            } else if (manager.toggleMicrophoneTest()) {
-                micTestActive = !micTestActive
-                micTestButton.alpha = if (micTestActive) 0.55f else 1f
-            } else {
-                toast("تعذر بدء اختبار المايك. راجع إذن الميكروفون.")
-            }
-        }
-        micTestButton.contentDescription = "اختبار الميكروفون — اضغط لسماع صوتك"
-        top.addView(micTestButton)
         top.addView(topIcon(if (C.darkMode) "☀" else "☾") {
             C.darkMode = !C.darkMode
             getSharedPreferences("dooshat_settings", MODE_PRIVATE).edit()
@@ -5550,23 +5535,37 @@ class MainActivity : Activity() {
         val gridScroll = ScrollView(this).apply { addView(grid); isFillViewport = true }
         room.addView(gridScroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(10); bottomMargin = dp(8) })
         val controls = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-            setPadding(dp(4), dp(8), dp(4), dp(8))
-            background = shape(C.panel, C.silver, 1)
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(5), dp(5), dp(5), dp(5))
+            background = GradientDrawable().apply {
+                setColor(if (C.darkMode) 0xFF24262D.toInt() else 0xFFE9EEF4.toInt())
+                cornerRadius = dp(30).toFloat()
+                setStroke(dp(1), if (C.darkMode) 0xFF3B3E48.toInt() else 0xFFD4DCE5.toInt())
+            }
         }
         fun control(label: String, iconName: String, onClick: (TextView) -> Unit): TextView {
             val v = TextView(this).apply {
-                text = label; gravity = Gravity.CENTER; textSize = 10f
-                setTextColor(if (C.darkMode) Color.WHITE else 0xFF172B42.toInt()); typeface = Typeface.DEFAULT_BOLD
-                background = shape(if (C.darkMode) C.bg else Color.WHITE, 0xFF8293A3.toInt(), 1)
+                text = label
+                gravity = Gravity.CENTER
+                textSize = 10f
+                setTextColor(if (C.darkMode) 0xFFE6E8ED.toInt() else 0xFF263445.toInt())
+                typeface = Typeface.DEFAULT_BOLD
+                background = GradientDrawable().apply {
+                    setColor(Color.TRANSPARENT)
+                    cornerRadius = dp(22).toFloat()
+                }
                 isClickable = true; isFocusable = true
-                setPadding(dp(3), dp(5), dp(3), dp(5))
+                setPadding(dp(2), dp(3), dp(2), dp(3))
                 val drawableId = resources.getIdentifier(iconName, "drawable", packageName)
-                if (drawableId != 0) setCompoundDrawablesWithIntrinsicBounds(null, getDrawable(drawableId)?.mutate()?.apply { setTint(if (C.darkMode) Color.WHITE else 0xFF172B42.toInt()) }, null, null)
+                if (drawableId != 0) setCompoundDrawablesWithIntrinsicBounds(null, getDrawable(drawableId)?.mutate()?.apply {
+                    setTint(if (C.darkMode) 0xFFF2F3F5.toInt() else 0xFF27384A.toInt())
+                    setBounds(0, 0, dp(23), dp(23))
+                }, null, null)
                 compoundDrawablePadding = dp(3)
             }
             v.setOnClickListener { onClick(v) }
-            controls.addView(v, LinearLayout.LayoutParams(0, dp(64), 1f).apply { marginStart = dp(2); marginEnd = dp(2) })
+            controls.addView(v, LinearLayout.LayoutParams(0, dp(54), 1f).apply { marginStart = dp(1); marginEnd = dp(1) })
             return v
         }
         val mic = control("مفتوح", "ic_room_mic") {}
