@@ -603,6 +603,22 @@ class MainActivity : Activity() {
                     updateProgressHost?.visibility = View.VISIBLE
                     checkForAppUpdate(manualCheck = true)
                 }
+                "app_update_ready" -> {
+                    updateProgressHost?.visibility = View.VISIBLE
+                    val prefs = getSharedPreferences("dooshat_update", MODE_PRIVATE)
+                    if (prefs.getString("download_state", "idle") == "completed") {
+                        prefs.edit().putString("download_state", "verifying").apply()
+                        verifyCompletedUpdate(prefs)
+                    } else {
+                        val ready = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "dooshat-update.apk")
+                        if (prefs.getBoolean("verified_ready", false) && ready.exists()) {
+                            pendingUpdateFile = ready
+                            showUpdateProgressPanel(100, true, ready.length(), ready.length())
+                        } else {
+                            checkForAppUpdate(manualCheck = true)
+                        }
+                    }
+                }
                 else -> notificationsScreen()
             }
         }, 350L)
