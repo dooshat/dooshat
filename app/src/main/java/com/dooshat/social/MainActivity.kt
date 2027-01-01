@@ -4941,6 +4941,15 @@ class MainActivity : Activity() {
     private var activeRoomRosterListener: com.google.firebase.firestore.ListenerRegistration? = null
     private var activeRoomSpeakingRunnable: Runnable? = null
     private var activeRoomParticipantCount: Int = 0
+    private fun notificationPhotoData(bitmap: Bitmap?): String {
+        if (bitmap == null) return ""
+        return try {
+            val scaled = Bitmap.createScaledBitmap(bitmap, 96, 96, true)
+            val bytes = java.io.ByteArrayOutputStream()
+            scaled.compress(Bitmap.CompressFormat.JPEG, 72, bytes)
+            android.util.Base64.encodeToString(bytes.toByteArray(), android.util.Base64.NO_WRAP)
+        } catch (_: Exception) { "" }
+    }
     private val activeRoomBannerViews = mutableListOf<View>()
     private val activeRoomBannerCountViews = mutableListOf<TextView>()
 
@@ -5718,7 +5727,8 @@ class MainActivity : Activity() {
                         VoiceRoomNotificationService.update(
                             this, roomName, activeRoomParticipantCount, muted, speakerOn,
                             activeMembers.take(4).map { it.getString("displayName") ?: "عضو DOOSHAT" },
-                            activeMembers.take(4).map { it.getString("photoUrl").orEmpty() }
+                            activeMembers.take(4).map { it.getString("photoUrl").orEmpty() },
+                            activeMembers.take(4).map { member -> if (member.id == user.uid) notificationPhotoData(ownPhotoBitmap) else "" }
                         )
                         updateActiveRoomBanners()
                         activeMembers.forEach { doc ->
@@ -5834,7 +5844,10 @@ class MainActivity : Activity() {
                     mic.background = shape(C.bg, 0xFF8293A3.toInt(), if (muted) 1 else 2)
                     db.collection(StudyRoomProtocol.ROOMS).document(roomId).collection(StudyRoomProtocol.PARTICIPANTS)
                         .document(user.uid).update(mapOf("micEnabled" to !muted, "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
-                    VoiceRoomNotificationService.update(this, roomName, activeRoomParticipantCount, muted, speakerOn)
+                    VoiceRoomNotificationService.update(this, roomName, activeRoomParticipantCount, muted, speakerOn,
+                        listOf(participant["displayName"]?.toString() ?: "عضو DOOSHAT"),
+                        listOf(participant["photoUrl"]?.toString().orEmpty()),
+                        listOf(notificationPhotoData(ownPhotoBitmap)))
                 }
                 VoiceRoomNotificationService.setActionHandler { action ->
                     runOnUiThread {
@@ -5848,7 +5861,8 @@ class MainActivity : Activity() {
                 VoiceRoomNotificationService.show(
                     this, roomName, activeRoomParticipantCount, muted, speakerOn,
                     listOf(participant["displayName"]?.toString() ?: "عضو DOOSHAT"),
-                    listOf(participant["photoUrl"]?.toString().orEmpty())
+                    listOf(participant["photoUrl"]?.toString().orEmpty()),
+                    listOf(notificationPhotoData(ownPhotoBitmap))
                 )
                 speaker.setOnClickListener {
                     speakerOn = !speakerOn; manager.setSpeakerEnabled(speakerOn)
