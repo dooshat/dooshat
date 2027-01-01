@@ -80,14 +80,27 @@ internal class LiveKitAudioRoomManager(
             audio.mode = AudioManager.MODE_IN_COMMUNICATION
             @Suppress("DEPRECATION")
             audio.isSpeakerphoneOn = speakerEnabled
-            val liveRoom = LiveKit.create(app)
+            // Keep standard voice processing, but avoid extra filtering that can shave quiet syllables.
+            val liveRoom = LiveKit.create(
+                app,
+                io.livekit.android.RoomOptions(
+                    audioTrackCaptureDefaults = io.livekit.android.room.track.LocalAudioTrackOptions(
+                        noiseSuppression = true,
+                        echoCancellation = true,
+                        autoGainControl = true,
+                        highPassFilter = false,
+                        typingNoiseDetection = false
+                    )
+                )
+            )
             room = liveRoom
             eventJob = scope.launch {
                 liveRoom.events.collect { event ->
                     if (released) return@collect
                     when (event) {
                         is RoomEvent.Connected -> {
-                            onStatus("جاري تشغيل الميكروفون…")
+                            onConnectionChanged(true)
+                            onStatus("متصل بخادم الصوت — في انتظار المشاركين…")
                         }
                         is RoomEvent.ParticipantConnected -> {
                             onStatus("انضم مشارك — جاري تهيئة مسار الصوت…")
@@ -100,12 +113,12 @@ internal class LiveKitAudioRoomManager(
                             val hasRemoteAudio = liveRoom.remoteParticipants.values.any { participant ->
                                 participant.audioTrackPublications.any { pair -> pair.second != null }
                             }
-                            onConnectionChanged(hasRemoteAudio)
-                            if (!hasRemoteAudio) onStatus("في انتظار وصول صوت المشاركين…")
+                            onConnectionChanged(true)
+                            if (!hasRemoteAudio) onStatus("متصل بخادم الصوت — في انتظار وصول صوت المشاركين…")
                         }
                         is RoomEvent.ParticipantDisconnected -> {
+                            onConnectionChanged(true)
                             val hasRemote = liveRoom.remoteParticipants.isNotEmpty()
-                            onConnectionChanged(hasRemote)
                             onStatus(if (hasRemote) "الصوت متصل بالمشاركين." else "أنت وحدك في الغرفة — الاتصال جاهز.");
                         }
                         is RoomEvent.ActiveSpeakersChanged -> {
@@ -116,7 +129,7 @@ internal class LiveKitAudioRoomManager(
                             } else {
                                 speakingOffJob?.cancel()
                                 speakingOffJob = scope.launch {
-                                    delay(700L)
+                                    delay(1100L)
                                     if (!released) onSpeaking(false)
                                 }
                             }
@@ -136,7 +149,7 @@ internal class LiveKitAudioRoomManager(
                             } catch (error: Exception) {
                                 onStatus("رجع الاتصال، لكن تعذر تشغيل الميكروفون: ${error.localizedMessage ?: "خطأ"}")
                             }
-                            onConnectionChanged(liveRoom.remoteParticipants.isNotEmpty())
+                            onConnectionChanged(true)
                         }
                         is RoomEvent.Disconnected -> {
                             onConnectionChanged(false)
