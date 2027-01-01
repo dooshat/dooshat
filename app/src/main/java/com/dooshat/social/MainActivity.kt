@@ -5231,9 +5231,6 @@ class MainActivity : Activity() {
                         val lastSeen = member.getTimestamp("lastSeenAt")?.toDate()?.time
                             ?: member.getTimestamp("joinedAt")?.toDate()?.time ?: 0L
                         val stale = now - lastSeen > 90000L
-                        if (stale && member.getString("state") != StudyRoomProtocol.STATE_LEFT) {
-                            member.reference.update("state", StudyRoomProtocol.STATE_LEFT, "micEnabled", false, "speaking", false)
-                        }
                         member.getString("state") == StudyRoomProtocol.STATE_CONNECTED && !stale
                     }
                     val activeMembers = allActiveMembers.sortedBy { it.getTimestamp("joinedAt")?.seconds ?: Long.MAX_VALUE }.take(2)
@@ -5605,9 +5602,6 @@ class MainActivity : Activity() {
                             val lastSeen = member.getTimestamp("lastSeenAt")?.toDate()?.time
                                 ?: member.getTimestamp("joinedAt")?.toDate()?.time ?: 0L
                             val stale = now - lastSeen > 90000L
-                            if (stale && member.getString("state") != StudyRoomProtocol.STATE_LEFT) {
-                                member.reference.update("state", StudyRoomProtocol.STATE_LEFT, "micEnabled", false, "speaking", false)
-                            }
                             member.getString("state") == StudyRoomProtocol.STATE_CONNECTED && !stale
                         }
                         activeRoomParticipantCount = activeMembers.size
