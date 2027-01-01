@@ -140,7 +140,7 @@ internal class LiveKitAudioRoomManager(
             }
             val micEnabled = liveRoom.localParticipant.setMicrophoneEnabled(!muted)
             if (!micEnabled) throw IllegalStateException("تعذر تشغيل الميكروفون داخل غرفة الصوت.")
-            onStatus("الميكروفون ${if (muted) "مكتوم" else "مفتوح"} — اتصال الصوت الآمن جاهز.")
+            onStatus(if (muted) "متصل الآن — الميكروفون مكتوم." else "متصل الآن — الميكروفون مفتوح.")
             onConnectionChanged(liveRoom.remoteParticipants.isNotEmpty())
             startPersonalPing(credentials.serverUrl)
         } catch (error: Exception) {
