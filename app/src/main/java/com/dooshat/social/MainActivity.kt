@@ -2828,6 +2828,10 @@ class MainActivity : Activity() {
 
     private fun openMainPage(index: Int) {
         val targetIndex = index.coerceIn(0, 5)
+        if (activeAudioRoomId != null) {
+            isInsideActiveVoiceRoom = targetIndex == 3 && activeAudioRoomView != null
+            updateActiveRoomBanners()
+        }
         mainPageCache[targetIndex]?.let { cached ->
             (cached.parent as? ViewGroup)?.removeView(cached)
             cached.findViewWithTag<View>("dooshat_bottom_navigation")?.visibility = View.VISIBLE
@@ -4924,6 +4928,7 @@ class MainActivity : Activity() {
 
     private var activeLiveKitAudioRoomManager: LiveKitAudioRoomManager? = null
     private var activeAudioRoomId: String? = null
+    private var isInsideActiveVoiceRoom: Boolean = false
     // One shared lifecycle owner for the currently open audio room.
     private var activeAudioRoomStatus: TextView? = null
     private var activeAudioRoomView: View? = null
@@ -4939,7 +4944,7 @@ class MainActivity : Activity() {
     private val activeRoomBannerCountViews = mutableListOf<TextView>()
 
     private fun updateActiveRoomBanners() {
-        val visible = activeAudioRoomId != null
+        val visible = activeAudioRoomId != null && !isInsideActiveVoiceRoom
         activeRoomBannerViews.forEach { it.visibility = if (visible) View.VISIBLE else View.GONE }
         activeRoomBannerCountViews.forEach { it.text = activeRoomParticipantCount.toString() }
     }
@@ -4954,8 +4959,8 @@ class MainActivity : Activity() {
             isFocusable = true
             visibility = if (activeAudioRoomId != null) View.VISIBLE else View.GONE
         }
-        val bell = FrameLayout(this)
-        bell.addView(iconImage("ic_bell", 23, if (C.darkMode) Color.WHITE else 0xFF172B42.toInt()),
+        val phone = FrameLayout(this)
+        phone.addView(iconImage("ic_room_phone", 23, if (C.darkMode) Color.WHITE else 0xFF172B42.toInt()),
             FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER))
         val dot = View(this).apply {
             background = GradientDrawable().apply {
@@ -4964,8 +4969,8 @@ class MainActivity : Activity() {
                 setStroke(dp(1), if (C.darkMode) 0xFF17212B.toInt() else Color.WHITE)
             }
         }
-        bell.addView(dot, FrameLayout.LayoutParams(dp(9), dp(9), Gravity.TOP or Gravity.END))
-        banner.addView(bell, LinearLayout.LayoutParams(dp(30), dp(30)))
+        phone.addView(dot, FrameLayout.LayoutParams(dp(9), dp(9), Gravity.TOP or Gravity.END))
+        banner.addView(phone, LinearLayout.LayoutParams(dp(30), dp(30)))
         val count = txt(activeRoomParticipantCount.toString(), 13f, C.white, true).apply {
             gravity = Gravity.CENTER
             minWidth = dp(18)
@@ -4973,7 +4978,13 @@ class MainActivity : Activity() {
         activeRoomBannerCountViews.add(count)
         banner.addView(count, LinearLayout.LayoutParams(-2, dp(28)).apply { marginStart = dp(3) })
         activeRoomBannerViews.add(banner)
-        banner.setOnClickListener { if (activeAudioRoomId != null) openMainPage(3) }
+        banner.setOnClickListener {
+            if (activeAudioRoomId != null) {
+                isInsideActiveVoiceRoom = true
+                updateActiveRoomBanners()
+                openMainPage(3)
+            }
+        }
         return banner
     }
 
@@ -5499,6 +5510,7 @@ class MainActivity : Activity() {
         val leave = control("خروج", "ic_room_exit") {
             VoiceRoomNotificationService.stop(this)
             VoiceRoomNotificationService.setActionHandler(null)
+            isInsideActiveVoiceRoom = false
             window.attributes = window.attributes.apply { screenBrightness = originalRoomBrightness }
             activeLiveKitAudioRoomManager?.release(); activeLiveKitAudioRoomManager = null
             activeRoomRosterListener?.remove(); activeRoomRosterListener = null
@@ -5526,6 +5538,8 @@ class MainActivity : Activity() {
         room.addView(controls, LinearLayout.LayoutParams(-1, -2))
         host.removeAllViews(); host.addView(room, LinearLayout.LayoutParams(-1, -1))
         activeAudioRoomView = room
+        isInsideActiveVoiceRoom = true
+        updateActiveRoomBanners()
         val participant = hashMapOf<String, Any>(
             "uid" to user.uid, "sessionId" to sessionId, "platform" to StudyRoomProtocol.PLATFORM_ANDROID,
             "displayName" to "عضو DOOSHAT",
