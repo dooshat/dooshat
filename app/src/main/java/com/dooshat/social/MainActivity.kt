@@ -5212,13 +5212,12 @@ class MainActivity : Activity() {
             val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL; minimumWidth = dp(96); visibility = View.VISIBLE }
             details.addView(txt(roomName, 13f, if (C.darkMode) Color.WHITE else 0xFF172B42.toInt(), true).apply { maxLines = 1; visibility = View.VISIBLE })
             details.addView(txt(if (roomName == "Everyone") "غرفة عامة • مفتوحة للجميع" else "غرفة عامة • الحد الأقصى $cap أشخاص", 10f, if (C.darkMode) C.muted else 0xFF647789.toInt()).apply { maxLines = 1; visibility = View.VISIBLE })
-            val memberAvatars = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
+            val memberAvatars = FrameLayout(this).apply {
                 visibility = View.GONE
-                setPadding(0, dp(2), 0, 0)
+                clipChildren = false
+                clipToPadding = false
             }
-            details.addView(memberAvatars, LinearLayout.LayoutParams(-1, dp(27)))
+            details.addView(memberAvatars, LinearLayout.LayoutParams(dp(34), dp(32)))
             val countLabel = txt(if (roomName == "Everyone") "0 / ∞" else "0 / $cap", 10f, 0xFFB87916.toInt(), true).apply {
                 maxLines = 1
                 gravity = Gravity.CENTER
@@ -5237,11 +5236,11 @@ class MainActivity : Activity() {
                         }
                         fresh
                     }
-                    val activeMembers = allActiveMembers.take(4)
+                    val activeMembers = allActiveMembers.sortedBy { it.getTimestamp("joinedAt")?.seconds ?: Long.MAX_VALUE }.take(2)
                     countLabel.text = if (roomName == "Everyone") "${allActiveMembers.size} / ∞" else "${allActiveMembers.size} / $cap"
                     memberAvatars.removeAllViews()
                     memberAvatars.visibility = if (activeMembers.isEmpty()) View.GONE else View.VISIBLE
-                    activeMembers.forEach { member ->
+                    activeMembers.forEachIndexed { avatarIndex, member ->
                         val memberName = member.getString("displayName")?.takeIf { it.isNotBlank() } ?: "عضو"
                         val avatar = FrameLayout(this).apply {
                             background = GradientDrawable().apply {
@@ -5260,35 +5259,30 @@ class MainActivity : Activity() {
                             setTextColor(if (C.darkMode) Color.WHITE else 0xFF26384A.toInt())
                         }
                         avatar.addView(initial, FrameLayout.LayoutParams(-1, -1))
-                        memberAvatars.addView(avatar, LinearLayout.LayoutParams(dp(23), dp(23)).apply {
-                            marginEnd = dp(3)
+                        memberAvatars.addView(avatar, FrameLayout.LayoutParams(dp(25), dp(25), Gravity.TOP or Gravity.START).apply {
+                            topMargin = dp(avatarIndex * 8)
+                            leftMargin = dp(avatarIndex * 5)
                         })
                         val remoteUid = member.getString("uid").orEmpty()
                         val photoUrl = member.getString("photoUrl").orEmpty()
-                        if (photoUrl.isNotBlank()) {
-                            Thread {
-                                val bitmap = try {
-                                    java.net.URL(photoUrl).openStream().use { android.graphics.BitmapFactory.decodeStream(it) }
-                                } catch (_: Exception) { null }
-                                if (bitmap != null) runOnUiThread {
-                                    if (avatar.parent != null) {
-                                        avatar.removeAllViews()
-                                        avatar.addView(ImageView(this).apply {
-                                            scaleType = ImageView.ScaleType.CENTER_CROP
-                                            setImageBitmap(bitmap)
-                                        }, FrameLayout.LayoutParams(-1, -1))
-                                    }
-                                }
-                            }.start()
-                        } else if (remoteUid.isNotBlank()) {
+                        if (remoteUid.isNotBlank()) {
                             db.collection("users").document(remoteUid).get().addOnSuccessListener { profile ->
-                                val bitmap = decodeProfileImage(profile.getString("photoData"))
-                                if (bitmap != null && avatar.parent != null) {
-                                    avatar.removeAllViews()
-                                    avatar.addView(ImageView(this).apply {
-                                        scaleType = ImageView.ScaleType.CENTER_CROP
-                                        setImageBitmap(bitmap)
-                                    }, FrameLayout.LayoutParams(-1, -1))
+                                if (avatar.parent != null) {
+                                    val bitmap = decodeProfileImage(profile.getString("photoData"))
+                                    if (bitmap != null) {
+                                        avatar.removeAllViews()
+                                        avatar.addView(ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageBitmap(bitmap) }, FrameLayout.LayoutParams(-1, -1))
+                                    } else if (photoUrl.isNotBlank()) {
+                                        Thread {
+                                            val loaded = try { java.net.URL(photoUrl).openStream().use { android.graphics.BitmapFactory.decodeStream(it) } } catch (_: Exception) { null }
+                                            if (loaded != null) runOnUiThread {
+                                                if (avatar.parent != null) {
+                                                    avatar.removeAllViews()
+                                                    avatar.addView(ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageBitmap(loaded) }, FrameLayout.LayoutParams(-1, -1))
+                                                }
+                                            }
+                                        }.start()
+                                    }
                                 }
                             }
                         }
@@ -5297,25 +5291,7 @@ class MainActivity : Activity() {
             roomCardParticipantListeners.add(cardListener)
             card.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
             card.addView(countLabel, LinearLayout.LayoutParams(dp(42), -2).apply { marginStart = dp(5) })
-            val ownerAvatar = ImageView(this).apply {
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (C.darkMode) 0xFF454851.toInt() else 0xFFD9E3EC.toInt()); setStroke(dp(1), if (C.darkMode) 0xFF8B929D.toInt() else 0xFF9EADBA.toInt()) }
-                clipToOutline = true
-                setImageResource(brandLogoResource())
-            }
-            card.addView(ownerAvatar, LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginStart = dp(5) })
-            if (ownerUid.isNotBlank()) db.collection("users").document(ownerUid).get().addOnSuccessListener { profile ->
-                if (ownerAvatar.parent != null) {
-                    val bitmap = decodeProfileImage(profile.getString("photoData"))
-                    if (bitmap != null) ownerAvatar.setImageBitmap(bitmap)
-                    else profile.getString("photoUrl")?.takeIf { it.isNotBlank() }?.let { photoUrl ->
-                        Thread {
-                            val loaded = try { java.net.URL(photoUrl).openStream().use { android.graphics.BitmapFactory.decodeStream(it) } } catch (_: Exception) { null }
-                            if (loaded != null) runOnUiThread { if (ownerAvatar.parent != null) ownerAvatar.setImageBitmap(loaded) }
-                        }.start()
-                    }
-                }
-            }
+            // Room cards show only currently active participants; the room owner is not a participant badge.
             list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
         }
     }
