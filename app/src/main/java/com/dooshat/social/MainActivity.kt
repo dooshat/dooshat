@@ -5552,7 +5552,6 @@ class MainActivity : Activity() {
                     if (message.startsWith("متصل الآن")) {
                         participantRef.update(mapOf(
                             "state" to StudyRoomProtocol.STATE_CONNECTED,
-                            "micEnabled" to true,
                             "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
                         ))
                     }
