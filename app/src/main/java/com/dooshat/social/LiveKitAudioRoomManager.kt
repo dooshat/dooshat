@@ -192,7 +192,13 @@ internal class LiveKitAudioRoomManager(
             while (isActive && !released) {
                 val sample = try {
                     val started = android.os.SystemClock.elapsedRealtime()
-                    Socket().use { socket -> socket.tcpNoDelay = true; socket.connect(InetSocketAddress(host, 443), 2500) }
+                    // Measure a fresh secure handshake to the exact LiveKit host used by
+                    // this participant, rather than pinging a fixed public endpoint.
+                    (javax.net.ssl.SSLSocketFactory.getDefault()
+                        .createSocket(host, 443) as javax.net.ssl.SSLSocket).use { socket ->
+                        socket.soTimeout = 2500
+                        socket.startHandshake()
+                    }
                     (android.os.SystemClock.elapsedRealtime() - started).toInt().coerceAtLeast(1)
                 } catch (_: Exception) { null }
                 if (sample != null) {
