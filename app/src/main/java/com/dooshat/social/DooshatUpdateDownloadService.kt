@@ -66,7 +66,7 @@ class DooshatUpdateDownloadService : Service() {
             if (expectedSize > 0L && resumeOffset == expectedSize) {
                 prefs.edit().putString("download_state", "completed")
                     .putLong("downloaded_bytes", resumeOffset).commit()
-                updateNotification(version, resumeOffset, expectedSize, false, "اكتمل التنزيل • جارٍ فحص الملف")
+                updateNotification(version, resumeOffset, expectedSize, false, "تم التحميل")
                 stopForeground(false)
                 stopSelf(startId)
                 return
@@ -140,7 +140,7 @@ class DooshatUpdateDownloadService : Service() {
         } catch (error: Exception) {
             val keptBytes = if (part.exists()) part.length() else 0L
             prefs.edit().putString("download_state", "failed").putLong("downloaded_bytes", keptBytes).commit()
-            val status = if (keptBytes > 0L) "توقف التحميل — يمكن الاستكمال من نفس المكان" else "فشل التحميل — افتح DOOSHAT لإعادة المحاولة"
+            val status = if (keptBytes > 0L) "التحميل متوقف — اضغط استكمال" else "تعذر التحميل — اضغط إعادة المحاولة"
             updateNotification(version, keptBytes, expectedSize, false, status)
             stopForeground(false)
             stopSelf(startId)
@@ -174,9 +174,9 @@ class DooshatUpdateDownloadService : Service() {
         val details = if (total > 0L) "${formatSize(downloaded)} من ${formatSize(total)} ميجابايت • $percent%" else "${formatSize(downloaded)} ميجابايت"
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("DOOSHAT • تحديث الإصدار $version")
-            .setContentText("$status — $details")
-            .setStyle(NotificationCompat.BigTextStyle().bigText("الإصدار $version\n$status\nتم تحميل $details"))
+            .setContentTitle("تحديث التطبيق")
+            .setContentText("$status • $details")
+            .setStyle(NotificationCompat.BigTextStyle().bigText("$status • $details"))
             .setProgress(100, percent, indeterminate)
             .setOngoing(status.startsWith("جاري") || status.startsWith("بدأ"))
             .setOnlyAlertOnce(true)
