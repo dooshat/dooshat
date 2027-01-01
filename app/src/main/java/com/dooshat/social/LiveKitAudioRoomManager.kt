@@ -62,7 +62,7 @@ internal class LiveKitAudioRoomManager(
 
     private suspend fun connectAndPublish() {
         try {
-            onStatus("جاري طلب تصريح اتصال صوتي آمن…")
+            onStatus("جاري الاتصال…")
             val idToken = FirebaseAuth.getInstance().currentUser?.getIdToken(false)?.await()?.token
                 ?: throw IllegalStateException("انتهت جلسة تسجيل الدخول. سجّل الدخول مرة أخرى.")
             val credentials = withContext(Dispatchers.IO) { requestCredentials(idToken) }
@@ -78,7 +78,7 @@ internal class LiveKitAudioRoomManager(
                     if (released) return@collect
                     when (event) {
                         is RoomEvent.Connected -> {
-                            onStatus("اتصال LiveKit جاهز — الميكروفون مفتوح.")
+                            onStatus("متصل الآن — الميكروفون مفتوح.")
                         }
                         is RoomEvent.ParticipantConnected -> {
                             onStatus("انضم مشارك — جاري تهيئة مسار الصوت…")
@@ -104,20 +104,26 @@ internal class LiveKitAudioRoomManager(
                         }
                         is RoomEvent.Reconnecting -> {
                             onConnectionChanged(false)
-                            onStatus("الاتصال ضعيف — بنحاول نرجّعه تلقائيًا…")
+                            onStatus("الاتصال غير مستقر — بنحاول نرجّعه تلقائيًا…")
                         }
                         is RoomEvent.Reconnected -> {
-                            onStatus("تم استعادة اتصال الصوت.")
+                            try {
+                                val micRestored = liveRoom.localParticipant.setMicrophoneEnabled(!muted)
+                                if (!micRestored) onStatus("رجع الاتصال، لكن الميكروفون محتاج إعادة تشغيل.")
+                                else onStatus("متصل الآن — الميكروفون مفتوح.")
+                            } catch (error: Exception) {
+                                onStatus("رجع الاتصال، لكن تعذر تشغيل الميكروفون: ${error.localizedMessage ?: "خطأ"}")
+                            }
                             onConnectionChanged(liveRoom.remoteParticipants.isNotEmpty())
                         }
                         is RoomEvent.Disconnected -> {
                             onConnectionChanged(false)
                             onSpeaking(false)
-                            if (!released) onStatus("اتصال الصوت اتفصل. اخرج من الغرفة وادخل مرة أخرى.")
+                            if (!released) onStatus("انقطع الاتصال — بنحاول نرجّعه.")
                         }
                         is RoomEvent.FailedToConnect -> {
                             onConnectionChanged(false)
-                            onStatus("فشل الاتصال بخادم الصوت: ${event.error.localizedMessage ?: "خطأ غير معروف"}")
+                            onStatus("تعذر الاتصال: ${event.error.localizedMessage ?: "خطأ غير معروف"}")
                         }
                         else -> Unit
                     }
@@ -138,7 +144,7 @@ internal class LiveKitAudioRoomManager(
             if (!released) {
                 onSpeaking(false)
                 onConnectionChanged(false)
-                onStatus("تعذر تشغيل اتصال LiveKit: ${error.localizedMessage ?: error.javaClass.simpleName}")
+                onStatus("تعذر بدء الاتصال: ${error.localizedMessage ?: error.javaClass.simpleName}")
             }
         }
     }
