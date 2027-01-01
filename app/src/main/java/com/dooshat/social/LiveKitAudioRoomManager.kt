@@ -2,6 +2,10 @@ package com.dooshat.social
 
 import android.content.Context
 import android.media.AudioManager
+import android.media.AudioRecord
+import android.media.AudioFormat
+import android.media.AudioTrack
+import android.media.MediaRecorder
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
@@ -51,6 +55,11 @@ internal class LiveKitAudioRoomManager(
     private var eventJob: Job? = null
     private var pingJob: Job? = null
     @Volatile private var lastPingMs: Int? = null
+    @Volatile private var micTestRunning = false
+    private var micTestThread: Thread? = null
+    private var micTestRecord: AudioRecord? = null
+    private var micTestTrack: AudioTrack? = null
+    private var speakingOffJob: Job? = null
 
     private data class Credentials(val serverUrl: String, val token: String)
 
@@ -100,7 +109,17 @@ internal class LiveKitAudioRoomManager(
                             onStatus(if (hasRemote) "الصوت متصل بالمشاركين." else "أنت وحدك في الغرفة — الاتصال جاهز.");
                         }
                         is RoomEvent.ActiveSpeakersChanged -> {
-                            onSpeaking(event.speakers.any { it.identity?.value == uid })
+                            val localIsSpeaking = event.speakers.any { it.identity?.value == uid }
+                            if (localIsSpeaking) {
+                                speakingOffJob?.cancel()
+                                onSpeaking(true)
+                            } else {
+                                speakingOffJob?.cancel()
+                                speakingOffJob = scope.launch {
+                                    delay(700L)
+                                    if (!released) onSpeaking(false)
+                                }
+                            }
                         }
                         is RoomEvent.Reconnecting -> {
                             onConnectionChanged(false)
@@ -229,6 +248,75 @@ internal class LiveKitAudioRoomManager(
     }
     fun isMuted() = muted
 
+    /** Local microphone loopback; room uplink is muted during the test. */
+    fun toggleMicrophoneTest(): Boolean {
+        if (released) return false
+        if (micTestRunning) { stopMicrophoneTest(); return true }
+        val sampleRate = 16000
+        val minBuffer = AudioRecord.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        if (minBuffer <= 0) return false
+        val bufferSize = maxOf(minBuffer * 2, 4096)
+        return try {
+            val recorder = AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, sampleRate,
+                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, bufferSize)
+            val player = AudioTrack(AudioManager.STREAM_VOICE_CALL, sampleRate,
+                AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT, bufferSize, AudioTrack.MODE_STREAM)
+            if (recorder.state != AudioRecord.STATE_INITIALIZED || player.state != AudioTrack.STATE_INITIALIZED) {
+                recorder.release(); player.release(); return false
+            }
+            micTestRecord = recorder
+            micTestTrack = player
+            micTestRunning = true
+            scope.launch {
+                try {
+                    room?.localParticipant?.setMicrophoneEnabled(false)
+                    if (released || !micTestRunning) return@launch
+                    recorder.startRecording()
+                    player.play()
+                    micTestThread = Thread {
+                        val buffer = ShortArray(bufferSize / 2)
+                        try {
+                            while (micTestRunning && !released) {
+                                val count = recorder.read(buffer, 0, buffer.size)
+                                if (count > 0 && micTestRunning) player.write(buffer, 0, count)
+                            }
+                        } catch (_: Exception) {
+                        } finally {
+                            try { recorder.stop() } catch (_: Exception) {}
+                            try { player.pause(); player.flush() } catch (_: Exception) {}
+                        }
+                    }.apply { name = "DOOSHAT-Mic-Monitor"; isDaemon = true; start() }
+                } catch (error: Exception) {
+                    stopMicrophoneTest()
+                    if (!released) onStatus("تعذر تشغيل اختبار المايك: " + (error.localizedMessage ?: "خطأ"))
+                }
+            }
+            onStatus("اختبار المايك شغال — اسمع صوتك من السماعة. اضغط الزر لإيقافه.")
+            true
+        } catch (error: Exception) {
+            stopMicrophoneTest()
+            onStatus("تعذر تشغيل اختبار المايك: " + (error.localizedMessage ?: "خطأ"))
+            false
+        }
+    }
+
+    fun stopMicrophoneTest() {
+        if (!micTestRunning && micTestRecord == null && micTestTrack == null) return
+        micTestRunning = false
+        try { micTestRecord?.stop() } catch (_: Exception) {}
+        try { micTestTrack?.pause(); micTestTrack?.flush() } catch (_: Exception) {}
+        try { micTestRecord?.release() } catch (_: Exception) {}
+        try { micTestTrack?.release() } catch (_: Exception) {}
+        micTestRecord = null; micTestTrack = null; micTestThread = null
+        if (!released) scope.launch {
+            try {
+                val restored = room?.localParticipant?.setMicrophoneEnabled(!muted) ?: false
+                if (!restored) onStatus("انتهى اختبار المايك؛ راجع حالة الميكروفون.")
+                else onStatus(if (muted) "انتهى الاختبار — الميكروفون مكتوم." else "انتهى الاختبار — الميكروفون رجع شغال.")
+            } catch (_: Exception) {}
+        }
+    }
+
     fun setSpeakerEnabled(value: Boolean) {
         speakerEnabled = value
         @Suppress("DEPRECATION")
@@ -240,6 +328,11 @@ internal class LiveKitAudioRoomManager(
         released = true
         pingJob?.cancel()
         eventJob?.cancel()
+        speakingOffJob?.cancel()
+        micTestRunning = false
+        try { micTestRecord?.release() } catch (_: Exception) {}
+        try { micTestTrack?.release() } catch (_: Exception) {}
+        micTestRecord = null; micTestTrack = null
         onSpeaking(false)
         onConnectionChanged(false)
         val current = room
