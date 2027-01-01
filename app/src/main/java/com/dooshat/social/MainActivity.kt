@@ -6281,23 +6281,7 @@ class MainActivity : Activity() {
             topMargin = dp(5)
             bottomMargin = dp(7)
         })
-        val chatsHeading = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(3), 0, dp(3), 0)
-            addView(txt("المحادثات", 14f, C.white, true), LinearLayout.LayoutParams(0, dp(34), 1f))
-            addView(activeRoomBanner(), LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginEnd = dp(6) })
-            addView(topIcon("⋮") {
-                android.app.AlertDialog.Builder(this@MainActivity)
-                    .setItems(arrayOf("إنشاء مجموعة", "إعدادات المحادثات")) { _, which ->
-                        when (which) {
-                            0 -> createGroupScreen(current.uid)
-                            1 -> settingsScreen()
-                        }
-                    }.show()
-            })
-        }
-        root.addView(chatsHeading)
+        // عنوان المحادثات وأدواتها موجودة بالفعل في الشريط العلوي؛ لا نكررها هنا.
         val groupHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -6320,11 +6304,12 @@ class MainActivity : Activity() {
                         val members = (group.get("memberUids") as? List<*>)?.filterIsInstance<String>().orEmpty()
                         val row = LinearLayout(this@MainActivity).apply {
                             orientation = LinearLayout.HORIZONTAL
+                            layoutDirection = View.LAYOUT_DIRECTION_RTL
                             gravity = Gravity.CENTER_VERTICAL
                             clipChildren = false
                             clipToPadding = false
-                            setPadding(dp(6), dp(6), dp(6), dp(6))
-                            minimumHeight = dp(66)
+                            setPadding(dp(8), dp(5), dp(8), dp(5))
+                            minimumHeight = dp(62)
                             isClickable = true
                             isFocusable = true
                             setOnClickListener { openGroupChat(group.id, name) }
@@ -6332,14 +6317,28 @@ class MainActivity : Activity() {
                         row.addView(groupAvatar(members, 54), LinearLayout.LayoutParams(dp(58), dp(58)).apply {
                             marginEnd = dp(10)
                         })
-                        val info = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
-                        info.addView(txt(name, 14f, C.white, true).apply { maxLines = 1 })
+                        val info = LinearLayout(this@MainActivity).apply {
+                            orientation = LinearLayout.VERTICAL
+                            layoutDirection = View.LAYOUT_DIRECTION_RTL
+                        }
+                        info.addView(txt(name, 14f, C.white, true).apply {
+                            maxLines = 1
+                            textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+                            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+                        })
                         info.addView(View(this@MainActivity).apply {
                             setBackgroundColor(if (C.darkMode) 0xFF40584D.toInt() else 0xFFE7EFEA.toInt())
                         }, LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(5); bottomMargin = dp(4) })
                         info.addView(txt("مجموعة • ${members.size} أعضاء", 12f, C.muted))
                         row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
                         groupList.addView(row, LinearLayout.LayoutParams(-1, -2))
+                        if (group.id != groups.documents.lastOrNull()?.id) {
+                            groupList.addView(View(this@MainActivity).apply {
+                                setBackgroundColor(if (C.darkMode) 0xFF293A42.toInt() else 0xFFE4EBE6.toInt())
+                            }, LinearLayout.LayoutParams(-1, dp(1)).apply {
+                                marginStart = dp(8); marginEnd = dp(8)
+                            })
+                        }
                     }
                 }.addOnFailureListener {
                     groupList.removeAllViews()
