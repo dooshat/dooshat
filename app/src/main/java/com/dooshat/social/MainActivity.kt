@@ -5336,54 +5336,75 @@ class MainActivity : Activity() {
             setBackgroundColor(if (C.darkMode) 0xFF202127.toInt() else Color.WHITE)
         }
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        top.setPadding(dp(10), dp(5), dp(6), dp(5))
-        top.background = shape(0xFF2B2D31.toInt(), 0xFF3B3D43.toInt(), 1)
-        top.addView(txt(roomName, 19f, Color.WHITE, true), LinearLayout.LayoutParams(0, dp(42), 1f))
+        top.setPadding(dp(4), dp(2), dp(4), dp(2))
+        top.background = shape(C.panel, C.panel, 0)
         val pingBadge = TextView(this).apply {
-            text = "بانتظار اتصال"
-            textSize = 11f
+            text = "قياس الاتصال"
+            textSize = 10f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setTextColor(0xFFB9C0C9.toInt())
-            setPadding(dp(9), dp(7), dp(9), dp(7))
-            background = shape(0xFF313338.toInt(), 0xFF4A4D55.toInt(), 1)
+            setTextColor(C.muted)
+            setPadding(dp(7), dp(6), dp(7), dp(6))
+            background = shape(C.bg, C.silver, 1)
             contentDescription = "زمن استجابة الاتصال"
         }
         val pingSpinner = android.widget.ProgressBar(this).apply {
             isIndeterminate = true
-            indeterminateTintList = android.content.res.ColorStateList.valueOf(0xFF42A5F5.toInt())
-            contentDescription = "جاري قياس زمن الاتصال"
+            indeterminateTintList = android.content.res.ColorStateList.valueOf(C.blue)
+            contentDescription = "جاري قياس الاتصال"
         }
-        top.addView(pingSpinner, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(5) })
-        top.addView(pingBadge, LinearLayout.LayoutParams(-2, dp(34)).apply { marginEnd = dp(5) })
+        top.addView(pingSpinner, LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(4) })
+        top.addView(pingBadge, LinearLayout.LayoutParams(-2, dp(30)).apply { marginEnd = dp(5) })
         val connectionBadge = TextView(this).apply {
-            text = "● تجهيز الصوت"
+            text = "● جاري الاتصال"
             textSize = 10f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setTextColor(0xFFB9C0C9.toInt())
-            setPadding(dp(8), dp(7), dp(8), dp(7))
-            background = shape(0xFF313338.toInt(), 0xFF4A4D55.toInt(), 1)
-            contentDescription = "الحالة الفعلية لاتصال الصوت"
+            setTextColor(C.muted)
+            setPadding(dp(7), dp(6), dp(7), dp(6))
+            background = shape(C.bg, C.silver, 1)
+            contentDescription = "حالة الاتصال"
         }
-        top.addView(connectionBadge, LinearLayout.LayoutParams(-2, dp(34)).apply { marginEnd = dp(5) })
+        top.addView(connectionBadge, LinearLayout.LayoutParams(0, dp(30), 1f).apply { marginEnd = dp(5) })
+        top.addView(topIcon("☀") { brightnessRow.visibility = if (brightnessRow.visibility == View.VISIBLE) View.GONE else View.VISIBLE })
         top.addView(topIcon("✕") {
-            // X hides the full room view only; audio remains connected in the background.
             voiceRoomsScreen()
         })
         room.addView(top)
-        room.addView(txt(if (roomName == "Everyone") "DOOSHAT VOICE  •  مفتوحة للجميع" else "DOOSHAT VOICE  •  الحد الأقصى $cap", 11f, 0xFFB5BAC1.toInt()))
-        val status = txt("🎙️ جاري تشغيل الميكروفون…", 11f, 0xFFB5BAC1.toInt(), true)
+        val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(3), dp(4), dp(3), dp(2)) }
+        val titleColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
+        titleColumn.addView(txt(roomName, 20f, C.white, true).apply { maxLines = 1 })
+        titleColumn.addView(txt(if (roomName == "Everyone") "غرفة عامة • مفتوحة للجميع" else "غرفة عامة • الحد الأقصى $cap أشخاص", 11f, C.muted))
+        header.addView(titleColumn, LinearLayout.LayoutParams(0, -2, 1f))
+        val timer = txt("00:00", 12f, C.white, true).apply {
+            gravity = Gravity.CENTER
+            minWidth = dp(42)
+            maxLines = 1
+            setPadding(dp(2), dp(3), dp(2), dp(3))
+        }
+        header.addView(timer, LinearLayout.LayoutParams(-2, dp(34)))
+        room.addView(header)
+        val brightnessRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            background = shape(C.panel, C.silver, 1)
+        }
+        brightnessRow.addView(txt("إضاءة الغرفة", 11f, C.white, true))
+        val brightness = SeekBar(this).apply { max = 35; progress = 25; contentDescription = "إضاءة الغرفة" }
+        brightnessRow.addView(brightness, LinearLayout.LayoutParams(0, dp(30), 1f))
+        brightness.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (fromUser) window.attributes = window.attributes.apply { screenBrightness = (0.65f + progress / 100f).coerceIn(0.65f, 1f) }
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+        room.addView(brightnessRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
+        val status = txt("الميكروفون قيد التشغيل…", 11f, C.muted, true)
         activeAudioRoomStatus = status
         room.addView(status)
-        val timer = txt("00:00", 11f, if (C.darkMode) 0xFFE8EDF2.toInt() else 0xFF18354E.toInt(), true).apply {
-            gravity = Gravity.CENTER
-            minWidth = dp(38)
-            maxLines = 1
-            setPadding(dp(2), 0, dp(2), 0)
-            background = null
-        }
-        top.addView(timer, LinearLayout.LayoutParams(-2, dp(30)).apply { marginEnd = dp(5) })
         activeRoomTimer = timer
         timer.text = "00:00"
         activeRoomTimerRunnable?.let { handler.removeCallbacks(it) }
@@ -5393,7 +5414,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             visibility = View.GONE
             setPadding(dp(8), dp(5), dp(8), dp(5))
-            background = shape(0xFF2B2D31.toInt(), 0xFF3B3D43.toInt(), 1)
+            background = shape(C.panel, C.silver, 1)
         }
         val inviteCodeText = txt("", 12f, C.white, true)
         inviteRow.addView(inviteCodeText, LinearLayout.LayoutParams(0, dp(38), 1f))
@@ -5443,7 +5464,7 @@ class MainActivity : Activity() {
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
             setPadding(dp(4), dp(8), dp(4), dp(8))
-            background = shape(0xFF2B2D31.toInt(), 0xFF3B3D43.toInt(), 1)
+            background = shape(C.panel, C.silver, 1)
         }
         fun control(label: String, iconName: String, onClick: (TextView) -> Unit): TextView {
             val v = TextView(this).apply {
@@ -5512,13 +5533,13 @@ class MainActivity : Activity() {
                         handler.postDelayed(this, 20000L)
                     }
                 }.also { handler.postDelayed(it, 20000L) }
-                status.text = "🎙️ المكالمة شغالة والميكروفون مفتوح — أنت أول شخص في الغرفة"
-                connectionBadge.text = "● الغرفة متصلة"
+                status.text = "الميكروفون مفتوح — متصل الآن"
+                connectionBadge.text = "● متصل الآن"
                 connectionBadge.setTextColor(0xFF31D878.toInt())
                 connectionBadge.background = shape(0xFF313338.toInt(), 0xFF31D878.toInt(), 1)
                 activeRoomTimerRunnable?.let { handler.removeCallbacks(it) }
                 activeRoomTimerRunnable = null
-                timer.text = "00:00:00"
+                timer.text = "00:00"
                 updateActiveRoomBanners()
                 val manager = LiveKitAudioRoomManager(this, db, roomId, sessionId, user.uid, { message ->
                     runOnUiThread { activeAudioRoomStatus?.text = message }
@@ -5541,8 +5562,8 @@ class MainActivity : Activity() {
                 }, { connected ->
                     runOnUiThread {
                         if (activeAudioRoomId == roomId) {
-                            status.text = if (connected) "🟢 المكالمة متصلة صوتيًا بالمشاركين" else "🎙️ الغرفة متصلة والميكروفون شغال — في انتظار المشاركين"
-                            connectionBadge.text = if (connected) "● صوت متصل" else "● الغرفة متصلة"
+                            status.text = if (connected) "الصوت متصل الآن" else "الميكروفون مفتوح — في انتظار المشاركين"
+                            connectionBadge.text = "● متصل الآن"
                             val badgeColor = if (connected) 0xFF31D878.toInt() else 0xFF9AA3AD.toInt()
                             connectionBadge.setTextColor(badgeColor)
                             connectionBadge.background = shape(C.panel, badgeColor, 1)
@@ -5551,7 +5572,6 @@ class MainActivity : Activity() {
                 })
                 activeLiveKitAudioRoomManager = manager
                 val localAudioReady = manager.start()
-                manager.setMuted(initiallyMuted)
                 if (localAudioReady) {
                     // Local microphone readiness is the room's connected state.
                     // Remote peer ICE connectivity remains a separate indicator.
@@ -5727,7 +5747,6 @@ class MainActivity : Activity() {
                             grid.addView(tile, lp)
                         }
                     }
-                manager.setMuted(initiallyMuted)
                 mic.text = if (muted) "مكتوم" else "مفتوح"
                 mic.setCompoundDrawablesWithIntrinsicBounds(null, getDrawable(resources.getIdentifier(if (muted) "ic_room_mic_off" else "ic_room_mic", "drawable", packageName))?.mutate()?.apply { setTint(C.white) }, null, null)
                 mic.setOnClickListener {
