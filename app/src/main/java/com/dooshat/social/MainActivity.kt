@@ -2859,12 +2859,12 @@ class MainActivity : Activity() {
             clipToPadding = false
         }
         val roomShortcutRow = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL or Gravity.END
-            setPadding(dp(8), dp(2), dp(10), dp(2))
-            addView(activeRoomBanner())
-            visibility = if (index == 1) View.GONE else View.VISIBLE
+            gravity = Gravity.CENTER
+            setPadding(0, dp(1), 0, dp(1))
+            addView(activeRoomBanner(), LinearLayout.LayoutParams(dp(32), dp(32)))
+            visibility = if (activeAudioRoomId == null) View.GONE else View.VISIBLE
         }
-        shell.addView(roomShortcutRow, LinearLayout.LayoutParams(-1, if (index == 1) 0 else dp(34)))
+        shell.addView(roomShortcutRow, LinearLayout.LayoutParams(-1, if (activeAudioRoomId == null) 0 else dp(34)))
         shell.addView(screen, LinearLayout.LayoutParams(-1, 0, 1f))
         if (index != 5) shell.addView(bottomBar(index), LinearLayout.LayoutParams(-1, dp(57)))
         lateinit var drawer: View
@@ -4945,7 +4945,7 @@ class MainActivity : Activity() {
     private val activeRoomBannerCountViews = mutableListOf<TextView>()
 
     private fun updateActiveRoomBanners() {
-        val visible = activeAudioRoomId != null && !isInsideActiveVoiceRoom
+        val visible = activeAudioRoomId != null
         activeRoomBannerViews.forEach { it.visibility = if (visible) View.VISIBLE else View.GONE }
         activeRoomBannerCountViews.forEach { it.text = activeRoomParticipantCount.toString() }
     }
@@ -4966,10 +4966,13 @@ class MainActivity : Activity() {
             FrameLayout.LayoutParams(dp(25), dp(25), Gravity.CENTER))
         activeRoomBannerViews.add(banner)
         banner.setOnClickListener {
-            if (activeAudioRoomId != null) {
+            val roomView = activeAudioRoomView
+            if (activeAudioRoomId != null && roomView != null) {
+                (roomView.parent as? ViewGroup)?.removeView(roomView)
                 isInsideActiveVoiceRoom = true
                 updateActiveRoomBanners()
-                openMainPage(3)
+                setContentView(roomView)
+                roomView.post { applyBrandAccent(roomView) }
             }
         }
         return banner
@@ -5364,6 +5367,19 @@ class MainActivity : Activity() {
         // Voice rooms always start with the microphone enabled.
         val initiallyMuted = false // Intentionally fixed: every room entry starts with the microphone open.
         val user = auth.currentUser ?: return
+        if (activeAudioRoomId == roomId && activeAudioRoomView != null && activeLiveKitAudioRoomManager != null) {
+            val existingRoom = activeAudioRoomView!!
+            (existingRoom.parent as? ViewGroup)?.removeView(existingRoom)
+            isInsideActiveVoiceRoom = true
+            updateActiveRoomBanners()
+            setContentView(existingRoom)
+            existingRoom.post { applyBrandAccent(existingRoom) }
+            return
+        }
+        if (activeAudioRoomId != null && activeAudioRoomId != roomId) {
+            toast("غادر الغرفة الحالية أولاً قبل دخول غرفة أخرى")
+            return
+        }
         var ownPhotoBitmap: Bitmap? = null
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 4170)
@@ -5427,8 +5443,11 @@ class MainActivity : Activity() {
         micTestButton.contentDescription = "اختبار الميكروفون — اضغط لسماع صوتك"
         top.addView(micTestButton)
         top.addView(topIcon("☀") { brightnessRow.visibility = if (brightnessRow.visibility == View.VISIBLE) View.GONE else View.VISIBLE })
+        top.addView(activeRoomBanner(), LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginStart = dp(5); marginEnd = dp(5) })
         top.addView(topIcon("✕") {
             window.attributes = window.attributes.apply { screenBrightness = originalRoomBrightness }
+            isInsideActiveVoiceRoom = false
+            updateActiveRoomBanners()
             voiceRoomsScreen()
         })
         room.addView(top)
