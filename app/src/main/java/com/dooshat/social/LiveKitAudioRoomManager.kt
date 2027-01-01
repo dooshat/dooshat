@@ -78,7 +78,7 @@ internal class LiveKitAudioRoomManager(
                     if (released) return@collect
                     when (event) {
                         is RoomEvent.Connected -> {
-                            onStatus("متصل الآن — الميكروفون مفتوح.")
+                            onStatus("جاري تشغيل الميكروفون…")
                         }
                         is RoomEvent.ParticipantConnected -> {
                             onStatus("انضم مشارك — جاري تهيئة مسار الصوت…")
