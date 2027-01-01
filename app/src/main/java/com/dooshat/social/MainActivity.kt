@@ -4992,8 +4992,8 @@ class MainActivity : Activity() {
                     decodeProfileImage(profile.getString("photoData"))?.let { setImageBitmap(it) }
                 }
                 val full = uids.size == 1
-                val width = if (full) sizeDp else sizeDp / 2
-                val height = if (full || uids.size == 2) sizeDp else sizeDp / 2
+                val width = if (full) -1 else dp(sizeDp / 2)
+                val height = if (full || uids.size == 2) -1 else dp(sizeDp / 2)
                 val gravity = when (uids.size) {
                     1 -> Gravity.TOP or Gravity.START
                     2 -> if (index == 0) Gravity.TOP or Gravity.START else Gravity.TOP or Gravity.END
@@ -5004,7 +5004,7 @@ class MainActivity : Activity() {
                         else -> Gravity.BOTTOM or Gravity.END
                     }
                 }
-                avatar.addView(image, FrameLayout.LayoutParams(dp(width), dp(height), gravity))
+                avatar.addView(image, FrameLayout.LayoutParams(width, height, gravity))
             }
         }
         avatar.layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
@@ -6290,7 +6290,7 @@ class MainActivity : Activity() {
                 }
         }
         loadGroupsIntoList()
-        root.addView(groupList, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(3) })
+        // يوضع قسم المجموعات داخل نفس مساحة التمرير مع المحادثات.
         loadFriendUids(current.uid) { friendUids ->
             friendsStrip.removeAllViews()
             if (friendUids.isEmpty()) {
@@ -6324,7 +6324,12 @@ class MainActivity : Activity() {
             }
         }
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val scroll = ScrollView(this).apply { addView(list) }
+        val chatContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(groupList, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(3) })
+            addView(list, LinearLayout.LayoutParams(-1, -2))
+        }
+        val scroll = ScrollView(this).apply { addView(chatContent) }
 
         var chatListGeneration = 0L
         // يمنع callbacks الخاصة بتحميل ملفات الأصدقاء من رسم صفوف نسخة أقدم من القائمة.
@@ -6460,7 +6465,7 @@ class MainActivity : Activity() {
 
         root.addView(pullToRefresh(scroll) {
             loadPrivateChats()
-            loadGroupsIntoStrip()
+            loadGroupsIntoList()
             toast("جاري تحديث المحادثات")
         }, LinearLayout.LayoutParams(-1, 0, 1f))
         showMainSection(root, 1)
