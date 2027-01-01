@@ -62,9 +62,9 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.37
-          name: DOOSHAT 1.2.37
-          body: "DOOSHAT_VERSION_CODE=247"
+          tag_name: v1.2.38
+          name: DOOSHAT 1.2.38
+          body: "DOOSHAT_VERSION_CODE=248"
           make_latest: true
           files: app/build/outputs/apk/release/app-release.apk
 
@@ -97,5 +97,5 @@ jobs:
             -X POST "https://fcm.googleapis.com/v1/projects/eldoshm/messages:send" \
             -H "Authorization: Bearer $ACCESS_TOKEN" \
             -H "Content-Type: application/json; UTF-8" \
-            -d '{"message":{"topic":"dooshat_updates","android":{"priority":"HIGH"},"data":{"type":"app_update","title":"تحديث جديد من DOOSHAT","body":"الإصدار 1.2.37 متاح الآن. اضغط لفتح شاشة التحديث.","targetId":"1.2.37"}}}'
+            -d '{"message":{"topic":"dooshat_updates","android":{"priority":"HIGH"},"data":{"type":"app_update","title":"تحديث جديد من DOOSHAT","body":"الإصدار 1.2.38 متاح الآن. اضغط لفتح شاشة التحديث.","targetId":"1.2.38"}}}'
 # Includes the latest story archive, expiry and full-screen publishing flow.
