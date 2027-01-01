@@ -1205,7 +1205,7 @@ class MainActivity : Activity() {
         updateProgressBar?.isIndeterminate = false
         updateProgressBar?.progress = percent.coerceIn(0, 100)
         updateProgressLabel?.text = when {
-            complete -> "اكتمل التحميل — 100% (${formatUpdateSize(downloadedBytes)})"
+            complete -> "تم التحميل — 100% (${formatUpdateSize(downloadedBytes)})"
             totalBytes > 0L -> "جاري التحميل — ${formatUpdateSize(downloadedBytes)} / ${formatUpdateSize(totalBytes)} • ${percent.coerceIn(1, 99)}%"
             else -> "جاري التحميل — ${percent.coerceIn(1, 99)}%"
         }
@@ -1283,7 +1283,7 @@ class MainActivity : Activity() {
                     "starting" -> handler.postDelayed(this, 500L)
                     "running" -> {
                         showUpdateProgressPanel(percent.coerceAtMost(99), false, downloaded, total)
-                        updateProgressLabel?.text = "جاري التحميل من DOOSHAT — ${formatUpdateSize(downloaded)} / ${formatUpdateSize(total)} • ${percent.coerceAtMost(99)}%"
+                        updateProgressLabel?.text = "جاري التحميل — ${formatUpdateSize(downloaded)} / ${formatUpdateSize(total)} • ${percent.coerceAtMost(99)}%"
                         handler.postDelayed(this, 700L)
                     }
                     "completed" -> {
