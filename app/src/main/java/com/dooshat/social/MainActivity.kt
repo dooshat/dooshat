@@ -5052,12 +5052,6 @@ class MainActivity : Activity() {
         }
         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         header.addView(txt("الغرف الصوتية", 19f, C.white, true), LinearLayout.LayoutParams(0, dp(38), 1f))
-        header.addView(topIcon("⋮") {
-            android.app.AlertDialog.Builder(this).setTitle("إعدادات الصوت")
-                .setItems(arrayOf("تشغيل الميكروفون", "السماعة ومكبر الصوت", "مساعدة الاتصال")) { _, which ->
-                    toast(when(which) { 0 -> "افتح الميكروفون من شريط التحكم أسفل الروم"; 1 -> "تقدر تبدل السماعة من شريط التحكم"; else -> "لو الصوت وقف، جرّب إغلاق الميكروفون وفتحه مرة أخرى." })
-                }.show()
-        })
         root.addView(header)
 
         val createPanel = LinearLayout(this).apply {
