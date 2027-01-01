@@ -5335,6 +5335,7 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(10), dp(12), dp(8))
             setBackgroundColor(if (C.darkMode) 0xFF202127.toInt() else Color.WHITE)
         }
+        val originalRoomBrightness = window.attributes.screenBrightness
         lateinit var brightnessRow: LinearLayout
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         top.setPadding(dp(4), dp(2), dp(4), dp(2))
@@ -5369,6 +5370,7 @@ class MainActivity : Activity() {
         top.addView(connectionBadge, LinearLayout.LayoutParams(0, dp(30), 1f).apply { marginEnd = dp(5) })
         top.addView(topIcon("☀") { brightnessRow.visibility = if (brightnessRow.visibility == View.VISIBLE) View.GONE else View.VISIBLE })
         top.addView(topIcon("✕") {
+            window.attributes = window.attributes.apply { screenBrightness = originalRoomBrightness }
             voiceRoomsScreen()
         })
         room.addView(top)
@@ -5489,6 +5491,7 @@ class MainActivity : Activity() {
         val leave = control("خروج", "ic_room_exit") {
             VoiceRoomNotificationService.stop(this)
             VoiceRoomNotificationService.setActionHandler(null)
+            window.attributes = window.attributes.apply { screenBrightness = originalRoomBrightness }
             activeLiveKitAudioRoomManager?.release(); activeLiveKitAudioRoomManager = null
             activeRoomRosterListener?.remove(); activeRoomRosterListener = null
             activeRoomTimerRunnable?.let { handler.removeCallbacks(it) }; activeRoomTimerRunnable = null
@@ -5564,7 +5567,7 @@ class MainActivity : Activity() {
                     runOnUiThread {
                         if (activeAudioRoomId == roomId) {
                             status.text = if (connected) "الصوت متصل الآن" else "الميكروفون مفتوح — في انتظار المشاركين"
-                            connectionBadge.text = "● متصل الآن"
+                            connectionBadge.text = if (connected) "● متصل الآن" else "● جاري الاتصال"
                             val badgeColor = if (connected) 0xFF31D878.toInt() else 0xFF9AA3AD.toInt()
                             connectionBadge.setTextColor(badgeColor)
                             connectionBadge.background = shape(C.panel, badgeColor, 1)
