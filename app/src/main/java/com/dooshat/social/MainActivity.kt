@@ -6351,7 +6351,8 @@ class MainActivity : Activity() {
             val renderRevision = ++chatRenderRevision
             lastKnownChatDocuments = chats
             list.removeAllViews()
-            val sorted = chats.sortedWith(
+            val visibleChats = chats.filter { (it.get("hiddenFor") as? List<*>)?.contains(current.uid) != true }
+            val sorted = visibleChats.sortedWith(
                 compareByDescending<com.google.firebase.firestore.DocumentSnapshot> {
                     (it.get("pinnedBy") as? List<*>)?.contains(current.uid) == true
                 }.thenByDescending { it.getTimestamp("lastMessageAt")?.seconds ?: 0L }
@@ -6416,11 +6417,12 @@ class MainActivity : Activity() {
                                 menu.add("حذف المحادثة").setOnMenuItemClickListener {
                                     android.app.AlertDialog.Builder(this@MainActivity)
                                         .setTitle("حذف المحادثة")
-                                        .setMessage("هل تريد حذف المحادثة من قائمتك؟")
+                                        .setMessage("سيتم إخفاء المحادثة من قائمتك فقط، ولن تُحذف رسائل الطرف الآخر.")
                                         .setNegativeButton("إلغاء", null)
                                         .setPositiveButton("حذف") { _, _ ->
-                                            db.collection("chats").document(chat.id).delete()
-                                                .addOnSuccessListener { toast("تم حذف المحادثة") }
+                                            db.collection("chats").document(chat.id)
+                                                .update("hiddenFor", com.google.firebase.firestore.FieldValue.arrayUnion(current.uid))
+                                                .addOnSuccessListener { row.visibility = View.GONE; toast("تم حذف المحادثة من قائمتك") }
                                                 .addOnFailureListener { toast("تعذر حذف المحادثة") }
                                         }.show()
                                     true
