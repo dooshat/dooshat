@@ -23,6 +23,11 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import livekit.org.webrtc.RTCStatsCollectorCallback
+import livekit.org.webrtc.RTCStatsReport
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -224,30 +229,58 @@ internal class LiveKitAudioRoomManager(
 
     private fun startPersonalPing(serverUrl: String) {
         pingJob?.cancel()
-        pingJob = scope.launch(Dispatchers.IO) {
-            val host = try { URI(serverUrl).host } catch (_: Exception) { "" }
-            if (host.isBlank()) { onPing(null); return@launch }
+        pingJob = scope.launch {
             val samples = ArrayDeque<Int>()
             while (isActive && !released) {
-                val sample = try {
-                    val started = android.os.SystemClock.elapsedRealtime()
-                    // Measure a fresh secure handshake to the exact LiveKit host used by
-                    // this participant, rather than pinging a fixed public endpoint.
-                    (javax.net.ssl.SSLSocketFactory.getDefault()
-                        .createSocket(host, 443) as javax.net.ssl.SSLSocket).use { socket ->
-                        socket.soTimeout = 2500
-                        socket.startHandshake()
+                val currentRoom = room
+                val sample = if (currentRoom == null) null else try {
+                    // Read the selected ICE candidate-pair RTT from the active WebRTC
+                    // connection. This is media-transport RTT, not a new TLS handshake.
+                    withTimeoutOrNull(2200L) {
+                        suspendCancellableCoroutine<Int?> { continuation ->
+                            currentRoom.getPublisherRTCStats(object : RTCStatsCollectorCallback {
+                                override fun onStatsDelivered(report: RTCStatsReport?) {
+                                    if (!continuation.isActive) return
+                                    try {
+                                        val stats = report?.statsMap?.values.orEmpty()
+                                        val byId = report?.statsMap.orEmpty()
+                                        val selectedId = stats.firstOrNull { it.type == "transport" }
+                                            ?.members?.get("selectedCandidatePairId") as? String
+                                        val selectedPair = selectedId?.let { byId[it] }
+                                        val selectedRtt = selectedPair?.members
+                                            ?.get("currentRoundTripTime") as? Number
+                                        val fallbackRtt = stats.asSequence()
+                                            .filter { it.type == "candidate-pair" }
+                                            .filter { it.members["state"] == "succeeded" }
+                                            .filter { it.members["nominated"] == true }
+                                            .mapNotNull { it.members["currentRoundTripTime"] as? Number }
+                                            .minOfOrNull { it.toDouble() }
+                                        val seconds = selectedRtt?.toDouble() ?: fallbackRtt?.toDouble()
+                                        val millis = seconds?.takeIf { it.isFinite() && it >= 0.0 }
+                                            ?.times(1000.0)?.toInt()?.coerceAtLeast(1)
+                                        continuation.resume(millis)
+                                    } catch (_: Exception) {
+                                        continuation.resume(null)
+                                    }
+                                }
+                            })
+                        }
                     }
-                    (android.os.SystemClock.elapsedRealtime() - started).toInt().coerceAtLeast(1)
                 } catch (_: Exception) { null }
+
                 if (sample != null) {
-                    samples.addLast(sample); while (samples.size > 5) samples.removeFirst()
-                    val sorted = samples.sorted(); val median = sorted[sorted.size / 2]
+                    samples.addLast(sample)
+                    while (samples.size > 5) samples.removeFirst()
+                    val sorted = samples.sorted()
+                    val median = sorted[sorted.size / 2]
                     val previous = lastPingMs
-                    lastPingMs = (if (previous == null) median else ((previous * 0.65) + (median * 0.35)).toInt()).coerceAtLeast(1)
+                    lastPingMs = (if (previous == null) median
+                        else ((previous * 0.65) + (median * 0.35)).toInt()).coerceAtLeast(1)
                     withContext(Dispatchers.Main) { if (!released) onPing(lastPingMs) }
-                } else withContext(Dispatchers.Main) { if (!released) onPing(null) }
-                delay(2500L)
+                } else {
+                    withContext(Dispatchers.Main) { if (!released) onPing(null) }
+                }
+                delay(2000L)
             }
         }
     }
