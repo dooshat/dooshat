@@ -5335,6 +5335,7 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(10), dp(12), dp(8))
             setBackgroundColor(if (C.darkMode) 0xFF202127.toInt() else Color.WHITE)
         }
+        lateinit var brightnessRow: LinearLayout
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         top.setPadding(dp(4), dp(2), dp(4), dp(2))
         top.background = shape(C.panel, C.panel, 0)
@@ -5384,7 +5385,7 @@ class MainActivity : Activity() {
         }
         header.addView(timer, LinearLayout.LayoutParams(-2, dp(34)))
         room.addView(header)
-        val brightnessRow = LinearLayout(this).apply {
+        brightnessRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             visibility = View.GONE
