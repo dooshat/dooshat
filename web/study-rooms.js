@@ -125,7 +125,7 @@ export function createStudyRooms({db, getUser, getProfile, report, addCleanup}) 
       if(!playing)setStatus("اضغط على زر السماعة للسماح بتشغيل الصوت.");
     });
     livekit.on(RoomEvent.ConnectionStateChanged,(state)=>{
-      if(state==="reconnecting")setStatus("الاتصال انقطع مؤقتًا — LiveKit بيحاول يعيده…");
+      if(state==="reconnecting")setStatus("الاتصال انقطع مؤقتًا — بنحاول نرجّعه…");
       else if(state==="connected")setStatus("اتصال الصوت نشط.");
       else if(state==="disconnected")setStatus("تم فصل اتصال الصوت.");
     });
