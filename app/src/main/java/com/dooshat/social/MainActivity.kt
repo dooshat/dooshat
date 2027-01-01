@@ -5694,7 +5694,16 @@ class MainActivity : Activity() {
                             }
                             val photoUrl = doc.getString("photoUrl").orEmpty()
                             val remoteUid = doc.getString("uid").orEmpty()
-                            if (remoteUid.isNotBlank()) {
+                            if (doc.id != user.uid && remoteUid.isNotBlank()) {
+                                // One image view per member: profile photoData wins, photoUrl is fallback.
+                                // This prevents two asynchronous image loads from covering each other.
+                                val photo = ImageView(this).apply {
+                                    scaleType = ImageView.ScaleType.CENTER_CROP
+                                    background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.TRANSPARENT) }
+                                    clipToOutline = true
+                                    visibility = View.GONE
+                                }
+                                avatarContent.addView(photo, FrameLayout.LayoutParams(-1, -1))
                                 db.collection("users").document(remoteUid).get().addOnSuccessListener { profile ->
                                     if (tile.parent != null) {
                                         val profileName = profile.getString("displayName")?.trim()?.takeIf { it.isNotEmpty() }
@@ -5706,34 +5715,30 @@ class MainActivity : Activity() {
                                         }
                                         val profileBitmap = decodeProfileImage(profile.getString("photoData"))
                                         if (profileBitmap != null) {
-                                            val photo = ImageView(this).apply {
-                                                scaleType = ImageView.ScaleType.CENTER_CROP
-                                                clipToOutline = true
-                                                setImageBitmap(profileBitmap)
-                                            }
-                                            avatarContent.addView(photo, FrameLayout.LayoutParams(-1, -1))
+                                            photo.setImageBitmap(profileBitmap)
+                                            photo.visibility = View.VISIBLE
                                             avatar.visibility = View.GONE
+                                        } else if (photoUrl.isNotBlank()) {
+                                            Thread {
+                                                val bitmap = try { java.net.URL(photoUrl).openStream().use { android.graphics.BitmapFactory.decodeStream(it) } } catch (_: Exception) { null }
+                                                if (bitmap != null) runOnUiThread {
+                                                    if (tile.parent != null) {
+                                                        photo.setImageBitmap(bitmap)
+                                                        photo.visibility = View.VISIBLE
+                                                        avatar.visibility = View.GONE
+                                                    }
+                                                }
+                                            }.start()
                                         }
                                     }
+                                }.addOnFailureListener {
+                                    if (photoUrl.isNotBlank()) Thread {
+                                        val bitmap = try { java.net.URL(photoUrl).openStream().use { android.graphics.BitmapFactory.decodeStream(it) } } catch (_: Exception) { null }
+                                        if (bitmap != null) runOnUiThread {
+                                            if (tile.parent != null) { photo.setImageBitmap(bitmap); photo.visibility = View.VISIBLE; avatar.visibility = View.GONE }
+                                        }
+                                    }.start()
                                 }
-                            }
-                            if (photoUrl.isNotBlank()) {
-                                val photo = android.widget.ImageView(this).apply {
-                                    scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
-                                    background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.TRANSPARENT) }
-                                    clipToOutline = true
-                                    visibility = View.INVISIBLE
-                                }
-                                avatarContent.addView(photo, FrameLayout.LayoutParams(-1, -1))
-                                Thread {
-                                    val bitmap = try {
-                                        java.net.URL(photoUrl).openStream().use { android.graphics.BitmapFactory.decodeStream(it) }
-                                    } catch (_: Exception) { null }
-                                    if (bitmap != null) runOnUiThread {
-                                        photo.setImageBitmap(bitmap)
-                                        photo.visibility = View.VISIBLE
-                                    }
-                                }.start()
                             }
                             avatarFrame.addView(avatarContent, FrameLayout.LayoutParams(-1, -1))
                             tile.addView(avatarFrame, LinearLayout.LayoutParams(dp(76), dp(76)))
