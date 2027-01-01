@@ -5577,7 +5577,6 @@ class MainActivity : Activity() {
             VoiceRoomNotificationService.stop(this)
             VoiceRoomNotificationService.setActionHandler(null)
             isInsideActiveVoiceRoom = false
-            window.attributes = window.attributes.apply { screenBrightness = originalRoomBrightness }
             activeLiveKitAudioRoomManager?.release(); activeLiveKitAudioRoomManager = null
             activeRoomRosterListener?.remove(); activeRoomRosterListener = null
             activeRoomTimerRunnable?.let { handler.removeCallbacks(it) }; activeRoomTimerRunnable = null
