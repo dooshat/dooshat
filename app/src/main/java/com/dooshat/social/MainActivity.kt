@@ -2862,8 +2862,9 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL or Gravity.END
             setPadding(dp(8), dp(2), dp(10), dp(2))
             addView(activeRoomBanner())
+            visibility = if (index == 1) View.GONE else View.VISIBLE
         }
-        shell.addView(roomShortcutRow, LinearLayout.LayoutParams(-1, dp(38)))
+        shell.addView(roomShortcutRow, LinearLayout.LayoutParams(-1, if (index == 1) 0 else dp(34)))
         shell.addView(screen, LinearLayout.LayoutParams(-1, 0, 1f))
         if (index != 5) shell.addView(bottomBar(index), LinearLayout.LayoutParams(-1, dp(57)))
         lateinit var drawer: View
@@ -4950,33 +4951,19 @@ class MainActivity : Activity() {
     }
 
     private fun activeRoomBanner(): View {
-        val banner = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(3), dp(9), dp(3))
-            background = shape(C.panel, 0xFF39FF14.toInt(), 1)
+        val banner = FrameLayout(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(C.panel)
+                setStroke(dp(1), if (C.darkMode) 0xFF8ABFEA.toInt() else 0xFF72BDFF.toInt())
+            }
             isClickable = true
             isFocusable = true
             visibility = if (activeAudioRoomId != null) View.VISIBLE else View.GONE
+            contentDescription = "العودة إلى الغرفة الصوتية"
         }
-        val phone = FrameLayout(this)
-        phone.addView(iconImage("ic_room_phone", 23, if (C.darkMode) Color.WHITE else 0xFF172B42.toInt()),
-            FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER))
-        val dot = View(this).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(0xFF39FF14.toInt())
-                setStroke(dp(1), if (C.darkMode) 0xFF17212B.toInt() else Color.WHITE)
-            }
-        }
-        phone.addView(dot, FrameLayout.LayoutParams(dp(9), dp(9), Gravity.TOP or Gravity.END))
-        banner.addView(phone, LinearLayout.LayoutParams(dp(30), dp(30)))
-        val count = txt(activeRoomParticipantCount.toString(), 13f, C.white, true).apply {
-            gravity = Gravity.CENTER
-            minWidth = dp(18)
-        }
-        activeRoomBannerCountViews.add(count)
-        banner.addView(count, LinearLayout.LayoutParams(-2, dp(28)).apply { marginStart = dp(3) })
+        banner.addView(iconImage("ic_room_phone", 19, if (C.darkMode) Color.WHITE else 0xFF172B42.toInt()),
+            FrameLayout.LayoutParams(dp(25), dp(25), Gravity.CENTER))
         activeRoomBannerViews.add(banner)
         banner.setOnClickListener {
             if (activeAudioRoomId != null) {
@@ -4986,6 +4973,42 @@ class MainActivity : Activity() {
             }
         }
         return banner
+    }
+
+    private fun groupAvatar(memberUids: List<String>, sizeDp: Int): View {
+        val avatar = FrameLayout(this).apply {
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(C.panel) }
+            clipToOutline = true
+            clipChildren = true
+            clipToPadding = true
+        }
+        val uids = memberUids.distinct().take(4)
+        if (uids.isEmpty()) return avatar
+        uids.forEachIndexed { index, uid ->
+            db.collection("users").document(uid).get().addOnSuccessListener { profile ->
+                if (!profile.exists()) return@addOnSuccessListener
+                val image = ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    decodeProfileImage(profile.getString("photoData"))?.let { setImageBitmap(it) }
+                }
+                val full = uids.size == 1
+                val width = if (full) sizeDp else sizeDp / 2
+                val height = if (full || uids.size == 2) sizeDp else sizeDp / 2
+                val gravity = when (uids.size) {
+                    1 -> Gravity.TOP or Gravity.START
+                    2 -> if (index == 0) Gravity.TOP or Gravity.START else Gravity.TOP or Gravity.END
+                    else -> when (index) {
+                        0 -> Gravity.TOP or Gravity.START
+                        1 -> Gravity.TOP or Gravity.END
+                        2 -> Gravity.BOTTOM or Gravity.START
+                        else -> Gravity.BOTTOM or Gravity.END
+                    }
+                }
+                avatar.addView(image, FrameLayout.LayoutParams(dp(width), dp(height), gravity))
+            }
+        }
+        avatar.layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+        return avatar
     }
 
     private fun voiceRoomsScreen() {
@@ -6205,49 +6228,69 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(3), 0, dp(3), 0)
-            addView(txt("المحادثات", 14f, C.white, true), LinearLayout.LayoutParams(0, dp(30), 1f))
+            addView(txt("المحادثات", 14f, C.white, true), LinearLayout.LayoutParams(0, dp(34), 1f))
+            addView(activeRoomBanner(), LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginEnd = dp(6) })
+            addView(topIcon("⋮") {
+                android.app.AlertDialog.Builder(this@MainActivity)
+                    .setItems(arrayOf("إنشاء مجموعة", "إعدادات المحادثات")) { _, which ->
+                        when (which) {
+                            0 -> createGroupScreen(current.uid)
+                            1 -> settingsScreen()
+                        }
+                    }.show()
+            })
         }
         root.addView(chatsHeading)
         val groupHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(3), dp(3), dp(3), dp(3))
+            setPadding(dp(3), dp(2), dp(3), dp(2))
         }
-        groupHeader.addView(txt("المجموعات", 14f, C.white, true), LinearLayout.LayoutParams(0, dp(38), 1f))
-        groupHeader.addView(action("＋ إنشاء مجموعة") { createGroupScreen(current.uid) },
-            LinearLayout.LayoutParams(dp(132), dp(38)))
-        root.addView(groupHeader, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(3) })
-        val groupStrip = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val groupStripScroll = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            overScrollMode = View.OVER_SCROLL_NEVER
-            addView(groupStrip)
-        }
-        root.addView(groupStripScroll, LinearLayout.LayoutParams(-1, dp(64)).apply { bottomMargin = dp(4) })
-        fun loadGroupsIntoStrip() {
-            groupStrip.removeAllViews()
+        groupHeader.addView(txt("المجموعات", 14f, C.white, true), LinearLayout.LayoutParams(-1, dp(32)))
+        root.addView(groupHeader, LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(2) })
+        val groupList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun loadGroupsIntoList() {
+            groupList.removeAllViews()
             db.collection("groups").whereArrayContains("memberUids", current.uid).limit(30).get()
                 .addOnSuccessListener { groups ->
+                    groupList.removeAllViews()
                     if (groups.isEmpty) {
-                        groupStrip.addView(txt("مفيش مجموعات لسه — أنشئ مجموعة جديدة", 12f, C.muted).apply {
-                            gravity = Gravity.CENTER_VERTICAL
+                        groupList.addView(txt("مفيش مجموعات لسه. تقدر تنشئ مجموعة من قائمة الثلاث نقاط.", 12f, C.muted).apply {
+                            setPadding(dp(8), dp(12), dp(8), dp(12))
                         })
                     } else groups.documents.forEach { group ->
                         val name = group.getString("name") ?: "مجموعة"
-                        groupStrip.addView(action("👥  $name") {
-                            openGroupChat(group.id, name)
-                        }, LinearLayout.LayoutParams(-2, dp(48)).apply {
-                            marginEnd = dp(8)
+                        val members = (group.get("memberUids") as? List<*>)?.filterIsInstance<String>().orEmpty()
+                        val row = LinearLayout(this@MainActivity).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            clipChildren = false
+                            clipToPadding = false
+                            setPadding(dp(6), dp(6), dp(6), dp(6))
+                            minimumHeight = dp(66)
+                            isClickable = true
+                            isFocusable = true
+                            setOnClickListener { openGroupChat(group.id, name) }
+                        }
+                        row.addView(groupAvatar(members, 54), LinearLayout.LayoutParams(dp(58), dp(58)).apply {
+                            marginEnd = dp(10)
                         })
+                        val info = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
+                        info.addView(txt(name, 14f, C.white, true).apply { maxLines = 1 })
+                        info.addView(View(this@MainActivity).apply {
+                            setBackgroundColor(if (C.darkMode) 0xFF40584D.toInt() else 0xFFE7EFEA.toInt())
+                        }, LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(5); bottomMargin = dp(4) })
+                        info.addView(txt("مجموعة • ${members.size} أعضاء", 12f, C.muted))
+                        row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+                        groupList.addView(row, LinearLayout.LayoutParams(-1, -2))
                     }
                 }.addOnFailureListener {
-                    groupStrip.addView(txt("تعذر تحميل المجموعات", 12f, C.muted))
+                    groupList.removeAllViews()
+                    groupList.addView(txt("تعذر تحميل المجموعات", 12f, C.muted))
                 }
         }
-        loadGroupsIntoStrip()
+        loadGroupsIntoList()
+        root.addView(groupList, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(3) })
         loadFriendUids(current.uid) { friendUids ->
             friendsStrip.removeAllViews()
             if (friendUids.isEmpty()) {
