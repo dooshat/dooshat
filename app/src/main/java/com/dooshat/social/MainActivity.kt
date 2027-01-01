@@ -5125,34 +5125,36 @@ class MainActivity : Activity() {
     }
 
     private fun ensureDefaultVoiceRooms(uid: String) {
-        // Account-scoped stable IDs let each signed-in member create the defaults
-        // without overwriting another member's documents or needing an admin account.
-        val prefix = "default_${uid}_"
+        // One shared public set for everyone. Per-account copies caused duplicate room names.
         val defaults = listOf(
-            Triple(prefix + "five_1", "Room 1 Five Max", 5),
-            Triple(prefix + "five_2", "Room 2 Five Max", 5),
-            Triple(prefix + "five_3", "Room 3 Five Max", 5),
-            Triple(prefix + "ten_1", "Room 1 Ten Max", 10),
-            Triple(prefix + "ten_2", "Room 2 Ten Max", 10),
-            Triple(prefix + "ten_3", "Room 3 Ten Max", 10),
-            Triple(prefix + "two_1", "Room 1 Two Max", 2),
-            Triple(prefix + "two_2", "Room 2 Two Max", 2),
-            Triple(prefix + "everyone", "Everyone", 10)
+            Triple("default_five_1", "Room 1 Five Max", 5),
+            Triple("default_five_2", "Room 2 Five Max", 5),
+            Triple("default_five_3", "Room 3 Five Max", 5),
+            Triple("default_ten_1", "Room 1 Ten Max", 10),
+            Triple("default_ten_2", "Room 2 Ten Max", 10),
+            Triple("default_ten_3", "Room 3 Ten Max", 10),
+            Triple("default_two_1", "Room 1 Two Max", 2),
+            Triple("default_two_2", "Room 2 Two Max", 2),
+            Triple("default_everyone", "Everyone", 10)
         )
-        defaults.forEach { (id, roomName, capacity) ->
-            val data = hashMapOf<String, Any>(
-                "schemaVersion" to 1, "ownerUid" to uid, "name" to roomName,
-                "visibility" to "public", "status" to StudyRoomProtocol.ROOM_OPEN,
-                "invitedUids" to listOf(uid), "maxParticipants" to capacity,
-                "inviteCode" to "",
-                "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
-                "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
-            )
-            db.collection(StudyRoomProtocol.ROOMS).document(id).set(data)
-                .addOnFailureListener { error ->
-                    // A denied overwrite means this account's default already exists.
+        defaults.forEach { (roomId, roomName, capacity) ->
+            val roomRef = db.collection(StudyRoomProtocol.ROOMS).document(roomId)
+            roomRef.get().addOnSuccessListener { existing ->
+                if (existing.exists()) return@addOnSuccessListener
+                val data = hashMapOf<String, Any>(
+                    "schemaVersion" to 1, "ownerUid" to uid, "name" to roomName,
+                    "visibility" to "public", "status" to StudyRoomProtocol.ROOM_OPEN,
+                    "invitedUids" to listOf(uid), "maxParticipants" to capacity,
+                    "inviteCode" to "",
+                    "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+                    "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                )
+                roomRef.set(data).addOnFailureListener { error ->
                     android.util.Log.w("DOOSHAT_VOICE", "Default room $roomName: ${error.localizedMessage}")
                 }
+            }.addOnFailureListener { error ->
+                android.util.Log.w("DOOSHAT_VOICE", "Default room lookup $roomName: ${error.localizedMessage}")
+            }
         }
     }
 
@@ -5165,10 +5167,18 @@ class MainActivity : Activity() {
         roomCardParticipantListeners.forEach { it.remove() }
         roomCardParticipantListeners.clear()
         list.removeAllViews()
+        val canonicalDefaultIds = setOf(
+            "default_five_1","default_five_2","default_five_3",
+            "default_ten_1","default_ten_2","default_ten_3",
+            "default_two_1","default_two_2","default_everyone"
+        )
         val visible = documents.filter {
-            it.getString("visibility") == StudyRoomProtocol.VISIBILITY_PUBLIC ||
-                it.getString("ownerUid") == uid ||
-                (it.get("invitedUids") as? List<*>)?.contains(uid) == true
+            val obsoletePerAccountDefault = it.id.startsWith("default_") && it.id !in canonicalDefaultIds
+            !obsoletePerAccountDefault && (
+                it.getString("visibility") == StudyRoomProtocol.VISIBILITY_PUBLIC ||
+                    it.getString("ownerUid") == uid ||
+                    (it.get("invitedUids") as? List<*>)?.contains(uid) == true
+            )
         }.sortedWith(compareBy<com.google.firebase.firestore.DocumentSnapshot> { val n = it.getString("name").orEmpty(); val c = (it.getLong("maxParticipants") ?: 5L).toInt(); when { n == "Everyone" -> 3; c == 5 -> 0; c == 10 -> 1; c == 2 -> 2; else -> 4 } }.thenByDescending { it.getTimestamp("createdAt")?.seconds ?: 0L })
         if (visible.isEmpty()) {
             list.addView(txt("مفيش رومات متاحة حاليًا. أنشئ أول روم ليك.", 13f, C.muted))
