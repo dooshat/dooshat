@@ -5217,7 +5217,7 @@ class MainActivity : Activity() {
                 clipChildren = false
                 clipToPadding = false
             }
-            details.addView(memberAvatars, LinearLayout.LayoutParams(dp(34), dp(32)))
+            
             val countLabel = txt(if (roomName == "Everyone") "0 / ∞" else "0 / $cap", 10f, 0xFFB87916.toInt(), true).apply {
                 maxLines = 1
                 gravity = Gravity.CENTER
@@ -5291,6 +5291,7 @@ class MainActivity : Activity() {
             roomCardParticipantListeners.add(cardListener)
             card.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
             card.addView(countLabel, LinearLayout.LayoutParams(dp(42), -2).apply { marginStart = dp(5) })
+            card.addView(memberAvatars, LinearLayout.LayoutParams(dp(34), dp(32)).apply { marginStart = dp(4) })
             // Room cards show only currently active participants; the room owner is not a participant badge.
             list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
         }
