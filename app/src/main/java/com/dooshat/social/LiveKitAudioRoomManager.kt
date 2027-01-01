@@ -228,34 +228,23 @@ internal class LiveKitAudioRoomManager(
     private fun startLocalSpeechMeter(liveRoom: Room) {
         speakingMeterJob?.cancel()
         speakingMeterJob = scope.launch {
+            // Reuse LiveKit's local voice-activity detector. Avoid overlapping RTC stats
+            // requests, which can stall and miss audioLevel updates on some devices.
             while (isActive && !released) {
-                val level = try {
-                    withTimeoutOrNull(900L) {
-                        suspendCancellableCoroutine<Double?> { continuation ->
-                            liveRoom.getPublisherRTCStats(object : RTCStatsCollectorCallback {
-                                override fun onStatsDelivered(report: RTCStatsReport?) {
-                                    if (!continuation.isActive) return
-                                    val measured = report?.statsMap?.values.orEmpty()
-                                        .asSequence()
-                                        .filter { it.type == "media-source" || it.type == "track" }
-                                        .mapNotNull { it.members["audioLevel"] as? Number }
-                                        .map { it.toDouble() }
-                                        .filter { it.isFinite() && it in 0.0..1.0 }
-                                        .maxOrNull()
-                                    continuation.resume(measured)
-                                }
-                            })
-                        }
-                    }
-                } catch (_: Exception) { null }
+                val speakingNow = try {
+                    !muted && !micTestRunning && liveRoom.localParticipant.isSpeaking
+                } catch (_: Exception) {
+                    false
+                }
                 val now = android.os.SystemClock.elapsedRealtime()
-                if (!muted && !micTestRunning && level != null && level >= 0.018) lastSpeechAtMs = now
-                val shouldGlow = !muted && !micTestRunning && lastSpeechAtMs > 0L && now - lastSpeechAtMs <= 1250L
+                if (speakingNow) lastSpeechAtMs = now
+                val shouldGlow = !muted && !micTestRunning &&
+                    lastSpeechAtMs > 0L && now - lastSpeechAtMs <= 1600L
                 if (shouldGlow != localSpeakingState) {
                     localSpeakingState = shouldGlow
                     onSpeaking(shouldGlow)
                 }
-                delay(180L)
+                delay(100L)
             }
         }
     }
