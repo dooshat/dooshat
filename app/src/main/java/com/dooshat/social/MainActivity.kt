@@ -5230,7 +5230,7 @@ class MainActivity : Activity() {
                     val allActiveMembers = members?.documents.orEmpty().filter { member ->
                         val lastSeen = member.getTimestamp("lastSeenAt")?.toDate()?.time
                             ?: member.getTimestamp("joinedAt")?.toDate()?.time ?: 0L
-                        val fresh = member.getString("state") != StudyRoomProtocol.STATE_LEFT && now - lastSeen <= 90000L
+                        val fresh = member.getString("state") == StudyRoomProtocol.STATE_CONNECTED && now - lastSeen <= 90000L
                         if (!fresh && member.getString("state") != StudyRoomProtocol.STATE_LEFT) {
                             member.reference.update("state", StudyRoomProtocol.STATE_LEFT, "micEnabled", false, "speaking", false)
                         }
@@ -5509,7 +5509,7 @@ class MainActivity : Activity() {
                         val now = System.currentTimeMillis()
                         val anyoneStillHere = remaining.documents.any { member ->
                             val lastSeen = member.getTimestamp("lastSeenAt")?.toDate()?.time ?: 0L
-                            member.id != user.uid && member.getString("state") != StudyRoomProtocol.STATE_LEFT && now - lastSeen <= 90000L
+                            member.id != user.uid && member.getString("state") == StudyRoomProtocol.STATE_CONNECTED && now - lastSeen <= 90000L
                         }
                         if (!anyoneStillHere) roomRef.update("voiceStartedAt", null)
                     }
@@ -5549,6 +5549,13 @@ class MainActivity : Activity() {
                 timer.text = "00:00"
                 updateActiveRoomBanners()
                 val manager = LiveKitAudioRoomManager(this, db, roomId, sessionId, user.uid, { message ->
+                    if (message.startsWith("متصل الآن")) {
+                        participantRef.update(mapOf(
+                            "state" to StudyRoomProtocol.STATE_CONNECTED,
+                            "micEnabled" to true,
+                            "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                        ))
+                    }
                     runOnUiThread { activeAudioRoomStatus?.text = message }
                 }, { speakingNow ->
                     participantRef.update("speaking", speakingNow)
@@ -5579,23 +5586,12 @@ class MainActivity : Activity() {
                 })
                 activeLiveKitAudioRoomManager = manager
                 val localAudioReady = manager.start()
-                if (localAudioReady) {
-                    // Local microphone readiness is the room's connected state.
-                    // Remote peer ICE connectivity remains a separate indicator.
-                    participantRef.update(mapOf(
-                        "state" to StudyRoomProtocol.STATE_CONNECTED,
-                        "micEnabled" to !initiallyMuted,
-                        "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
-                    )).addOnFailureListener { error ->
-                        android.util.Log.e("DOOSHAT-ROOM", "Could not mark local room audio ready", error)
-                        runOnUiThread {
-                            if (activeAudioRoomId == roomId) status.text = "الميكروفون جاهز، لكن تعذر تحديث حالة الغرفة: ${error.localizedMessage}"
-                        }
-                    }
-                } else {
+                if (!localAudioReady) {
                     status.text = "تعذر تشغيل الميكروفون. راجع إذن الميكروفون وحاول مرة أخرى."
                     connectionBadge.text = "● تعذر تشغيل الصوت"
                     connectionBadge.setTextColor(0xFFFF6262.toInt())
+                } else {
+                    status.text = "جاري الاتصال…"
                 }
                 var muted = initiallyMuted
                 var speakerOn = true
@@ -5609,7 +5605,7 @@ class MainActivity : Activity() {
                         val activeMembers = snap?.documents.orEmpty().filter { member ->
                             val lastSeen = member.getTimestamp("lastSeenAt")?.toDate()?.time
                                 ?: member.getTimestamp("joinedAt")?.toDate()?.time ?: 0L
-                            val fresh = member.getString("state") != StudyRoomProtocol.STATE_LEFT && now - lastSeen <= 90000L
+                            val fresh = member.getString("state") == StudyRoomProtocol.STATE_CONNECTED && now - lastSeen <= 90000L
                             if (!fresh && member.getString("state") != StudyRoomProtocol.STATE_LEFT) {
                                 member.reference.update("state", StudyRoomProtocol.STATE_LEFT, "micEnabled", false, "speaking", false)
                             }
