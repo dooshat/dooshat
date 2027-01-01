@@ -6130,7 +6130,10 @@ class MainActivity : Activity() {
         frame.addView(photoFrame, FrameLayout.LayoutParams(dp(sizeDp), dp(sizeDp), Gravity.TOP or Gravity.START))
         val photo = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         photoFrame.addView(photo, FrameLayout.LayoutParams(-1, -1))
-        val fallback = txt("D", (sizeDp * 0.42f), C.blue, true).apply { gravity = Gravity.CENTER }
+        val fallback = ImageView(this).apply {
+            setImageResource(R.drawable.default_profile_avatar)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+        }
         photoFrame.addView(fallback, FrameLayout.LayoutParams(-1, -1))
         val dot = View(this).apply {
             background = GradientDrawable().apply {
@@ -6148,8 +6151,7 @@ class MainActivity : Activity() {
                     photo.setImageBitmap(bitmap)
                     fallback.visibility = View.GONE
                 } else {
-                    photo.setImageDrawable(null)
-                    fallback.text = (profile.getString("displayName") ?: "D").take(1).uppercase()
+                    photo.setImageResource(R.drawable.default_profile_avatar)
                     fallback.visibility = View.VISIBLE
                 }
                 dot.visibility = if (isRecentlyOnline(profile)) View.VISIBLE else View.GONE
@@ -6164,7 +6166,7 @@ class MainActivity : Activity() {
         markIncomingMessagesDelivered(current.uid)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(4), dp(10), dp(4))
+            setPadding(dp(10), 0, dp(10), dp(2))
             setBackgroundColor(if (C.darkMode) 0xFF101820.toInt() else 0xFFF4F7F5.toInt())
         }
         val topBar = LinearLayout(this).apply {
@@ -6178,11 +6180,16 @@ class MainActivity : Activity() {
             setPadding(dp(2), dp(2), dp(2), dp(2))
         }, LinearLayout.LayoutParams(dp(36), dp(36)))
         val titleBlock = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), 0, 0, 0) }
-        titleBlock.addView(txt("DOOSHAT", 17f, C.white, true))
+        titleBlock.addView(txt("المحادثات", 17f, C.white, true))
         topBar.addView(titleBlock, LinearLayout.LayoutParams(0, -2, 1f))
         topBar.addView(topIcon("⌂") { home() })
-        topBar.addView(topIcon("⚙") { settingsScreen() })
-        root.addView(topBar, LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(3) })
+        topBar.addView(topIcon("⋮") {
+            android.widget.PopupMenu(this@MainActivity, topBar.getChildAt(topBar.childCount - 1)).apply {
+                menu.add("إنشاء مجموعة").setOnMenuItemClickListener { createGroupScreen(current.uid); true }
+                menu.add("إعدادات المحادثات").setOnMenuItemClickListener { settingsScreen(); true }
+            }.show()
+        })
+        root.addView(topBar, LinearLayout.LayoutParams(-1, dp(38)).apply { bottomMargin = dp(1) })
 
         val chatSearch = EditText(this).apply {
             typeface = Typeface.create("sans-serif", Typeface.NORMAL)
@@ -6343,7 +6350,11 @@ class MainActivity : Activity() {
             val renderRevision = ++chatRenderRevision
             lastKnownChatDocuments = chats
             list.removeAllViews()
-            val sorted = chats.sortedByDescending { it.getTimestamp("lastMessageAt")?.seconds ?: 0L }
+            val sorted = chats.sortedWith(
+                compareByDescending<com.google.firebase.firestore.DocumentSnapshot> {
+                    (it.get("pinnedBy") as? List<*>)?.contains(current.uid) == true
+                }.thenByDescending { it.getTimestamp("lastMessageAt")?.seconds ?: 0L }
+            )
             if (sorted.isEmpty()) {
                 list.addView(txt("لسه مفيش محادثات. افتح بروفايل صديق وابدأ مراسلته.", 14f, C.muted)
                     .apply { setPadding(dp(8), dp(24), dp(8), dp(24)) })
@@ -6362,6 +6373,7 @@ class MainActivity : Activity() {
                             renderRevision != chatRenderRevision || !profile.exists()) return@addOnSuccessListener
                         val row = LinearLayout(this).apply {
                             orientation = LinearLayout.HORIZONTAL
+                            layoutDirection = View.LAYOUT_DIRECTION_RTL
                             gravity = Gravity.CENTER_VERTICAL
                             clipChildren = false
                             clipToPadding = false
@@ -6374,7 +6386,11 @@ class MainActivity : Activity() {
                         }
                         row.addView(friendAvatar(otherUid, 48) { openChat(otherUid) }, LinearLayout.LayoutParams(dp(60), dp(60)).apply { marginEnd = dp(10) })
                         val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-                        info.addView(txt(profile.getString("displayName") ?: "مستخدم DOOSHAT", 14f, C.white, true))
+                        info.addView(txt(profile.getString("displayName") ?: "مستخدم DOOSHAT", 14f, C.white, true).apply {
+                            gravity = Gravity.START
+                            textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+                            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+                        })
                         info.addView(View(this).apply {
                             setBackgroundColor(if (C.darkMode) 0xFF40584D.toInt() else 0xFFE7EFEA.toInt())
                         }, LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(4); bottomMargin = dp(4) })
@@ -6387,6 +6403,31 @@ class MainActivity : Activity() {
                         meta.addView(txt("●", 11f, if (isRecentlyOnline(profile)) 0xFF20C76A.toInt() else 0xFF9AA7A0.toInt()))
                         meta.addView(txt(formatChatTime(chat.getTimestamp("lastMessageAt")), 10f, C.muted))
                         row.addView(meta, LinearLayout.LayoutParams(dp(48), -2))
+                        val menuButton = topIcon("⋮") {
+                            android.widget.PopupMenu(this@MainActivity, row.getChildAt(row.childCount - 1)).apply {
+                                val pinned = (chat.get("pinnedBy") as? List<*>)?.contains(current.uid) == true
+                                menu.add(if (pinned) "إلغاء التثبيت" else "تثبيت بالأعلى").setOnMenuItemClickListener {
+                                    val ref = db.collection("chats").document(chat.id)
+                                    if (pinned) ref.update("pinnedBy", com.google.firebase.firestore.FieldValue.arrayRemove(current.uid))
+                                    else ref.update("pinnedBy", com.google.firebase.firestore.FieldValue.arrayUnion(current.uid))
+                                    true
+                                }
+                                menu.add("حذف المحادثة").setOnMenuItemClickListener {
+                                    android.app.AlertDialog.Builder(this@MainActivity)
+                                        .setTitle("حذف المحادثة")
+                                        .setMessage("هل تريد حذف المحادثة من قائمتك؟")
+                                        .setNegativeButton("إلغاء", null)
+                                        .setPositiveButton("حذف") { _, _ ->
+                                            db.collection("chats").document(chat.id).delete()
+                                                .addOnSuccessListener { toast("تم حذف المحادثة") }
+                                                .addOnFailureListener { toast("تعذر حذف المحادثة") }
+                                        }.show()
+                                    true
+                                }
+                                menu.add("فتح المحادثة").setOnMenuItemClickListener { openChat(otherUid); true }
+                            }.show()
+                        }
+                        row.addView(menuButton, LinearLayout.LayoutParams(dp(34), dp(44)))
                         val searchable = ((profile.getString("displayName") ?: "") + " " +
                             (chat.getString("lastMessage") ?: "")).lowercase()
                         row.tag = searchable
