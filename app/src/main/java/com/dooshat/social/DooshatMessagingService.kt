@@ -43,7 +43,16 @@ class DooshatMessagingService : FirebaseMessagingService() {
 
         Log.i(TAG, "FCM received: type=$type messageId=${message.messageId ?: "none"}")
         if (type == "app_update" && MainActivity.isAppVisible) {
-            Log.i(TAG, "Suppressing app-update notification while DOOSHAT is in the foreground")
+            Log.i(TAG, "Opening the in-app update page without a system notification")
+            try {
+                startActivity(Intent(this, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    putExtra("notification_type", "app_update")
+                    putExtra("notification_target", targetId ?: "")
+                })
+            } catch (error: Exception) {
+                Log.e(TAG, "Could not open the in-app update page", error)
+            }
             return
         }
         if (type == "message") {
