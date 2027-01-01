@@ -5387,6 +5387,22 @@ class MainActivity : Activity() {
             contentDescription = "حالة الاتصال"
         }
         top.addView(connectionBadge, LinearLayout.LayoutParams(0, dp(30), 1f).apply { marginEnd = dp(5) })
+        var micTestActive = false
+        lateinit var micTestButton: TextView
+        micTestButton = topIcon("◖))") {
+            val manager = activeLiveKitAudioRoomManager
+            if (manager == null) {
+                toast("استنى لحد ما اتصال الغرفة يجهز")
+            } else if (manager.toggleMicrophoneTest()) {
+                micTestActive = !micTestActive
+                micTestButton.text = if (micTestActive) "■" else "◖))"
+                micTestButton.setTextColor(if (micTestActive) 0xFF31D878.toInt() else C.white)
+            } else {
+                toast("تعذر بدء اختبار المايك. راجع إذن الميكروفون.")
+            }
+        }
+        micTestButton.contentDescription = "اختبار الميكروفون — اضغط لسماع صوتك"
+        top.addView(micTestButton)
         top.addView(topIcon("☀") { brightnessRow.visibility = if (brightnessRow.visibility == View.VISIBLE) View.GONE else View.VISIBLE })
         top.addView(topIcon("✕") {
             window.attributes = window.attributes.apply { screenBrightness = originalRoomBrightness }
