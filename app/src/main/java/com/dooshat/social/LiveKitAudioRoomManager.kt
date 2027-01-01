@@ -65,6 +65,9 @@ internal class LiveKitAudioRoomManager(
     private var micTestRecord: AudioRecord? = null
     private var micTestTrack: AudioTrack? = null
     private var speakingOffJob: Job? = null
+    private var speakingMeterJob: Job? = null
+    @Volatile private var lastSpeechAtMs = 0L
+    @Volatile private var localSpeakingState = false
 
     private data class Credentials(val serverUrl: String, val token: String)
 
@@ -127,22 +130,16 @@ internal class LiveKitAudioRoomManager(
                             onStatus(if (hasRemote) "الصوت متصل بالمشاركين." else "أنت وحدك في الغرفة — الاتصال جاهز.");
                         }
                         is RoomEvent.ActiveSpeakersChanged -> {
-                            // Compare the SDK participant SID as well as identity. Identity can
-                            // differ from the Firebase UID depending on the token issuer.
                             val local = liveRoom.localParticipant
                             val localIsSpeaking = local.isSpeaking ||
                                 event.speakers.any { speaker ->
-                                    speaker.sid == local.sid ||
-                                        speaker.identity?.value == uid
+                                    speaker.sid == local.sid || speaker.identity?.value == uid
                                 }
                             if (localIsSpeaking && !muted && !micTestRunning) {
-                                speakingOffJob?.cancel()
-                                onSpeaking(true)
-                            } else {
-                                speakingOffJob?.cancel()
-                                speakingOffJob = scope.launch {
-                                    delay(950L)
-                                    if (!released) onSpeaking(false)
+                                lastSpeechAtMs = android.os.SystemClock.elapsedRealtime()
+                                if (!localSpeakingState) {
+                                    localSpeakingState = true
+                                    onSpeaking(true)
                                 }
                             }
                         }
@@ -186,6 +183,7 @@ internal class LiveKitAudioRoomManager(
             if (!micEnabled) throw IllegalStateException("تعذر تشغيل الميكروفون داخل غرفة الصوت.")
             onStatus(if (muted) "متصل الآن — الميكروفون مكتوم." else "متصل الآن — الميكروفون مفتوح.")
             onConnectionChanged(liveRoom.remoteParticipants.isNotEmpty())
+            startLocalSpeechMeter(liveRoom)
             startPersonalPing(credentials.serverUrl)
         } catch (error: Exception) {
             if (!released) {
@@ -224,6 +222,41 @@ internal class LiveKitAudioRoomManager(
             Credentials(serverUrl, token)
         } finally {
             connection.disconnect()
+        }
+    }
+
+    private fun startLocalSpeechMeter(liveRoom: Room) {
+        speakingMeterJob?.cancel()
+        speakingMeterJob = scope.launch {
+            while (isActive && !released) {
+                val level = try {
+                    withTimeoutOrNull(900L) {
+                        suspendCancellableCoroutine<Double?> { continuation ->
+                            liveRoom.getPublisherRTCStats(object : RTCStatsCollectorCallback {
+                                override fun onStatsDelivered(report: RTCStatsReport?) {
+                                    if (!continuation.isActive) return
+                                    val measured = report?.statsMap?.values.orEmpty()
+                                        .asSequence()
+                                        .filter { it.type == "media-source" || it.type == "track" }
+                                        .mapNotNull { it.members["audioLevel"] as? Number }
+                                        .map { it.toDouble() }
+                                        .filter { it.isFinite() && it in 0.0..1.0 }
+                                        .maxOrNull()
+                                    continuation.resume(measured)
+                                }
+                            })
+                        }
+                    }
+                } catch (_: Exception) { null }
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (!muted && !micTestRunning && level != null && level >= 0.018) lastSpeechAtMs = now
+                val shouldGlow = !muted && !micTestRunning && lastSpeechAtMs > 0L && now - lastSpeechAtMs <= 1250L
+                if (shouldGlow != localSpeakingState) {
+                    localSpeakingState = shouldGlow
+                    onSpeaking(shouldGlow)
+                }
+                delay(180L)
+            }
         }
     }
 
@@ -381,6 +414,7 @@ internal class LiveKitAudioRoomManager(
         released = true
         pingJob?.cancel()
         eventJob?.cancel()
+        speakingMeterJob?.cancel()
         speakingOffJob?.cancel()
         micTestRunning = false
         try { micTestRecord?.release() } catch (_: Exception) {}
