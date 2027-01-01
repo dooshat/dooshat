@@ -5506,8 +5506,10 @@ class MainActivity : Activity() {
                     "speaking" to false, "lastSeenAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()))
                 .addOnSuccessListener {
                     roomRef.collection(StudyRoomProtocol.PARTICIPANTS).get().addOnSuccessListener { remaining ->
-                        val anyoneStillHere = remaining.documents.any {
-                            it.getString("state") != StudyRoomProtocol.STATE_LEFT && it.id != user.uid
+                        val now = System.currentTimeMillis()
+                        val anyoneStillHere = remaining.documents.any { member ->
+                            val lastSeen = member.getTimestamp("lastSeenAt")?.toDate()?.time ?: 0L
+                            member.id != user.uid && member.getString("state") != StudyRoomProtocol.STATE_LEFT && now - lastSeen <= 90000L
                         }
                         if (!anyoneStillHere) roomRef.update("voiceStartedAt", null)
                     }
