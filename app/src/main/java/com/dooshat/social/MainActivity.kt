@@ -4984,7 +4984,7 @@ class MainActivity : Activity() {
             }
             isClickable = true
             isFocusable = true
-            visibility = if (activeAudioRoomId != null) View.VISIBLE else View.GONE
+            visibility = if (activeAudioRoomId != null || isInsideActiveVoiceRoom) View.VISIBLE else View.GONE
             contentDescription = "العودة إلى الغرفة الصوتية"
         }
         banner.addView(iconImage("ic_room_phone", 19, if (C.darkMode) Color.WHITE else 0xFF172B42.toInt()),
@@ -5419,8 +5419,6 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(10), dp(12), dp(8))
             setBackgroundColor(if (C.darkMode) 0xFF202127.toInt() else Color.WHITE)
         }
-        val originalRoomBrightness = window.attributes.screenBrightness
-        lateinit var brightnessRow: LinearLayout
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         top.setPadding(dp(4), dp(2), dp(4), dp(2))
         top.background = shape(C.panel, C.panel, 0)
@@ -5467,10 +5465,18 @@ class MainActivity : Activity() {
         }
         micTestButton.contentDescription = "اختبار الميكروفون — اضغط لسماع صوتك"
         top.addView(micTestButton)
-        top.addView(topIcon("☀") { brightnessRow.visibility = if (brightnessRow.visibility == View.VISIBLE) View.GONE else View.VISIBLE })
-        top.addView(activeRoomBanner(), LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginStart = dp(5); marginEnd = dp(5) })
+        top.addView(topIcon(if (C.darkMode) "☀" else "☾") {
+            C.darkMode = !C.darkMode
+            getSharedPreferences("dooshat_settings", MODE_PRIVATE).edit()
+                .putBoolean("dark_mode", C.darkMode).apply()
+            window.statusBarColor = C.bg
+            window.navigationBarColor = C.bg
+            // Rebuild the surrounding screen with the selected app theme without ending the call.
+            home()
+        })
+        top.addView(activeRoomBanner(), LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginStart = dp(5); marginEnd = dp(5) })
         top.addView(topIcon("✕") {
-            window.attributes = window.attributes.apply { screenBrightness = originalRoomBrightness }
+            isInsideActiveVoiceRoom = false
             isInsideActiveVoiceRoom = false
             updateActiveRoomBanners()
             voiceRoomsScreen()
@@ -5489,24 +5495,7 @@ class MainActivity : Activity() {
         }
         header.addView(timer, LinearLayout.LayoutParams(-2, dp(34)))
         room.addView(header)
-        brightnessRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            visibility = View.GONE
-            setPadding(dp(8), dp(4), dp(8), dp(4))
-            background = shape(C.panel, C.silver, 1)
-        }
-        brightnessRow.addView(txt("إضاءة الغرفة", 11f, C.white, true))
-        val brightness = SeekBar(this).apply { max = 35; progress = 25; contentDescription = "إضاءة الغرفة" }
-        brightnessRow.addView(brightness, LinearLayout.LayoutParams(0, dp(30), 1f))
-        brightness.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                if (fromUser) window.attributes = window.attributes.apply { screenBrightness = (0.65f + progress / 100f).coerceIn(0.65f, 1f) }
-            }
-            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
-        })
-        room.addView(brightnessRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
+        // Theme is controlled from the top bar; no per-room screen-brightness slider.
         val status = txt("الميكروفون قيد التشغيل…", 11f, C.muted, true)
         activeAudioRoomStatus = status
         room.addView(status)
