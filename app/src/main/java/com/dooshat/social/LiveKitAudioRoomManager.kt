@@ -107,6 +107,9 @@ internal class LiveKitAudioRoomManager(
                             onStatus("الاتصال غير مستقر — بنحاول نرجّعه تلقائيًا…")
                         }
                         is RoomEvent.Reconnected -> {
+                            audio.mode = AudioManager.MODE_IN_COMMUNICATION
+                            @Suppress("DEPRECATION")
+                            audio.isSpeakerphoneOn = speakerEnabled
                             try {
                                 val micRestored = liveRoom.localParticipant.setMicrophoneEnabled(!muted)
                                 if (!micRestored) onStatus("رجع الاتصال، لكن الميكروفون محتاج إعادة تشغيل.")
@@ -172,7 +175,7 @@ internal class LiveKitAudioRoomManager(
             val token = json.optString("token")
             val serverUrl = json.optString("serverUrl")
             if (token.isBlank() || !(serverUrl.startsWith("wss://") || serverUrl.startsWith("ws://"))) {
-                throw IllegalStateException("بيانات خادم LiveKit غير مكتملة.")
+                throw IllegalStateException("بيانات الاتصال غير مكتملة.")
             }
             Credentials(serverUrl, token)
         } finally {
