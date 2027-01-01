@@ -5227,8 +5227,16 @@ class MainActivity : Activity() {
             }
             val cardListener = db.collection(StudyRoomProtocol.ROOMS).document(roomId)
                 .collection(StudyRoomProtocol.PARTICIPANTS).addSnapshotListener(this) { members, _ ->
-                    val allActiveMembers = members?.documents.orEmpty()
-                        .filter { it.getString("state") != StudyRoomProtocol.STATE_LEFT }
+                    val now = System.currentTimeMillis()
+                    val allActiveMembers = members?.documents.orEmpty().filter { member ->
+                        val lastSeen = member.getTimestamp("lastSeenAt")?.toDate()?.time
+                            ?: member.getTimestamp("joinedAt")?.toDate()?.time ?: 0L
+                        val fresh = member.getString("state") != StudyRoomProtocol.STATE_LEFT && now - lastSeen <= 90000L
+                        if (!fresh && member.getString("state") != StudyRoomProtocol.STATE_LEFT) {
+                            member.reference.update("state", StudyRoomProtocol.STATE_LEFT, "micEnabled", false, "speaking", false)
+                        }
+                        fresh
+                    }
                     val activeMembers = allActiveMembers.take(4)
                     countLabel.text = if (roomName == "Everyone") "${allActiveMembers.size} / ∞" else "${allActiveMembers.size} / $cap"
                     memberAvatars.removeAllViews()
@@ -5289,6 +5297,25 @@ class MainActivity : Activity() {
             roomCardParticipantListeners.add(cardListener)
             card.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
             card.addView(countLabel, LinearLayout.LayoutParams(dp(42), -2).apply { marginStart = dp(5) })
+            val ownerAvatar = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (C.darkMode) 0xFF454851.toInt() else 0xFFD9E3EC.toInt()); setStroke(dp(1), if (C.darkMode) 0xFF8B929D.toInt() else 0xFF9EADBA.toInt()) }
+                clipToOutline = true
+                setImageResource(brandLogoResource())
+            }
+            card.addView(ownerAvatar, LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginStart = dp(5) })
+            if (ownerUid.isNotBlank()) db.collection("users").document(ownerUid).get().addOnSuccessListener { profile ->
+                if (ownerAvatar.parent != null) {
+                    val bitmap = decodeProfileImage(profile.getString("photoData"))
+                    if (bitmap != null) ownerAvatar.setImageBitmap(bitmap)
+                    else profile.getString("photoUrl")?.takeIf { it.isNotBlank() }?.let { photoUrl ->
+                        Thread {
+                            val loaded = try { java.net.URL(photoUrl).openStream().use { android.graphics.BitmapFactory.decodeStream(it) } } catch (_: Exception) { null }
+                            if (loaded != null) runOnUiThread { if (ownerAvatar.parent != null) ownerAvatar.setImageBitmap(loaded) }
+                        }.start()
+                    }
+                }
+            }
             list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
         }
     }
@@ -5575,8 +5602,16 @@ class MainActivity : Activity() {
                     .collection(StudyRoomProtocol.PARTICIPANTS).addSnapshotListener(this) { snap, error ->
                         if (error != null) { status.text = "تعذر تحديث المشاركين: ${error.localizedMessage}"; return@addSnapshotListener }
                         grid.removeAllViews()
-                        val activeMembers = snap?.documents.orEmpty()
-                            .filter { it.getString("state") != StudyRoomProtocol.STATE_LEFT }
+                        val now = System.currentTimeMillis()
+                        val activeMembers = snap?.documents.orEmpty().filter { member ->
+                            val lastSeen = member.getTimestamp("lastSeenAt")?.toDate()?.time
+                                ?: member.getTimestamp("joinedAt")?.toDate()?.time ?: 0L
+                            val fresh = member.getString("state") != StudyRoomProtocol.STATE_LEFT && now - lastSeen <= 90000L
+                            if (!fresh && member.getString("state") != StudyRoomProtocol.STATE_LEFT) {
+                                member.reference.update("state", StudyRoomProtocol.STATE_LEFT, "micEnabled", false, "speaking", false)
+                            }
+                            fresh
+                        }
                         activeRoomParticipantCount = activeMembers.size
                         val roomRef = db.collection(StudyRoomProtocol.ROOMS).document(roomId)
                         if (activeMembers.isEmpty()) {
