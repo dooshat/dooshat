@@ -41,7 +41,8 @@ class VoiceRoomNotificationService : Service() {
             muted: Boolean,
             speakerOn: Boolean,
             participantNames: List<String> = emptyList(),
-            participantPhotos: List<String> = emptyList()
+            participantPhotos: List<String> = emptyList(),
+            participantPhotoData: List<String> = emptyList()
         ) {
             val intent = Intent(context, VoiceRoomNotificationService::class.java).apply {
                 action = ACTION_UPDATE
@@ -51,6 +52,7 @@ class VoiceRoomNotificationService : Service() {
                 putExtra("speakerOn", speakerOn)
                 putStringArrayListExtra("participantNames", ArrayList(participantNames.take(4)))
                 putStringArrayListExtra("participantPhotos", ArrayList(participantPhotos.take(4)))
+                putStringArrayListExtra("participantPhotoData", ArrayList(participantPhotoData.take(4)))
             }
             ContextCompat.startForegroundService(context, intent)
         }
@@ -62,8 +64,9 @@ class VoiceRoomNotificationService : Service() {
             muted: Boolean,
             speakerOn: Boolean,
             participantNames: List<String> = emptyList(),
-            participantPhotos: List<String> = emptyList()
-        ) = show(context, roomName, count, muted, speakerOn, participantNames, participantPhotos)
+            participantPhotos: List<String> = emptyList(),
+            participantPhotoData: List<String> = emptyList()
+        ) = show(context, roomName, count, muted, speakerOn, participantNames, participantPhotos, participantPhotoData)
 
         fun stop(context: Context) {
             context.stopService(Intent(context, VoiceRoomNotificationService::class.java))
@@ -111,6 +114,7 @@ class VoiceRoomNotificationService : Service() {
         val speakerOn = intent?.getBooleanExtra("speakerOn", true) ?: true
         val names = intent?.getStringArrayListExtra("participantNames").orEmpty()
         val photos = intent?.getStringArrayListExtra("participantPhotos").orEmpty()
+        val photoData = intent?.getStringArrayListExtra("participantPhotoData").orEmpty()
         lastRoomName = roomName
         lastCount = count
         lastMuted = muted
@@ -131,7 +135,7 @@ class VoiceRoomNotificationService : Service() {
             startForeground(NOTIFICATION_ID, notification)
         }
 
-        loadAvatars(photos, compact, expanded, version)
+        loadAvatars(photos, photoData, compact, expanded, version)
         return START_NOT_STICKY
     }
 
@@ -162,32 +166,40 @@ class VoiceRoomNotificationService : Service() {
 
     private fun loadAvatars(
         photos: List<String>,
+        photoData: List<String>,
         compact: RemoteViews,
         expanded: RemoteViews,
         version: Int
     ) {
-        if (photos.none { it.isNotBlank() }) return
+        if (photos.none { it.isNotBlank() } && photoData.none { it.isNotBlank() }) return
         Thread {
             val ids = intArrayOf(
                 R.id.voice_avatar_1, R.id.voice_avatar_2, R.id.voice_avatar_3, R.id.voice_avatar_4
             )
-            photos.take(4).forEachIndexed { index, url ->
-                if (url.isBlank()) return@forEachIndexed
-                val bitmap = try {
-                    val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 5000
-                        readTimeout = 5000
-                        instanceFollowRedirects = true
-                    }
+            for (index in 0 until minOf(4, maxOf(photos.size, photoData.size))) {
+                val encoded = photoData.getOrNull(index).orEmpty()
+                val url = photos.getOrNull(index).orEmpty()
+                val bitmap = if (encoded.isNotBlank()) {
                     try {
-                        connection.inputStream.use { BitmapFactory.decodeStream(it) }
-                    } finally {
-                        connection.disconnect()
-                    }
-                } catch (_: Exception) { null } ?: return@forEachIndexed
-                val circle = circularBitmap(bitmap, 96)
-                compact.setImageViewBitmap(ids[index], circle)
-                expanded.setImageViewBitmap(ids[index], circle)
+                        val bytes = android.util.Base64.decode(encoded, android.util.Base64.DEFAULT)
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    } catch (_: Exception) { null }
+                } else if (url.isNotBlank()) {
+                    try {
+                        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 5000
+                            readTimeout = 5000
+                            instanceFollowRedirects = true
+                        }
+                        try { connection.inputStream.use { BitmapFactory.decodeStream(it) } }
+                        finally { connection.disconnect() }
+                    } catch (_: Exception) { null }
+                } else null
+                if (bitmap != null) {
+                    val circle = circularBitmap(bitmap, 96)
+                    compact.setImageViewBitmap(ids[index], circle)
+                    expanded.setImageViewBitmap(ids[index], circle)
+                }
             }
             android.os.Handler(mainLooper).post {
                 if (version == renderVersion) {
